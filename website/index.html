@@ -155,7 +155,7 @@
         </div>
 
         <div class="hero-quick-command">
-          <code id="hero-quick-cmd" class="hero-quick-code">git clone -b v2.0.0 https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
+          <code id="hero-quick-cmd" class="hero-quick-code">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
           <button class="btn-sm-copy" data-target="hero-quick-cmd" aria-label="Copy quick installation command">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
             <span class="copy-label">Copy</span>
@@ -590,7 +590,7 @@
               Runs with a single command. The wizard automatically detects your environment, checks for new releases on GitHub, creates a timestamped safety backup, and guides you through preset choices in ~15 to 30 seconds:
             </p>
             <div class="command-bar" style="margin-bottom: 10px;">
-              <code id="install-auto-cmd" class="command-text">git clone -b v2.0.0 https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
+              <code id="install-auto-cmd" class="command-text">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
               <button class="btn-copy copy-btn" data-target="install-auto-cmd" aria-label="Copy automatic installation command to clipboard">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 <span>Copy</span>
@@ -647,7 +647,7 @@
               Already have <strong>macKali v1.0.0</strong> installed? No need to uninstall first — v2 backs up your current setup, migrates Dash to Dock to GlideDock while keeping your pinned Kali tools, and keeps WhiteSur available in Settings. Pull the latest branch (or download the v2.0.0 release archive) and run the installer:
             </p>
             <div class="command-bar" style="margin-bottom: 10px;">
-              <code id="install-upgrade-cmd" class="command-text">cd macKali &amp;&amp; git fetch origin &amp;&amp; git checkout v2.0.0 &amp;&amp; ./install.sh --interactive</code>
+              <code id="install-upgrade-cmd" class="command-text">cd macKali &amp;&amp; git pull origin main &amp;&amp; ./install.sh --interactive</code>
               <button class="btn-copy copy-btn" data-target="install-upgrade-cmd" aria-label="Copy upgrade command">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 <span>Copy</span>
@@ -882,7 +882,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
             <div class="faq-answer">
-              macKali v2 adds a centered Dynamic Island showing VPN/<code>tun0</code> tunnels, reverse-shell callbacks to your listeners, downloads, screenshots, media, timer, calendar events, clipboard history, and system load. Moving the cursor away closes the expanded card automatically. If you disable the Dynamic Island while keeping Clipboard history on, clipboard history automatically moves to a compact menu bar icon (and <code>Super+Shift+V</code> still opens it). Everything stays local inside GNOME Shell and clipboard history clears on screen lock. Known limits: <strong>(1) Listeners started with <code>sudo</code> are not detected</strong> (e.g. <code>sudo nc -lvnp 443</code>), whereas non-root listeners like <code>nc -lvnp 4444</code> are detected. <strong>(2) Metasploit is recognised by its process name, <code>ruby</code></strong>. <strong>(3)</strong> Watched tools are <code>nc</code>/<code>ncat</code>/<code>netcat</code>, <code>socat</code>, <code>pwncat</code>, Metasploit, and <code>penelope</code>. <strong>(4)</strong> Wayland does not let the top bar receive dragged files, so Files shows recent files &amp; downloads. Full details: <a href="https://github.com/realmadede/macKali/blob/v2.0.0/docs/dynamic-island.md#limits">Dynamic Island guide</a>.
+              macKali v2 adds a centered Dynamic Island showing VPN/<code>tun0</code> tunnels, reverse-shell callbacks to your listeners, downloads, screenshots, media, timer, calendar events, clipboard history, and system load. Moving the cursor away closes the expanded card automatically. If you disable the Dynamic Island while keeping Clipboard history on, clipboard history automatically moves to a compact menu bar icon (and <code>Super+Shift+V</code> still opens it). Everything stays local inside GNOME Shell and clipboard history clears on screen lock. Known limits: <strong>(1) Listeners started with <code>sudo</code> are not detected</strong> (e.g. <code>sudo nc -lvnp 443</code>), whereas non-root listeners like <code>nc -lvnp 4444</code> are detected. <strong>(2) Metasploit is recognised by its process name, <code>ruby</code></strong>. <strong>(3)</strong> Watched tools are <code>nc</code>/<code>ncat</code>/<code>netcat</code>, <code>socat</code>, <code>pwncat</code>, Metasploit, and <code>penelope</code>. <strong>(4)</strong> Wayland does not let the top bar receive dragged files, so Files shows recent files &amp; downloads. Full details: <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md#limits">Dynamic Island guide</a>.
             </div>
           </article>
 
@@ -1084,7 +1084,7 @@
             <p class="doc-tile-desc">Resolutions for Wayland vs X11 differences, graphics acceleration, and extension conflicts.</p>
           </a>
 
-          <a href="https://github.com/realmadede/macKali/blob/v2.0.0/docs/dynamic-island.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
+          <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
             <h3 class="doc-tile-title">
               <span>Dynamic Island Guide</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>

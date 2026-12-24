@@ -33,6 +33,12 @@ macKali is engineered for Kali Linux Rolling and modern GNOME releases:
 
 ## Project Status: Official Stable Release (v1.0.0)
 
+> **macKali v2 (beta, branch `v2.0.0`)** adds a Dynamic Island with VPN, listener-connection,
+> download, screenshot, clipboard, calendar and system tabs, a macKali Settings app and GlideDock.
+> See [docs/dynamic-island.md](docs/dynamic-island.md) for what the island shows and its
+> **[limits](docs/dynamic-island.md#limits)** (for example, listeners started with `sudo` are not
+> detected), and [docs/v2-roadmap.md](docs/v2-roadmap.md) for the plan.
+
 This repository provides a reproducible release pipeline and modular desktop customization suite:
 
 - **Deterministic Release Packaging** ([`scripts/package-release.sh`](scripts/package-release.sh)): Produces verified, standalone `.tar.gz` distribution packages with bit-for-bit reproducibility and cryptographic SHA-256 checksums (`SHA256SUMS`).

@@ -183,6 +183,7 @@ show_help() {
   echo "  --dock-revert               Revert Dash to Dock settings to original user backup"
   echo "  --profile NAME              Apply the v2 install profile [default]"
   echo "  --preset PRESET             Apply a v1 preset (minimal, balanced, full) [deprecated]"
+  echo "  --revert-config UUID        Put one extension's settings back as they were before macKali"
   echo "  --restore                   Restore all extensions & dock settings to pre-macKali state"
   echo ""
   echo "Options:"
@@ -1243,6 +1244,11 @@ while [[ $# -gt 0 ]]; do
       PROFILE_WITHOUT+=("$2")
       shift 2
       ;;
+    --revert-config)
+      ACTION="revert-config"
+      ARG="$2"
+      shift 2
+      ;;
     --restore)
       ACTION="restore"
       shift
@@ -1322,6 +1328,14 @@ case "$ACTION" in
     ;;
   profile)
     cmd_profile "$ARG"
+    ;;
+  revert-config)
+    init_state_tracking
+    if [ "$DRY_RUN" = true ]; then
+      log_info "[DRY-RUN] Would restore the settings $ARG had before macKali"
+    else
+      revert_extension_config "$ARG"
+    fi
     ;;
   restore)
     cmd_restore

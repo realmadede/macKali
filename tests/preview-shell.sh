@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# macKali preview shell (developer tool)
+# Shows what a macKali install looks like on THIS user's desktop without touching it
+# and without logging out:
+#   1. copies the user's extensions, themes, icons and GNOME settings into a throwaway home
+#   2. runs the macKali installer there (pass installer options after --)
+#   3. starts a private, headless GNOME Shell (own D-Bus session, own dconf, virtual monitor)
+#   4. saves a screenshot and reports every extension's state and errors
+# Requires GNOME Shell 45+ with --headless and --virtual-monitor support.
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="$PWD/mackali-preview.png"
+SIZE="1920x1080"
+DELAY=10
+OVERVIEW=0
+OPEN=""
+APPS=()
+INSTALL=true
+KEEP=false
+INSTALL_ARGS=()
+
+usage() {
+  cat <<USAGE
+Usage: $0 [OPTIONS] [-- INSTALLER OPTIONS]
+
+  --out FILE        Screenshot path [default: ./mackali-preview.png]
+  --size WxH        Virtual monitor size [default: 1920x1080]
+  --delay SECONDS   Wait before the screenshot [default: 10]
+  --overview        Screenshot the overview instead of the desktop
+  --open datemenu   Open the clock / notification menu before the screenshot
+  --app COMMAND     Start an app in the preview (repeatable), e.g. --app gnome-text-editor
+  --no-install      Preview the user's current setup without running macKali
+  --keep            Keep the throwaway home for inspection
+  -h, --help        Show this help
+
+Example: $0 --app gnome-text-editor -- --with liquid-glass
+USAGE
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --out) OUT="$(realpath -m "$2")"; shift 2 ;;
+    --size) SIZE="$2"; shift 2 ;;
+    --delay) DELAY="$2"; shift 2 ;;
+    --overview) OVERVIEW=1; shift ;;
+    --open) OPEN="$2"; shift 2 ;;
+    --app) APPS+=("$2"); shift 2 ;;
+    --no-install) INSTALL=false; shift ;;
+    --keep) KEEP=true; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; INSTALL_ARGS=("$@"); break ;;
+    *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
+  esac
+done
+
+command -v gnome-shell >/dev/null || { echo "gnome-shell not found" >&2; exit 1; }
+command -v dbus-run-session >/dev/null || { echo "dbus-run-session not found" >&2; exit 1; }
+
+SB="$(mktemp -d "${TMPDIR:-/tmp}/mackali-preview-XXXXXX")"
+cleanup() {
+  [ -n "${SHELL_PID:-}" ] && kill "$SHELL_PID" 2>/dev/null || true
+  if [ "$KEEP" = true ]; then
+    echo "Preview home kept at $SB"
+  else
+    rm -rf "$SB"
+  fi
+}
+trap cleanup EXIT
+
+PHOME="$SB/home"
+mkdir -p "$PHOME/.local/share" "$PHOME/.config" "$SB/runtime"
+chmod 700 "$SB/runtime"
+
+# Copy (never link) the user's desktop pieces so nothing in the preview can modify them
+for d in gnome-shell/extensions themes icons backgrounds; do
+  if [ -d "$HOME/.local/share/$d" ]; then
+    mkdir -p "$PHOME/.local/share/$(dirname "$d")"
+    cp -r "$HOME/.local/share/$d" "$PHOME/.local/share/$d"
+  fi
+done
+for f in gtk-3.0 gtk-4.0; do
+  [ -d "$HOME/.config/$f" ] && cp -r "$HOME/.config/$f" "$PHOME/.config/$f"
+done
+dconf dump /org/gnome/ > "$SB/user-gnome.dconf" 2>/dev/null || : > "$SB/user-gnome.dconf"
+
+# Test helper extension (screenshot + report); exists only inside the preview home
+HELPER_UUID="mackali-preview-helper@realmadede.github.io"
+cp -r "$REPO_ROOT/tests/preview-helper" "$PHOME/.local/share/gnome-shell/extensions/$HELPER_UUID"
+
+export HOME="$PHOME"
+export XDG_CONFIG_HOME="$PHOME/.config"
+export XDG_DATA_HOME="$PHOME/.local/share"
+export XDG_CACHE_HOME="$SB/cache"
+export XDG_RUNTIME_DIR="$SB/runtime"
+export XDG_SESSION_TYPE=wayland
+unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS GNOME_SETUP_DISPLAY
+export MACKALI_PREVIEW_OUT="$SB/shot.png"
+export MACKALI_PREVIEW_DELAY="$DELAY"
+export MACKALI_PREVIEW_OVERVIEW="$OVERVIEW"
+export MACKALI_PREVIEW_OPEN="$OPEN"
+
+INNER="$SB/inner.sh"
+cat > "$INNER" <<INNEREOF
+#!/usr/bin/env bash
+set -u
+dconf load /org/gnome/ < "$SB/user-gnome.dconf"
+if [ "$INSTALL" = true ]; then
+  "$REPO_ROOT/scripts/install.sh" --no-update-check --no-backup ${INSTALL_ARGS[*]:-} > "$SB/install.log" 2>&1
+  echo "installer exit: \$?" >> "$SB/install.log"
+fi
+python3 -I - "$HELPER_UUID" <<'PY'
+import ast, subprocess, sys
+cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
+if cur.startswith('@as '): cur = cur[4:]
+arr = ast.literal_eval(cur) if cur else []
+if sys.argv[1] not in arr: arr.append(sys.argv[1])
+subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
+subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'disable-user-extensions', 'false'], check=True)
+PY
+gnome-shell --wayland --headless --no-x11 --wayland-display=mackali-preview --virtual-monitor "$SIZE" > "$SB/shell.log" 2>&1 &
+SPID=\$!
+for app in ${APPS[*]:-}; do
+  ( sleep 3; WAYLAND_DISPLAY=mackali-preview GDK_BACKEND=wayland \$app >/dev/null 2>&1 & ) &
+done
+for _ in \$(seq 1 \$(( $DELAY + 40 ))); do
+  grep -qE 'MACKALI_PREVIEW_(DONE|FAIL)' "$SB/shell.log" 2>/dev/null && break
+  kill -0 \$SPID 2>/dev/null || break
+  sleep 1
+done
+kill \$SPID 2>/dev/null
+wait \$SPID 2>/dev/null
+exit 0
+INNEREOF
+chmod +x "$INNER"
+
+echo "Starting preview (throwaway home: $SB)..."
+dbus-run-session -- "$INNER"
+
+if [ "$INSTALL" = true ]; then
+  echo "--- installer"
+  grep -E 'ERROR|WARN|installer exit' "$SB/install.log" | sed 's/\x1b\[[0-9;]*m//g' || true
+fi
+echo "--- extensions in the preview (state 1 = active)"
+grep -o 'MACKALI_PREVIEW_EXTENSIONS .*' "$SB/shell.log" | sed 's/^MACKALI_PREVIEW_EXTENSIONS //' | python3 -I -c '
+import json, sys
+for line in sys.stdin:
+    for e in json.loads(line):
+        print("  " + e)' || true
+echo "--- shell errors"
+grep -iE 'JS ERROR|error|exception' "$SB/shell.log" | grep -v MACKALI_PREVIEW | sort | uniq -c | sort -rn | head -20 || true
+if [ -f "$SB/shot.png" ]; then
+  mv "$SB/shot.png" "$OUT"
+  echo "Screenshot: $OUT"
+else
+  echo "No screenshot was taken; shell log follows:" >&2
+  tail -40 "$SB/shell.log" >&2
+  exit 1
+fi

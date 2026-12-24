@@ -70,7 +70,23 @@ sudo apt install -y librsvg2-bin xorg-xcursorgen python3 git
 
 ### Problem: Restarting GNOME Shell after applying settings
 - **On X11**: Press `Alt + F2`, type `r`, and press `Enter`.
-- **On Wayland**: The Wayland compositor cannot be restarted in-place. You must log out and log back in to reload GNOME Shell.
+- **On Wayland**: The Wayland compositor cannot be restarted in-place. Log out and log back in once to reload GNOME Shell extensions (including `mackali-shell`).
+
+### Problem: GTK4 apps look off after a GNOME / libadwaita update
+Open **macKali Settings → Appearance** and turn **GTK4 / libadwaita theming** off in one click, then reopen GTK4 apps.
+
+### Problem: Where is Clipboard history if I turn off Dynamic Island?
+Keep **Clipboard history** turned on in **macKali Settings → Dynamic Island**. When the island is disabled, clipboard history automatically appears as a compact icon in the right side of the menu bar and still opens with **`Super+Shift+V`** (memory-only, cleared when the screen locks).
+
+### Problem: Reverting the optional GDM login screen
+Run **macKali Settings → Login Screen → Restore Original**, or from a terminal:
+```bash
+./scripts/providers/gdm-provider.sh --revert
+```
+If the backup was ever lost, reinstall the stock Kali/GNOME theme resource with:
+```bash
+sudo apt install --reinstall gnome-shell-common
+```
 
 ### Problem: Extension marked "Incompatible" after GNOME update
 Kali Linux is a rolling distribution. When GNOME Shell updates (e.g., from GNOME 47 to 50), extensions may temporarily fail version checks.

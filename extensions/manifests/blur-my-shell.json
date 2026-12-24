@@ -19,6 +19,7 @@
   "installation_method": "gnome_extensions_cli",
   "enabled_presets": [
     "balanced",
+    "default",
     "full"
   ],
   "settings_schema": "org.gnome.shell.extensions.blur-my-shell",
@@ -29,13 +30,14 @@
   "license": "GPL-3.0-or-later",
   "wayland_compatible": true,
   "ego_pk": 3193,
-  "ego_version": 75,
-  "ego_download_tag": 76297,
+  "ego_version": 80,
+  "ego_download_tag": 80151,
   "dconf_path": "/org/gnome/shell/extensions/blur-my-shell/",
   "min_gnome_version": "46",
   "tested_gnome_versions": [
     "50"
   ],
-  "notes": "Essential macOS frosted glass background effect for top panel, dash dock, and application overview.",
-  "unverified_fields": []
+  "notes": "macOS frosted glass on the top bar, overview, app folders and menus. App windows stay solid. v80+ ships the Liquid Glass pipeline used by the opt-in Liquid Glass option.",
+  "unverified_fields": [],
+  "config_template": "config/blur/blur-my-shell.dconf"
 }

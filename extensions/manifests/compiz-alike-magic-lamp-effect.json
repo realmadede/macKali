@@ -20,6 +20,7 @@
   "installation_method": "gnome_extensions_cli",
   "enabled_presets": [
     "balanced",
+    "default",
     "full"
   ],
   "settings_schema": "org.gnome.shell.extensions.com.github.hermes83.compiz-alike-magic-lamp-effect",
@@ -38,5 +39,6 @@
     "50"
   ],
   "notes": "Classic macOS genie minimize and restore window animation.",
-  "unverified_fields": []
+  "unverified_fields": [],
+  "config_template": "config/animations/magic-lamp.dconf"
 }

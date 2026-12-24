@@ -1,0 +1,11 @@
+[org/gnome/shell/extensions/blur-my-shell/panel]
+pipeline='pipeline_liquid_glass'
+
+[org/gnome/shell/extensions/blur-my-shell/overview]
+pipeline='pipeline_liquid_glass'
+
+[org/gnome/shell/extensions/blur-my-shell/appfolder]
+pipeline='pipeline_liquid_glass'
+
+[org/gnome/shell/extensions/blur-my-shell/popup]
+pipeline='pipeline_liquid_glass'

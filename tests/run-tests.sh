@@ -344,6 +344,157 @@ test_apple_assets_provider() {
 }
 run_test "v2: Apple assets provider install, status and uninstall lifecycle" test_apple_assets_provider
 
+# ---------------------------------------------------------------------------
+# v2: extension manager profile, pinned installs, baselines (fixtures only, offline)
+# ---------------------------------------------------------------------------
+V2_BIN="$SANDBOX/v2bin"
+mkdir -p "$V2_BIN"
+cat <<'EOF' > "$V2_BIN/gnome-shell"
+#!/usr/bin/env bash
+echo "GNOME Shell 50.0"
+EOF
+chmod +x "$V2_BIN/gnome-shell"
+
+v2_fixture_manifest() {
+  # $1 file, $2 uuid, $3 method, $4 source json, $5 dconf path
+  jq -n --arg u "$2" --arg m "$3" --argjson src "$4" --arg d "$5" '{
+    name: ("Fixture " + $u), uuid: $u, uuid_verified: true,
+    official_source: {repository: "https://example.invalid/fixture", gnome_extensions_url: null},
+    supported_gnome_versions: ["50"], versions_verified: true, installation_method: $m,
+    source: $src, enabled_presets: ["default"], known_conflicts: [], installation_status: "installed",
+    dconf_path: $d, min_gnome_version: "45", tested_gnome_versions: ["50"], unverified_fields: []
+  }' > "$1"
+}
+
+test_v2_profile_selection() {
+  local home="$SANDBOX/v2_profile_home" out
+  mkdir -p "$home"
+  out="$(HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --dry-run 2>&1)" || return 1
+  echo "$out" | grep -q "\[x\] dock:" || return 1
+  echo "$out" | grep -q "\[ \] liquid-glass:" || return 1
+  echo "$out" | grep -q "\[ \] cube:" || return 1
+  echo "$out" | grep -q "Installing GlideDock" || return 1
+  echo "$out" | grep -q "Installing Desktop Cube" && return 1
+  out="$(HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --with liquid-glass --without dock --dry-run 2>&1)" || return 1
+  echo "$out" | grep -q "\[x\] liquid-glass:" || return 1
+  echo "$out" | grep -q "Installing GlideDock" && return 1
+  echo "$out" | grep -q "Would apply option liquid-glass" || return 1
+  # Unknown components are rejected by both the manager and the installer
+  HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --with nope --dry-run >/dev/null 2>&1 && return 1
+  HOME="$home" "$REPO_ROOT/scripts/install.sh" --dry-run --no-update-check --without nope >/dev/null 2>&1 && return 1
+  # Every profile extension has a manifest
+  local uuid
+  for uuid in $(jq -r '.components[] | select(.kind == "extension") | .uuid' "$REPO_ROOT/profiles/default.json"); do
+    grep -lq "\"uuid\": \"$uuid\"" "$REPO_ROOT"/extensions/manifests/*.json || { echo "No manifest for $uuid"; return 1; }
+  done
+  return 0
+}
+run_test "v2: Profile component selection (--with / --without) and manifest coverage" test_v2_profile_selection
+
+test_v2_zip_release_install() {
+  local home="$SANDBOX/v2_zip_home" fx="$SANDBOX/v2_zip_fx" mdir="$SANDBOX/v2_zip_manifests"
+  local uuid="fixture-zip@mackali.test"
+  mkdir -p "$home" "$fx/src" "$mdir"
+  echo "{\"uuid\": \"$uuid\", \"name\": \"Fixture\", \"shell-version\": [\"50\"]}" > "$fx/src/metadata.json"
+  echo "export default class {}" > "$fx/src/extension.js"
+  python3 -c "
+import zipfile, sys
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.write(sys.argv[2] + '/metadata.json', 'metadata.json')
+    z.write(sys.argv[2] + '/extension.js', 'extension.js')
+" "$fx/ext.zip" "$fx/src"
+  local sha
+  sha="$(sha256sum "$fx/ext.zip" | cut -d' ' -f1)"
+
+  # Wrong checksum: refused, nothing installed
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" zip_release "{\"type\":\"zip\",\"url\":\"file://$fx/ext.zip\",\"sha256\":\"$(printf '0%.0s' {1..64})\",\"release\":\"t1\"}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 && return 1
+  [ ! -e "$home/.local/share/gnome-shell/extensions/$uuid" ] || return 1
+
+  # Correct checksum: installed and tracked
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" zip_release "{\"type\":\"zip\",\"url\":\"file://$fx/ext.zip\",\"sha256\":\"$sha\",\"release\":\"t1\"}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 || return 1
+  [ -f "$home/.local/share/gnome-shell/extensions/$uuid/extension.js" ] || return 1
+  jq -e --arg u "$uuid" '.[$u].installed_by_mackali == true and .[$u].installed_version == "t1"' "$home/.config/macKali/extensions-state.json" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Pinned zip release install verifies SHA-256 and metadata UUID" test_v2_zip_release_install
+
+test_v2_git_build_install() {
+  command -v git >/dev/null 2>&1 || { echo "git not available; skipping"; return 0; }
+  local home="$SANDBOX/v2_git_home" repo="$SANDBOX/v2_git_repo" mdir="$SANDBOX/v2_git_manifests"
+  local uuid="fixture-git@mackali.test"
+  mkdir -p "$home" "$repo/schemas" "$repo/lib" "$mdir"
+  echo "{\"uuid\": \"$uuid\", \"name\": \"Fixture\", \"shell-version\": [\"50\"]}" > "$repo/metadata.json"
+  echo "export default class {}" > "$repo/extension.js"
+  echo "export const x = 1;" > "$repo/lib/a.js"
+  echo "not part of the extension" > "$repo/README.md"
+  git -C "$repo" init -q
+  git -C "$repo" config uploadpack.allowAnySHA1InWant true
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm fixture
+  local commit
+  commit="$(git -C "$repo" rev-parse HEAD)"
+
+  # Commit that does not exist: refused
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" git_build "{\"type\":\"git\",\"repository\":\"file://$repo\",\"commit\":\"$(printf 'a%.0s' {1..40})\",\"include\":[\"metadata.json\",\"extension.js\",\"lib\"]}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 && return 1
+  [ ! -e "$home/.local/share/gnome-shell/extensions/$uuid" ] || return 1
+
+  # Pinned commit: only the listed files are installed
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" git_build "{\"type\":\"git\",\"repository\":\"file://$repo\",\"commit\":\"$commit\",\"include\":[\"metadata.json\",\"extension.js\",\"lib\"]}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 || return 1
+  local dest="$home/.local/share/gnome-shell/extensions/$uuid"
+  [ -f "$dest/extension.js" ] && [ -f "$dest/lib/a.js" ] || return 1
+  [ ! -e "$dest/README.md" ] || return 1
+  jq -e --arg u "$uuid" --arg c "${commit:0:12}" '.[$u].installed_version == $c' "$home/.config/macKali/extensions-state.json" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Pinned git commit install verifies the commit and copies listed files only" test_v2_git_build_install
+
+test_v2_lazy_baseline() {
+  # A v1 state file knows nothing about GlideDock; the user already has it enabled.
+  local home="$SANDBOX/v2_baseline_home" store="$SANDBOX/v2_baseline_ext_store"
+  mkdir -p "$home/.config/macKali"
+  echo '{"dash-to-dock@micxgx.gmail.com": {"pre_existing": true, "pre_existing_enabled": true, "installed_by_mackali": false}, "_environment": {"gnome_version": "50.0", "gnome_major": "50"}}' > "$home/.config/macKali/extensions-state.json"
+  echo "glidedock@bquangthien25.github.io" > "$store"
+  HOME="$home" PATH="$V2_BIN:$PATH" GNOME_EXT_MOCK_STORE="$store" "$REPO_ROOT/scripts/extensions-manager.sh" --status >/dev/null 2>&1 || return 1
+  local st="$home/.config/macKali/extensions-state.json"
+  jq -e '."glidedock@bquangthien25.github.io".pre_existing_enabled == true' "$st" >/dev/null || return 1
+  jq -e '."macos-control-center@keyunge.dev".pre_existing_enabled == false' "$st" >/dev/null || return 1
+  # The v1 entry is kept untouched
+  jq -e '."dash-to-dock@micxgx.gmail.com".pre_existing_enabled == true' "$st" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Baselines recorded for extensions new to a v1 install before any change" test_v2_lazy_baseline
+
+test_v2_profile_config_apply_restore() {
+  local home="$SANDBOX/v2_cfg_home" fx="$SANDBOX/v2_cfg_fx" mdir="$SANDBOX/v2_cfg_manifests" pdir="$SANDBOX/v2_cfg_profiles"
+  local uuid="fixture-cfg@mackali.test"
+  mkdir -p "$home" "$fx/src" "$mdir" "$pdir"
+  echo "{\"uuid\": \"$uuid\", \"name\": \"Fixture\", \"shell-version\": [\"50\"]}" > "$fx/src/metadata.json"
+  python3 -c "
+import zipfile, sys
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.write(sys.argv[2] + '/metadata.json', 'metadata.json')
+" "$fx/ext.zip" "$fx/src"
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" zip_release "{\"type\":\"zip\",\"url\":\"file://$fx/ext.zip\",\"sha256\":\"$(sha256sum "$fx/ext.zip" | cut -d' ' -f1)\",\"release\":\"t1\"}" "/org/gnome/shell/extensions/fixture-cfg/"
+  printf '[org/gnome/shell/extensions/fixture-cfg]\nsetting=true\n' > "$fx/fixture.dconf"
+  jq -n --arg u "$uuid" --arg c "$fx/fixture.dconf" '{id:"default", name:"Fixture", components:[{id:"fx", kind:"extension", uuid:$u, default:true, config:$c, summary:"fixture"}]}' > "$pdir/default.json"
+
+  local env=(HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" MACKALI_PROFILES_DIR="$pdir" DCONF_MOCK_DIR="$SANDBOX/v2_cfg_dconf" GNOME_EXT_MOCK_STORE="$SANDBOX/v2_cfg_ext")
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || return 1
+  local st="$home/.config/macKali/extensions-state.json"
+  jq -e --arg u "$uuid" '.[$u].config_applied == true and .[$u].installed_by_mackali == true' "$st" >/dev/null || return 1
+  [ -f "$home/.config/macKali/backups/${uuid}-pre-mackali.dconf" ] || return 1
+
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --restore >/dev/null 2>&1 || return 1
+  jq -e --arg u "$uuid" '.[$u].config_applied == false and .[$u].installed_by_mackali == false' "$st" >/dev/null || return 1
+  [ ! -e "$home/.local/share/gnome-shell/extensions/$uuid" ] || return 1
+  return 0
+}
+run_test "v2: Profile applies extension settings with backup and restore reverts them" test_v2_profile_config_apply_restore
+
 # Test 10: Isolated Backup and Restore
 test_backup_restore() {
   local backup_dest="$SANDBOX/backup_test"
@@ -544,13 +695,15 @@ test_tui_preset_forwarding() {
   local out_min
   out_min="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --preset minimal --dry-run 2>&1)"
   echo "$out_min" | grep -q "Preset Tier:       minimal" || return 1
-  echo "$out_min" | grep -q "macKali Minimal" || return 1
+  # v2: v1 presets are forwarded, flagged as deprecated, and the single profile is installed
+  echo "$out_min" | grep -q "preset is deprecated" || return 1
+  echo "$out_min" | grep -q "Profile: macKali v2" || return 1
 
   # Test full preset forwarding
   local out_full
   out_full="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --preset full --dry-run 2>&1)"
   echo "$out_full" | grep -q "Preset Tier:       full" || return 1
-  echo "$out_full" | grep -q "macKali Full" || return 1
+  echo "$out_full" | grep -q "Profile: macKali v2" || return 1
   return 0
 }
 run_test "Phase 4A: Preset selection and option forwarding (minimal & full dry-runs)" test_tui_preset_forwarding
@@ -759,6 +912,15 @@ test_archive_contents() {
     "scripts/providers/gtk-provider.sh"
     "scripts/providers/icon-provider.sh"
     "scripts/providers/qt-provider.sh"
+    "scripts/providers/apple-assets-provider.sh"
+    "profiles/default.json"
+    "extensions/manifests/glidedock.json"
+    "extensions/manifests/macos-control-center.json"
+    "extensions/manifests/rounded-window-corners.json"
+    "config/dock/glidedock.dconf"
+    "config/blur/blur-my-shell.dconf"
+    "config/blur/liquid-glass.dconf"
+    "config/control-center/macos-control-center.dconf"
     "themes/wallpapers/macOS-macKali-Light.png"
     "themes/wallpapers/macOS-macKali-Dark.png"
     "themes/cursors/install.sh"

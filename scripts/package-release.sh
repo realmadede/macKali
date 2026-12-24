@@ -127,7 +127,7 @@ cp -p "$REPO_ROOT/extensions/manifests/"*.json "$STAGE_DIR/extensions/manifests/
 cp -p "$REPO_ROOT/extensions/presets/"*.json "$STAGE_DIR/extensions/presets/"
 
 # Configuration templates
-mkdir -p "$STAGE_DIR/config/animations" "$STAGE_DIR/config/dock" "$STAGE_DIR/config/gnome" "$STAGE_DIR/config/keybindings" "$STAGE_DIR/config/blur" "$STAGE_DIR/config/control-center" "$STAGE_DIR/profiles"
+mkdir -p "$STAGE_DIR/config/animations" "$STAGE_DIR/config/dock" "$STAGE_DIR/config/gnome" "$STAGE_DIR/config/keybindings" "$STAGE_DIR/config/blur" "$STAGE_DIR/config/control-center" "$STAGE_DIR/config/shell" "$STAGE_DIR/config/icons" "$STAGE_DIR/profiles"
 [ -f "$REPO_ROOT/config/README.md" ] && cp -p "$REPO_ROOT/config/README.md" "$STAGE_DIR/config/"
 cp -p "$REPO_ROOT/config/animations/"* "$STAGE_DIR/config/animations/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/dock/"* "$STAGE_DIR/config/dock/" 2>/dev/null || true
@@ -135,6 +135,8 @@ cp -rp "$REPO_ROOT/config/gnome/"* "$STAGE_DIR/config/gnome/" 2>/dev/null || tru
 cp -p "$REPO_ROOT/config/keybindings/"* "$STAGE_DIR/config/keybindings/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/blur/"* "$STAGE_DIR/config/blur/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/control-center/"* "$STAGE_DIR/config/control-center/" 2>/dev/null || true
+cp -p "$REPO_ROOT/config/shell/"* "$STAGE_DIR/config/shell/" 2>/dev/null || true
+cp -p "$REPO_ROOT/config/icons/"* "$STAGE_DIR/config/icons/" 2>/dev/null || true
 cp -p "$REPO_ROOT/profiles/"*.json "$STAGE_DIR/profiles/"
 
 # Themes (Wallpapers, Cursors, GTK, Qt)

@@ -3,9 +3,9 @@
   "name": "macKali v2",
   "description": "The single macKali v2 profile: the macOS Tahoe look and behaviour with everything on except Liquid Glass.",
   "components": [
-    { "id": "cursors", "kind": "core", "default": true, "summary": "Mac cursors" },
+    { "id": "cursors", "kind": "core", "default": true, "summary": "MacTahoe cursors" },
     { "id": "apple-assets", "kind": "provider", "default": true, "summary": "SF fonts, macOS sounds and wallpapers, installed locally" },
-    { "id": "appearance", "kind": "core", "default": true, "summary": "Theme, icons, light/dark and traffic lights" },
+    { "id": "appearance", "kind": "core", "default": true, "summary": "MacTahoe theme (GTK, libadwaita, shell), Apple app icons, SF fonts, macOS sounds, Tahoe wallpapers, traffic lights" },
     { "id": "dock", "kind": "extension", "uuid": "glidedock@bquangthien25.github.io", "default": true, "config": "config/dock/glidedock.dconf", "summary": "GlideDock with magnification (replaces Dash to Dock)" },
     { "id": "blur", "kind": "extension", "uuid": "blur-my-shell@aunetx", "default": true, "config": "config/blur/blur-my-shell.dconf", "summary": "Frosted glass on menu bar, overview and menus; solid windows" },
     { "id": "liquid-glass", "kind": "option", "requires": "blur", "default": false, "config": "config/blur/liquid-glass.dconf", "summary": "Liquid Glass refraction on menu bar, overview and menus" },

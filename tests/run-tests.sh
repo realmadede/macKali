@@ -41,6 +41,9 @@ run_test() {
 
 # Temporary sandbox directory for isolated testing
 SANDBOX="$(mktemp -d /tmp/mackali-test-XXXXXX)"
+# Keep the suite offline: MacTahoe sources point nowhere unless a test provides fixtures
+export MACKALI_MACTAHOE_GTK_URL="file://$SANDBOX/offline-mactahoe-gtk"
+export MACKALI_MACTAHOE_ICON_URL="file://$SANDBOX/offline-mactahoe-icons"
 cleanup() {
   rm -rf "$SANDBOX"
   rm -rf /tmp/mackali-mock-gsettings-store* /tmp/mackali-mock-dconf-store* /tmp/mackali-mock-ext-store* 2>/dev/null || true
@@ -194,6 +197,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/icon-provider.sh"
     "$REPO_ROOT/scripts/providers/qt-provider.sh"
     "$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
+    "$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -208,7 +212,7 @@ test_shell_syntax() {
   done
   return 0
 }
-run_test "Shell scripts syntax check (bash -n across all 18 scripts)" test_shell_syntax
+run_test "Shell scripts syntax check (bash -n across all 19 scripts)" test_shell_syntax
 
 # Test 2: JSON Syntax Validation
 test_json_syntax() {
@@ -256,6 +260,7 @@ test_cli_help() {
   "$REPO_ROOT/scripts/providers/gtk-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/icon-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --help >/dev/null
   "$REPO_ROOT/themes/cursors/install.sh" --help >/dev/null
 }
 run_test "CLI --help flags execution and zero exit codes" test_cli_help
@@ -343,6 +348,115 @@ test_apple_assets_provider() {
   return 0
 }
 run_test "v2: Apple assets provider install, status and uninstall lifecycle" test_apple_assets_provider
+
+test_mactahoe_provider() {
+  local fake_home="$SANDBOX/mt_home" fx="$SANDBOX/mt_fixture" p="$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
+  local data="$fake_home/.local/share" cfg="$fake_home/.config"
+  mkdir -p "$fake_home" "$fx/rel" "$fx/build"
+
+  # Fixture GTK release archives in the upstream layout
+  local v
+  for v in Light Dark; do
+    mkdir -p "$fx/build/MacTahoe-$v/gtk-4.0/assets" "$fx/build/MacTahoe-$v/gnome-shell"
+    echo "[Desktop Entry]" > "$fx/build/MacTahoe-$v/index.theme"
+    echo "window { color: red; }" > "$fx/build/MacTahoe-$v/gtk-4.0/gtk.css"
+    echo "#panel { height: 40px; }" > "$fx/build/MacTahoe-$v/gnome-shell/gnome-shell.css"
+    tar -cJf "$fx/rel/MacTahoe-$v.tar.xz" -C "$fx/build" "MacTahoe-$v"
+  done
+  local sha_l sha_d
+  sha_l="$(sha256sum "$fx/rel/MacTahoe-Light.tar.xz" | cut -d' ' -f1)"
+  sha_d="$(sha256sum "$fx/rel/MacTahoe-Dark.tar.xz" | cut -d' ' -f1)"
+
+  # Fixture icon repo with its own installer and cursors
+  mkdir -p "$fx/icons/cursors/dist" "$fx/icons/cursors/dist-dark"
+  cat > "$fx/icons/install.sh" <<'EOS'
+#!/usr/bin/env bash
+dest="$2"; for t in MacTahoe MacTahoe-light MacTahoe-dark; do mkdir -p "$dest/$t"; echo "[Icon Theme]" > "$dest/$t/index.theme"; done
+EOS
+  echo "[Icon Theme]" > "$fx/icons/cursors/dist/index.theme"
+  echo "[Icon Theme]" > "$fx/icons/cursors/dist-dark/index.theme"
+  git -C "$fx/icons" init -q && git -C "$fx/icons" add -A && \
+    git -C "$fx/icons" -c user.email=t@t -c user.name=t commit -qm fixture || return 1
+  local icommit
+  icommit="$(git -C "$fx/icons" rev-parse HEAD)"
+
+  # Local Apple icons for the overlay
+  mkdir -p "$fx/apple/icons/goldengate"
+  : > "$fx/apple/icons/goldengate/Finder.png"
+
+  local envs=(HOME="$fake_home" XDG_DATA_HOME="$data" XDG_CONFIG_HOME="$cfg"
+    MACKALI_MACTAHOE_GTK_URL="file://$fx/rel" MACKALI_MACTAHOE_SHA256_LIGHT="$sha_l" MACKALI_MACTAHOE_SHA256_DARK="$sha_d"
+    MACKALI_MACTAHOE_ICON_URL="file://$fx/icons" MACKALI_MACTAHOE_ICON_COMMIT="$icommit" MACKALI_APPLE_ASSETS="$fx/apple")
+
+  # Dry-run changes nothing
+  env "${envs[@]}" "$p" --install --dry-run >/dev/null || return 1
+  [ ! -e "$data/themes" ] || return 1
+
+  # A cursor theme the user installed themselves is never replaced or removed
+  mkdir -p "$data/icons/MacTahoe-dark-cursors"
+  echo mine > "$data/icons/MacTahoe-dark-cursors/marker"
+
+  # A tampered archive is rejected and installs nothing
+  env "${envs[@]}" MACKALI_MACTAHOE_SHA256_DARK="$(printf '0%.0s' {1..64})" "$p" --install --gtk >/dev/null 2>&1 && return 1
+  [ ! -e "$data/themes/MacTahoe-Dark" ] || return 1
+
+  # Full install
+  env "${envs[@]}" "$p" --install >/dev/null || return 1
+  [ -f "$data/themes/MacTahoe-Dark/index.theme" ] || return 1
+  [ -f "$data/themes/MacTahoe-Light/index.theme" ] || return 1
+  grep -q "BEGIN MACKALI SHELL OVERRIDES" "$data/themes/MacTahoe-Dark/gnome-shell/gnome-shell.css" || return 1
+  [ -f "$cfg/gtk-4.0/mackali/Dark/gtk.css" ] || return 1
+  [ -f "$cfg/gtk-4.0/mackali/Light/gtk.css" ] || return 1
+  [ -d "$data/icons/MacTahoe-dark" ] || return 1
+  [ -f "$data/icons/MacTahoe-cursors/index.theme" ] || return 1
+  [ -f "$data/icons/MacTahoe-dark-cursors/marker" ] || return 1
+  [ -f "$data/icons/macKali-Dark/apps/512/org.gnome.Nautilus.png" ] || return 1
+  grep -q "Inherits=MacTahoe-light" "$data/icons/macKali-Light/index.theme" || return 1
+
+  jq -e --arg d "$data/themes/MacTahoe-Dark" 'index($d) != null' "$fake_home/.config/macKali/file-manifest.json" >/dev/null || return 1
+
+  # A wrong icon commit is rejected
+  env "${envs[@]}" MACKALI_MACTAHOE_ICON_COMMIT="$(printf 'a%.0s' {1..40})" "$p" --install --icons >/dev/null 2>&1 && return 1
+
+  # Uninstall removes only what it installed
+  env "${envs[@]}" "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$data/themes/MacTahoe-Dark" ] || return 1
+  [ ! -e "$cfg/gtk-4.0/mackali" ] || return 1
+  [ ! -e "$data/icons/macKali-Dark" ] || return 1
+  [ ! -e "$data/icons/MacTahoe-cursors" ] || return 1
+  [ -f "$data/icons/MacTahoe-dark-cursors/marker" ] || return 1
+  return 0
+}
+run_test "v2: MacTahoe provider pinned install, tamper rejection and uninstall" test_mactahoe_provider
+
+test_appearance_libadwaita_fonts_revert() {
+  local fake_home="$SANDBOX/adw_home" cfg="$SANDBOX/adw_home/.config"
+  mkdir -p "$cfg/gtk-4.0/mackali/Dark"
+  echo "window {}" > "$cfg/gtk-4.0/mackali/Dark/gtk.css"
+  printf '/* my own rule */\nlabel { color: blue; }\n' > "$cfg/gtk-4.0/gtk.css"
+
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --libadwaita dark --traffic-lights --yes >/dev/null 2>&1 || return 1
+  # Import first, the user's rule kept, traffic lights after it
+  head -2 "$cfg/gtk-4.0/gtk.css" | grep -q '@import url("mackali/Dark/gtk.css");' || return 1
+  grep -q "my own rule" "$cfg/gtk-4.0/gtk.css" || return 1
+  grep -q "BEGIN MACKALI TRAFFIC LIGHTS" "$cfg/gtk-4.0/gtk.css" || return 1
+  # Re-applying does not duplicate the import
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --libadwaita dark --yes >/dev/null 2>&1 || return 1
+  [ "$(grep -c '@import' "$cfg/gtk-4.0/gtk.css")" = "1" ] || return 1
+
+  # Revert of traffic lights + libadwaita leaves only the user's own CSS
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --revert-traffic-lights >/dev/null 2>&1 || return 1
+  grep -q "my own rule" "$cfg/gtk-4.0/gtk.css" || return 1
+  ! grep -q "MACKALI TRAFFIC LIGHTS" "$cfg/gtk-4.0/gtk.css" || return 1
+  grep -q "MACKALI LIBADWAITA" "$cfg/gtk-4.0/gtk.css" || return 1
+
+  # Reset to defaults removes the libadwaita import too, still keeping the user's rule
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --reset-defaults >/dev/null 2>&1 || return 1
+  ! grep -q "MACKALI LIBADWAITA" "$cfg/gtk-4.0/gtk.css" || return 1
+  grep -q "my own rule" "$cfg/gtk-4.0/gtk.css" || return 1
+  return 0
+}
+run_test "v2: libadwaita import is placed first, idempotent and keeps user CSS" test_appearance_libadwaita_fonts_revert
 
 # ---------------------------------------------------------------------------
 # v2: extension manager profile, pinned installs, baselines (fixtures only, offline)
@@ -913,6 +1027,9 @@ test_archive_contents() {
     "scripts/providers/icon-provider.sh"
     "scripts/providers/qt-provider.sh"
     "scripts/providers/apple-assets-provider.sh"
+    "scripts/providers/mactahoe-provider.sh"
+    "config/shell/mactahoe-overrides.css"
+    "config/icons/golden-gate-map.tsv"
     "profiles/default.json"
     "extensions/manifests/glidedock.json"
     "extensions/manifests/macos-control-center.json"
@@ -1102,13 +1219,13 @@ def validate_css_file(path, required_selectors, required_tokens):
 validate_css_file(
     'config/gnome/traffic-lights-gtk4.css',
     ['windowcontrols', 'windowcontrols button', 'button.close', 'button.minimize', 'button.maximize'],
-    ['#ff5f56', '#ffbd2e', '#27c93f', '11px']
+    ['#ff5f57', '#febc2e', '#28c840', 'radial-gradient(circle 10px at center']
 )
 
 validate_css_file(
     'config/gnome/traffic-lights-gtk3.css',
     ['headerbar', 'button.titlebutton.close', 'button.titlebutton.minimize', 'button.titlebutton.maximize'],
-    ['#ff5f56', '#ffbd2e', '#27c93f', '11px']
+    ['#ff5f57', '#febc2e', '#28c840', 'radial-gradient(circle 10px at center']
 )
 PYEOF
 
@@ -1361,11 +1478,13 @@ for f in svg_files:
                 sys.exit(f"{f}: Invalid circle radius {r}")
 PYEOF
 
-  # Check that stylesheets use transparent border, centered background and 14px size
-  grep -q "background-size: 14px 14px" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
-  grep -q "background-size: 14px 14px" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
-  grep -q "background-position: center" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
-  grep -q "background-position: center" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
+  # v2: stylesheets paint centred 14px circles (radius 7px gradient) on transparent buttons
+  local css
+  for css in "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css"; do
+    grep -q "radial-gradient(circle 10px at center" "$css" || return 1
+    grep -q "background-color: transparent;" "$css" || return 1
+    grep -q "border: none;" "$css" || return 1
+  done
 
   return 0
 }
@@ -1526,15 +1645,16 @@ test_traffic_lights_isolated_hover_and_square_geometry() {
   local gtk4_file="$REPO_ROOT/config/gnome/traffic-lights-gtk4.css"
   local gtk3_file="$REPO_ROOT/config/gnome/traffic-lights-gtk3.css"
 
-  # Verify 1:1 circular geometry constraints (prevents pill elongation)
-  grep -q "min-width: 11px;" "$gtk4_file" || return 1
-  grep -q "min-height: 11px;" "$gtk4_file" || return 1
-  grep -q "margin: 8px 3px;" "$gtk4_file" || return 1
-  grep -q "border-radius: 9999px;" "$gtk4_file" || return 1
-  grep -q "min-width: 11px;" "$gtk3_file" || return 1
-  grep -q "min-height: 11px;" "$gtk3_file" || return 1
-  grep -q "margin: 8px 3px;" "$gtk3_file" || return 1
-  grep -q "border-radius: 9999px;" "$gtk3_file" || return 1
+  # Verify 1:1 circular geometry: square 20px boxes, 1px margins (8px gaps between 14px circles)
+  # and circles painted by a centred gradient, so headerbar height cannot stretch them into pills
+  local f
+  for f in "$gtk4_file" "$gtk3_file"; do
+    grep -q "min-width: 20px;" "$f" || return 1
+    grep -q "min-height: 20px;" "$f" || return 1
+    grep -q "margin: 0 1px;" "$f" || return 1
+    grep -q "border-radius: 9999px;" "$f" || return 1
+  done
+  grep -q "border-spacing: 0;" "$gtk4_file" || return 1
 
   # Verify child widget visual suppression without icon-lookup assertions
   grep -q "opacity: 0;" "$gtk4_file" || return 1
@@ -1616,7 +1736,9 @@ test_noninteractive_backup_opt_out() {
   local fake_home="$SANDBOX/backup_optout_home"
   mkdir -p "$fake_home"
 
-  HOME="$fake_home" "$REPO_ROOT/scripts/install.sh" --cursors-only --no-backup --no-update-check >/dev/null || return 1
+  # MacTahoe cursors unreachable -> installer falls back to the bundled WhiteSur cursors (offline)
+  HOME="$fake_home" MACKALI_MACTAHOE_ICON_URL="file://$SANDBOX/no-such-repo" \
+    "$REPO_ROOT/scripts/install.sh" --cursors-only --no-backup --no-update-check >/dev/null 2>&1 || return 1
   [ ! -d "$fake_home/.config/macKali/backups" ] || return 1
   [ -d "$fake_home/.local/share/icons/WhiteSur-cursors" ] || return 1
 

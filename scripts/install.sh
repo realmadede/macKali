@@ -174,7 +174,7 @@ while [[ $# -gt 0 ]]; do
       echo "      --with-magic-lamp  [deprecated] Same as --with magic-lamp (on by default)"
       echo "      --with-wobbly      [deprecated] Same as --with wobbly"
       echo "      --with-cube        [deprecated] Same as --with cube"
-      echo "      --cursors-only     Install only the WhiteSur cursor theme"
+      echo "      --cursors-only     Install only the MacTahoe cursor theme"
       echo "      --backup           Create a timestamped backup before installation [default]"
       echo "      --no-backup        Skip automatic desktop backup before installation"
       echo "      --dry-run          Preview installation operations without modifying system"
@@ -291,11 +291,12 @@ component_on appearance || APPLY_APPEARANCE=false
 
 # 1. Install Cursors
 if [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on cursors; then
-  log_step "Installing WhiteSur Cursor Theme..."
-  if [ "$DRY_RUN" = true ]; then
-    log_info "[DRY-RUN] Would execute: $REPO_ROOT/themes/cursors/install.sh"
-  else
-    "$REPO_ROOT/themes/cursors/install.sh"
+  log_step "Installing MacTahoe Cursor Theme..."
+  CUR_CMD=("$SCRIPT_DIR/providers/mactahoe-provider.sh" "--install" "--cursors")
+  [ "$DRY_RUN" = true ] && CUR_CMD+=("--dry-run")
+  if ! "${CUR_CMD[@]}"; then
+    log_warn "MacTahoe cursors failed; installing the bundled WhiteSur cursors instead."
+    [ "$DRY_RUN" = true ] || "$REPO_ROOT/themes/cursors/install.sh"
   fi
 fi
 
@@ -332,8 +333,11 @@ if [ "$APPLY_APPEARANCE" = true ] && [ "$CURSORS_ONLY" != true ]; then
       "${TL_CMD[@]}" --yes
     fi
   else
-    PRESET_NAME="macos-dark"
-    [ "$APPEARANCE_MODE" = "light" ] && PRESET_NAME="macos-light"
+    PRESET_NAME="mactahoe-dark"
+    [ "$APPEARANCE_MODE" = "light" ] && PRESET_NAME="mactahoe-light"
+    MT_CMD=("$SCRIPT_DIR/providers/mactahoe-provider.sh" "--install" "--gtk" "--icons" "--overlay")
+    [ "$DRY_RUN" = true ] && MT_CMD+=("--dry-run")
+    "${MT_CMD[@]}" || log_warn "Some MacTahoe parts failed to install; the appearance step uses what is available."
     if [ "$DRY_RUN" = true ]; then
       "$SCRIPT_DIR/appearance.sh" --preset "$PRESET_NAME" --preview
     else

@@ -13,6 +13,7 @@ source "$SCRIPT_DIR/lib/common.sh"
 
 SNAPSHOT_FILE="$HOME/.config/macKali/appearance_snapshot.json"
 TRAFFIC_SNAPSHOT_FILE="$HOME/.config/macKali/traffic_lights_snapshot.json"
+V2_SNAPSHOT_FILE="$HOME/.config/macKali/appearance_v2_snapshot.json"
 MANIFEST_FILE="$HOME/.config/macKali/file-manifest.json"
 STATE_DIR="$HOME/.config/macKali"
 GTK4_CSS="$HOME/.config/gtk-4.0/gtk.css"
@@ -21,6 +22,10 @@ GTK4_SETTINGS="$HOME/.config/gtk-4.0/settings.ini"
 GTK3_SETTINGS="$HOME/.config/gtk-3.0/settings.ini"
 GTK4_TEMPLATE="$REPO_ROOT/config/gnome/traffic-lights-gtk4.css"
 GTK3_TEMPLATE="$REPO_ROOT/config/gnome/traffic-lights-gtk3.css"
+GTK4_LIBADWAITA_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/mackali"
+APPLE_WALLPAPER_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/backgrounds/macKali/apple"
+LIBADWAITA_BEGIN="/* === BEGIN MACKALI LIBADWAITA === */"
+LIBADWAITA_END="/* === END MACKALI LIBADWAITA === */"
 
 DRY_RUN=false
 CONFIRM=true
@@ -36,6 +41,9 @@ REQ_CURSOR_THEME=""
 REQ_WALLPAPER_MODE="" # bundled, file, url
 REQ_WALLPAPER_ARG=""
 REQ_TRAFFIC_LIGHTS=false
+REQ_LIBADWAITA=""     # Light or Dark: MacTahoe CSS for GTK4/libadwaita apps
+REQ_FONTS=false       # SF Pro / SF Mono when installed locally
+REQ_SOUND_THEME=""
 
 print_usage() {
   echo "macKali Appearance Manager"
@@ -52,7 +60,12 @@ print_usage() {
   echo "  --cursor NAME                 Set cursor theme (e.g. WhiteSur-cursors)"
   echo "  --wallpaper-bundled           Apply bundled 4K macOS Light & Dark wallpapers"
   echo "  --wallpaper-file PATH         Apply custom local wallpaper"
-  echo "  --preset [macos-dark|macos-light] Apply full macOS appearance preset"
+  echo "  --libadwaita [light|dark]     Style GTK4/libadwaita apps with MacTahoe"
+  echo "  --apple-fonts                 Use SF Pro / SF Mono (installed by apple-assets-provider.sh)"
+  echo "  --sound-theme NAME            Set the event sound theme (e.g. macOS)"
+  echo "  --wallpaper-apple             Apply Apple's Tahoe light/dark wallpapers (local copy)"
+  echo "  --preset NAME                 Apply a full preset: mactahoe-dark, mactahoe-light (v2),"
+  echo "                                macos-dark, macos-light (v1 WhiteSur look)"
   echo ""
   echo "Safety & Rollback Options:"
   echo "  --status                      Display current appearance configuration"
@@ -117,6 +130,26 @@ while [[ $# -gt 0 ]]; do
       REQ_WALLPAPER_MODE="bundled"
       shift
       ;;
+    --wallpaper-apple)
+      REQ_WALLPAPER_MODE="apple"
+      shift
+      ;;
+    --libadwaita)
+      case "$2" in
+        light|Light) REQ_LIBADWAITA="Light" ;;
+        dark|Dark) REQ_LIBADWAITA="Dark" ;;
+        *) log_error "Invalid libadwaita variant: $2 (choose light or dark)"; exit 1 ;;
+      esac
+      shift 2
+      ;;
+    --apple-fonts)
+      REQ_FONTS=true
+      shift
+      ;;
+    --sound-theme)
+      REQ_SOUND_THEME="$2"
+      shift 2
+      ;;
     --wallpaper-file)
       REQ_WALLPAPER_MODE="file"
       REQ_WALLPAPER_ARG="$2"
@@ -124,6 +157,21 @@ while [[ $# -gt 0 ]]; do
       ;;
     --preset)
       case "$2" in
+        mactahoe-dark|mactahoe-light)
+          variant="Dark"; [ "$2" = "mactahoe-light" ] && variant="Light"
+          lower="$(echo "$variant" | tr '[:upper:]' '[:lower:]')"
+          REQ_COLOR_SCHEME="prefer-$lower"
+          REQ_BUTTON_LAYOUT="close,minimize,maximize:"
+          REQ_GTK_THEME="MacTahoe-$variant"
+          REQ_SHELL_THEME="MacTahoe-$variant"
+          REQ_ICON_THEME="macKali-$variant"
+          REQ_CURSOR_THEME="MacTahoe-cursors"
+          REQ_WALLPAPER_MODE="apple"
+          REQ_TRAFFIC_LIGHTS=true
+          REQ_LIBADWAITA="$variant"
+          REQ_FONTS=true
+          REQ_SOUND_THEME="macOS"
+          ;;
         macos-dark)
           REQ_COLOR_SCHEME="prefer-dark"
           REQ_BUTTON_LAYOUT="close,minimize,maximize:"
@@ -145,7 +193,7 @@ while [[ $# -gt 0 ]]; do
           REQ_TRAFFIC_LIGHTS=true
           ;;
         *)
-          log_error "Unknown preset: $2 (choose macos-dark or macos-light)"
+          log_error "Unknown preset: $2 (choose mactahoe-dark, mactahoe-light, macos-dark or macos-light)"
           exit 1
           ;;
       esac
@@ -198,6 +246,90 @@ track_installed_file() {
     tmp="$(mktemp)"
     jq --arg f "$fpath" '. += [$f] | unique' "$MANIFEST_FILE" > "$tmp" && mv "$tmp" "$MANIFEST_FILE"
   fi
+}
+
+# GTK4/libadwaita: import the MacTahoe stylesheet at the top of ~/.config/gtk-4.0/gtk.css
+# (imports must come first; the traffic lights block later in the file still wins)
+apply_libadwaita_css() {
+  local variant="$1"
+  local target_file="$GTK4_CSS"
+  local css="$GTK4_LIBADWAITA_DIR/$variant/gtk.css"
+  if [ ! -f "$css" ]; then
+    log_warn "MacTahoe libadwaita CSS not found at $css; GTK4 apps keep their default style."
+    return 0
+  fi
+  mkdir -p "$(dirname "$target_file")" "$STATE_DIR/backups"
+  if [ -f "$target_file" ] && [ ! -f "$STATE_DIR/backups/gtk-4.0-gtk.css.libadwaita.bak" ]; then
+    cp -p "$target_file" "$STATE_DIR/backups/gtk-4.0-gtk.css.libadwaita.bak"
+  fi
+  python3 -I - "$target_file" "mackali/$variant/gtk.css" <<'PYEOF'
+import re, sys, os
+path, rel = sys.argv[1], sys.argv[2]
+begin = "/* === BEGIN MACKALI LIBADWAITA === */"
+end = "/* === END MACKALI LIBADWAITA === */"
+content = open(path).read() if os.path.exists(path) else ""
+content = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", content, flags=re.DOTALL)
+block = f'{begin}\n@import url("{rel}");\n{end}\n'
+open(path, "w").write(block + content.lstrip("\n"))
+PYEOF
+  track_installed_file "$target_file"
+  log_success "Styled GTK4/libadwaita apps with MacTahoe ($variant)"
+}
+
+revert_libadwaita_css() {
+  local target_file="$GTK4_CSS"
+  [ -f "$target_file" ] || return 0
+  grep -qF "$LIBADWAITA_BEGIN" "$target_file" || return 0
+  python3 -I - "$target_file" <<'PYEOF'
+import re, sys, os
+path = sys.argv[1]
+begin = "/* === BEGIN MACKALI LIBADWAITA === */"
+end = "/* === END MACKALI LIBADWAITA === */"
+content = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", open(path).read(), flags=re.DOTALL)
+if content.strip():
+    open(path, "w").write(content.lstrip("\n"))
+else:
+    os.remove(path)
+PYEOF
+  rm -f "$STATE_DIR/backups/gtk-4.0-gtk.css.libadwaita.bak"
+  log_info "Removed MacTahoe libadwaita import from $target_file"
+}
+
+# v2 settings (fonts, sounds) get their own one-time snapshot so v1 snapshots stay valid
+save_v2_snapshot() {
+  [ -f "$V2_SNAPSHOT_FILE" ] && return 0
+  has_cmd jq || return 0
+  mkdir -p "$(dirname "$V2_SNAPSHOT_FILE")"
+  jq -n \
+    --arg font "$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null)" \
+    --arg doc "$(gsettings get org.gnome.desktop.interface document-font-name 2>/dev/null)" \
+    --arg mono "$(gsettings get org.gnome.desktop.interface monospace-font-name 2>/dev/null)" \
+    --arg title "$(gsettings get org.gnome.desktop.wm.preferences titlebar-font 2>/dev/null)" \
+    --arg sound "$(gsettings get org.gnome.desktop.sound theme-name 2>/dev/null)" \
+    --arg events "$(gsettings get org.gnome.desktop.sound event-sounds 2>/dev/null)" \
+    '{font_name:$font, document_font_name:$doc, monospace_font_name:$mono, titlebar_font:$title, sound_theme:$sound, event_sounds:$events}' \
+    > "$V2_SNAPSHOT_FILE"
+}
+
+restore_v2_snapshot() {
+  [ -f "$V2_SNAPSHOT_FILE" ] && has_cmd jq || return 0
+  local key schema field value
+  for key in "org.gnome.desktop.interface font-name font_name" \
+             "org.gnome.desktop.interface document-font-name document_font_name" \
+             "org.gnome.desktop.interface monospace-font-name monospace_font_name" \
+             "org.gnome.desktop.wm.preferences titlebar-font titlebar_font" \
+             "org.gnome.desktop.sound theme-name sound_theme" \
+             "org.gnome.desktop.sound event-sounds event_sounds"; do
+    read -r schema field value <<< "$key"
+    value="$(jq -r --arg k "$value" '.[$k] // empty' "$V2_SNAPSHOT_FILE")"
+    [ -n "$value" ] && gsettings set "$schema" "$field" "$value" 2>/dev/null || true
+  done
+  rm -f "$V2_SNAPSHOT_FILE"
+  log_success "Restored fonts and sound theme"
+}
+
+font_installed() {
+  has_cmd fc-list && fc-list : family | tr ',' '\n' | grep -qx "$1"
 }
 
 # Apply narrowly scoped CSS block to target file
@@ -513,6 +645,8 @@ if [ "$ACTION" = "revert" ]; then
     [ "$(jq -r '.gtk3_settings_existed // false' "$TRAFFIC_SNAPSHOT_FILE")" = "false" ] && gtk3_settings_created=true
   fi
 
+  revert_libadwaita_css
+  restore_v2_snapshot
   revert_traffic_lights_css "$GTK4_CSS" "$gtk4_created" "$STATE_DIR/backups/gtk-4.0-gtk.css.bak"
   revert_traffic_lights_css "$GTK3_CSS" "$gtk3_created" "$STATE_DIR/backups/gtk-3.0-gtk.css.bak"
   revert_settings_ini "$GTK4_SETTINGS" "$gtk4_settings_created" "$STATE_DIR/backups/gtk-4.0-settings.ini.bak"
@@ -546,6 +680,14 @@ if [ "$ACTION" = "reset_defaults" ]; then
     gsettings reset org.gnome.shell.extensions.user-theme name 2>/dev/null || true
   fi
 
+  revert_libadwaita_css
+  for key in "org.gnome.desktop.interface font-name" "org.gnome.desktop.interface document-font-name" \
+             "org.gnome.desktop.interface monospace-font-name" "org.gnome.desktop.wm.preferences titlebar-font" \
+             "org.gnome.desktop.sound theme-name"; do
+    # shellcheck disable=SC2086
+    gsettings reset $key 2>/dev/null || true
+  done
+  rm -f "$V2_SNAPSHOT_FILE"
   revert_traffic_lights_css "$GTK4_CSS"
   revert_traffic_lights_css "$GTK3_CSS"
   revert_settings_ini "$GTK4_SETTINGS"
@@ -574,6 +716,9 @@ CHANGES_COUNT=0
 [ -n "$REQ_CURSOR_THEME" ] && ((CHANGES_COUNT++)) || true
 [ -n "$REQ_WALLPAPER_MODE" ] && ((CHANGES_COUNT++)) || true
 [ "$REQ_TRAFFIC_LIGHTS" = true ] && ((CHANGES_COUNT++)) || true
+[ -n "$REQ_LIBADWAITA" ] && ((CHANGES_COUNT++)) || true
+[ "$REQ_FONTS" = true ] && ((CHANGES_COUNT++)) || true
+[ -n "$REQ_SOUND_THEME" ] && ((CHANGES_COUNT++)) || true
 
 if [ "$CHANGES_COUNT" -eq 0 ]; then
   log_info "No appearance changes specified."
@@ -594,6 +739,9 @@ echo "------------------------------------------------------------"
 [ -n "$REQ_ICON_THEME" ]    && printf "%-22s | %-24s -> %-24s\n" "Icon Theme" "$CUR_ICON_THEME" "$REQ_ICON_THEME"
 [ -n "$REQ_CURSOR_THEME" ]  && printf "%-22s | %-24s -> %-24s\n" "Cursor Theme" "$CUR_CURSOR_THEME" "$REQ_CURSOR_THEME"
 [ -n "$REQ_WALLPAPER_MODE" ]&& printf "%-22s | %-24s -> %-24s\n" "Wallpapers" "(Current Desktop)" "macOS $REQ_WALLPAPER_MODE"
+[ -n "$REQ_LIBADWAITA" ]    && printf "%-22s | %-24s -> %-24s\n" "GTK4 / libadwaita" "(Adwaita)" "MacTahoe $REQ_LIBADWAITA"
+[ "$REQ_FONTS" = true ]     && printf "%-22s | %-24s -> %-24s\n" "Fonts" "$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null | tr -d "'")" "SF Pro Text / SF Mono"
+[ -n "$REQ_SOUND_THEME" ]   && printf "%-22s | %-24s -> %-24s\n" "Sound Theme" "$(gsettings get org.gnome.desktop.sound theme-name 2>/dev/null | tr -d "'")" "$REQ_SOUND_THEME"
 echo "============================================================"
 
 # Notice regarding GTK4 / Libadwaita & Traffic Lights
@@ -688,6 +836,10 @@ if [ -n "$REQ_BUTTON_LAYOUT" ]; then
 fi
 
 if [ -n "$REQ_GTK_THEME" ]; then
+  if [[ "$REQ_GTK_THEME" == MacTahoe* ]] && [ ! -d "$HOME/.local/share/themes/$REQ_GTK_THEME" ] && [ ! -d "/usr/share/themes/$REQ_GTK_THEME" ]; then
+    log_info "Installing MacTahoe via mactahoe-provider.sh..."
+    "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --install || log_warn "MacTahoe install failed; keeping current themes."
+  fi
   if [[ "$REQ_GTK_THEME" == WhiteSur* ]] && [ ! -d "$HOME/.local/share/themes/$REQ_GTK_THEME" ] && [ ! -d "/usr/share/themes/$REQ_GTK_THEME" ]; then
     log_info "Installing WhiteSur GTK themes via gtk-provider.sh..."
     "$REPO_ROOT/scripts/providers/gtk-provider.sh" --install
@@ -698,7 +850,7 @@ if [ -n "$REQ_GTK_THEME" ]; then
 fi
 
 if [ "$REQ_TRAFFIC_LIGHTS" = true ]; then
-  if [ ! -d "$HOME/.local/share/themes/WhiteSur-Dark" ] && [ ! -d "/usr/share/themes/WhiteSur-Dark" ]; then
+  if [[ "${REQ_GTK_THEME:-WhiteSur}" == WhiteSur* ]] && [ ! -d "$HOME/.local/share/themes/WhiteSur-Dark" ] && [ ! -d "/usr/share/themes/WhiteSur-Dark" ]; then
     log_info "Installing WhiteSur GTK themes via gtk-provider.sh..."
     "$REPO_ROOT/scripts/providers/gtk-provider.sh" --install
   fi
@@ -733,23 +885,80 @@ if [ "$REQ_TRAFFIC_LIGHTS" = true ]; then
 fi
 
 if [ -n "$REQ_SHELL_THEME" ] && gsettings list-schemas | grep -q "org.gnome.shell.extensions.user-theme"; then
+  if has_cmd gnome-extensions && gnome-extensions list 2>/dev/null | grep -qx "user-theme@gnome-shell-extensions.gcampax.github.com"; then
+    gnome-extensions enable user-theme@gnome-shell-extensions.gcampax.github.com 2>/dev/null || true
+  fi
   gsettings set org.gnome.shell.extensions.user-theme name "$REQ_SHELL_THEME" 2>/dev/null || true
   log_success "Set shell-theme: $REQ_SHELL_THEME"
 fi
 
 if [ -n "$REQ_ICON_THEME" ]; then
+  if [[ "$REQ_ICON_THEME" == macKali-* ]] && [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/$REQ_ICON_THEME" ]; then
+    # No local Apple icons: use plain MacTahoe icons
+    REQ_ICON_THEME="MacTahoe-$(echo "${REQ_ICON_THEME#macKali-}" | tr '[:upper:]' '[:lower:]')"
+  fi
   gsettings set org.gnome.desktop.interface icon-theme "$REQ_ICON_THEME" 2>/dev/null || true
   log_success "Set icon-theme: $REQ_ICON_THEME"
 fi
 
 if [ -n "$REQ_CURSOR_THEME" ]; then
   # Ensure cursors are installed if requesting WhiteSur-cursors
+  if [ "$REQ_CURSOR_THEME" = "MacTahoe-cursors" ] && [ ! -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/MacTahoe-cursors" ]; then
+    "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --install --cursors || REQ_CURSOR_THEME="WhiteSur-cursors"
+  fi
   if [ "$REQ_CURSOR_THEME" = "WhiteSur-cursors" ] && [ ! -d "$HOME/.local/share/icons/WhiteSur-cursors" ] && [ ! -d "/usr/share/icons/WhiteSur-cursors" ]; then
     log_info "Installing WhiteSur-cursors into ~/.local/share/icons/..."
     "$REPO_ROOT/themes/cursors/install.sh"
   fi
   gsettings set org.gnome.desktop.interface cursor-theme "$REQ_CURSOR_THEME"
   log_success "Set cursor-theme: $REQ_CURSOR_THEME"
+fi
+
+if [ -n "$REQ_LIBADWAITA" ]; then
+  if [ ! -d "$GTK4_LIBADWAITA_DIR/$REQ_LIBADWAITA" ]; then
+    "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --install --gtk || true
+  fi
+  apply_libadwaita_css "$REQ_LIBADWAITA"
+fi
+
+if [ "$REQ_FONTS" = true ] || [ -n "$REQ_SOUND_THEME" ]; then
+  save_v2_snapshot
+fi
+
+if [ "$REQ_FONTS" = true ]; then
+  if font_installed "SF Pro Text"; then
+    gsettings set org.gnome.desktop.interface font-name 'SF Pro Text 11' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface document-font-name 'SF Pro Text 11' 2>/dev/null || true
+    gsettings set org.gnome.desktop.wm.preferences titlebar-font 'SF Pro Display Bold 11' 2>/dev/null || true
+    log_success "Set interface fonts: SF Pro Text / SF Pro Display"
+  else
+    log_warn "SF Pro is not installed (run apple-assets-provider.sh --install); keeping current fonts."
+  fi
+  if font_installed "SF Mono"; then
+    gsettings set org.gnome.desktop.interface monospace-font-name 'SF Mono 11' 2>/dev/null || true
+    log_success "Set monospace font: SF Mono"
+  fi
+fi
+
+if [ -n "$REQ_SOUND_THEME" ]; then
+  if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/sounds/$REQ_SOUND_THEME/index.theme" ] || [ -f "/usr/share/sounds/$REQ_SOUND_THEME/index.theme" ]; then
+    gsettings set org.gnome.desktop.sound theme-name "$REQ_SOUND_THEME" 2>/dev/null || true
+    log_success "Set sound theme: $REQ_SOUND_THEME"
+  else
+    log_warn "Sound theme '$REQ_SOUND_THEME' is not installed; keeping current sounds."
+  fi
+fi
+
+if [ "$REQ_WALLPAPER_MODE" = "apple" ]; then
+  if [ -f "$APPLE_WALLPAPER_DIR/tahoe-claro.jpg" ] && [ -f "$APPLE_WALLPAPER_DIR/tahoe-escuro.jpg" ]; then
+    gsettings set org.gnome.desktop.background picture-uri "file://$APPLE_WALLPAPER_DIR/tahoe-claro.jpg" 2>/dev/null || true
+    gsettings set org.gnome.desktop.background picture-uri-dark "file://$APPLE_WALLPAPER_DIR/tahoe-escuro.jpg" 2>/dev/null || true
+    gsettings set org.gnome.desktop.background picture-options 'zoom' 2>/dev/null || true
+    log_success "Applied Apple Tahoe wallpapers (light and dark)"
+  else
+    log_info "Apple wallpapers not found locally; using macKali's bundled wallpapers."
+    REQ_WALLPAPER_MODE="bundled"
+  fi
 fi
 
 if [ "$REQ_WALLPAPER_MODE" = "bundled" ]; then

@@ -1,0 +1,26 @@
+# Apple macOS 27 icon file (local, never committed)	Linux icon names it replaces (space separated)
+Finder.png	org.gnome.Nautilus system-file-manager
+Settings.png	org.gnome.Settings preferences-system gnome-control-center
+Terminal.png	org.gnome.Terminal utilities-terminal org.gnome.Console
+TextEdit.png	org.gnome.TextEditor text-editor
+Calculator.png	org.gnome.Calculator accessories-calculator
+Activity Monitor.png	org.gnome.SystemMonitor gnome-system-monitor utilities-system-monitor
+Disk Utility.png	org.gnome.DiskUtility gnome-disks
+Preview.png	org.gnome.Loupe org.gnome.Papers org.gnome.Evince image-viewer
+QuickTime Player.png	org.gnome.Showtime org.gnome.Totem
+Archive Utility.png	org.gnome.FileRoller file-roller
+Calendar.png	org.gnome.Calendar
+Clock.png	org.gnome.clocks
+Contacts.png	org.gnome.Contacts
+Maps.png	org.gnome.Maps
+Weather.png	org.gnome.Weather
+Music.png	org.gnome.Music
+Photos.png	org.gnome.Photos
+Screenshot.png	org.gnome.Screenshot
+Font Book.png	org.gnome.font-viewer
+Console.png	org.gnome.Logs
+Notes.png	org.gnome.Notes
+Reminders.png	org.gnome.Todo
+Photo Booth.png	org.gnome.Snapshot
+App Store.png	org.gnome.Software
+Tips.png	yelp org.gnome.Yelp

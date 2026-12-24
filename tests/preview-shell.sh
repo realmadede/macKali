@@ -20,6 +20,9 @@ APPS=()
 INSTALL=true
 KEEP=false
 INSTALL_ARGS=()
+POINTER=""
+REUSE=""
+EVAL_JS=""
 
 usage() {
   cat <<USAGE
@@ -30,9 +33,13 @@ Usage: $0 [OPTIONS] [-- INSTALLER OPTIONS]
   --delay SECONDS   Wait before the screenshot [default: 10]
   --overview        Screenshot the overview instead of the desktop
   --open datemenu   Open the clock / notification menu before the screenshot
+  --pointer X,Y     Move the pointer there before the screenshot (to check hover styles);
+                    use win:X,Y for a point relative to the focused window
   --app COMMAND     Start an app in the preview (repeatable), e.g. --app gnome-text-editor
   --no-install      Preview the user's current setup without running macKali
   --keep            Keep the throwaway home for inspection
+  --eval JS         Run JavaScript in the preview shell (Main, global in scope) and print its result
+  --reuse DIR       Start again from a home kept by --keep (no copy, no install); fast iteration
   -h, --help        Show this help
 
 Example: $0 --app gnome-text-editor -- --with liquid-glass
@@ -47,8 +54,11 @@ while [[ $# -gt 0 ]]; do
     --overview) OVERVIEW=1; shift ;;
     --open) OPEN="$2"; shift 2 ;;
     --app) APPS+=("$2"); shift 2 ;;
+    --pointer) POINTER="$2"; shift 2 ;;
     --no-install) INSTALL=false; shift ;;
     --keep) KEEP=true; shift ;;
+    --eval) EVAL_JS="$2"; shift 2 ;;
+    --reuse) REUSE="$(realpath "$2")"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     --) shift; INSTALL_ARGS=("$@"); break ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -58,7 +68,14 @@ done
 command -v gnome-shell >/dev/null || { echo "gnome-shell not found" >&2; exit 1; }
 command -v dbus-run-session >/dev/null || { echo "dbus-run-session not found" >&2; exit 1; }
 
-SB="$(mktemp -d "${TMPDIR:-/tmp}/mackali-preview-XXXXXX")"
+if [ -n "$REUSE" ]; then
+  [ -d "$REUSE/home" ] && [ -f "$REUSE/user-gnome.dconf" ] || { echo "Not a kept preview home: $REUSE" >&2; exit 1; }
+  SB="$REUSE"
+  KEEP=true
+  INSTALL=false
+else
+  SB="$(mktemp -d "${TMPDIR:-/tmp}/mackali-preview-XXXXXX")"
+fi
 cleanup() {
   [ -n "${SHELL_PID:-}" ] && kill "$SHELL_PID" 2>/dev/null || true
   if [ "$KEEP" = true ]; then
@@ -70,6 +87,7 @@ cleanup() {
 trap cleanup EXIT
 
 PHOME="$SB/home"
+if [ -z "$REUSE" ]; then
 mkdir -p "$PHOME/.local/share" "$PHOME/.config" "$SB/runtime"
 chmod 700 "$SB/runtime"
 
@@ -86,7 +104,9 @@ done
 dconf dump /org/gnome/ > "$SB/user-gnome.dconf" 2>/dev/null || : > "$SB/user-gnome.dconf"
 
 # Test helper extension (screenshot + report); exists only inside the preview home
+fi
 HELPER_UUID="mackali-preview-helper@realmadede.github.io"
+rm -rf "$PHOME/.local/share/gnome-shell/extensions/$HELPER_UUID"
 cp -r "$REPO_ROOT/tests/preview-helper" "$PHOME/.local/share/gnome-shell/extensions/$HELPER_UUID"
 
 export HOME="$PHOME"
@@ -100,12 +120,14 @@ export MACKALI_PREVIEW_OUT="$SB/shot.png"
 export MACKALI_PREVIEW_DELAY="$DELAY"
 export MACKALI_PREVIEW_OVERVIEW="$OVERVIEW"
 export MACKALI_PREVIEW_OPEN="$OPEN"
+export MACKALI_PREVIEW_POINTER="$POINTER"
+export MACKALI_PREVIEW_EVAL="$EVAL_JS"
 
 INNER="$SB/inner.sh"
 cat > "$INNER" <<INNEREOF
 #!/usr/bin/env bash
 set -u
-dconf load /org/gnome/ < "$SB/user-gnome.dconf"
+[ -n "$REUSE" ] || dconf load /org/gnome/ < "$SB/user-gnome.dconf"
 if [ "$INSTALL" = true ]; then
   "$REPO_ROOT/scripts/install.sh" --no-update-check --no-backup ${INSTALL_ARGS[*]:-} > "$SB/install.log" 2>&1
   echo "installer exit: \$?" >> "$SB/install.log"
@@ -148,6 +170,10 @@ import json, sys
 for line in sys.stdin:
     for e in json.loads(line):
         print("  " + e)' || true
+if [ -n "$EVAL_JS" ]; then
+  echo "--- eval"
+  grep -oE 'MACKALI_PREVIEW_EVAL(_ERROR)? .*' "$SB/shell.log" || true
+fi
 echo "--- shell errors"
 grep -iE 'JS ERROR|error|exception' "$SB/shell.log" | grep -v MACKALI_PREVIEW | sort | uniq -c | sort -rn | head -20 || true
 if [ -f "$SB/shot.png" ]; then

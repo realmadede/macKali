@@ -1,0 +1,15 @@
+
+/* === BEGIN MACKALI SHELL OVERRIDES === */
+/* MacTahoe's panel buttons carry a 6px transparent border sized for its 40px bar.
+ * macKali's menu bar is 24px (Control Center), so that border would clip labels
+ * such as the clock. Keep a slim border so the hover pill still has room. */
+#panel.macos-cc-panel .panel-button {
+  border-width: 2px !important;
+}
+
+/* The clock label has its own 6px border and 16px side padding in MacTahoe */
+#panel.macos-cc-panel .panel-button.clock-display .clock {
+  border-width: 2px !important;
+  padding: 0 6px !important;
+}
+/* === END MACKALI SHELL OVERRIDES === */

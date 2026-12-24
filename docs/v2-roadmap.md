@@ -410,4 +410,8 @@ M1/M2 follow-ups (as built):
   Wallpaper switches pairs and also updates Control Center's light/dark wallpaper keys.
 - VERSION is `v2.0.0-beta.1` while v2 is being tested on real desktops.
 
+- Quick Look: `quick-look` component (on). The installer checks for GNOME Sushi (`/usr/bin/sushi`) and,
+  if it is missing, prints `sudo apt install gnome-sushi` instead of running sudo. macKali Settings >
+  About shows whether Quick Look is ready.
+
 Each milestone ends with a commit on `v2.0.0`, the test suite passing, and a check on the real desktop.

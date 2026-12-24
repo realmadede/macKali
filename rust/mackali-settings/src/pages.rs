@@ -354,6 +354,12 @@ fn about() -> Page {
     g.add(&info_row("Version", env!("CARGO_PKG_VERSION")));
     let mackalid = if glib_home_bin("mackalid").is_file() { "Installed: themes follow light and dark" } else { "Not installed" };
     g.add(&info_row("Light/dark helper", mackalid));
+    let quick_look = if gtk::glib::find_program_in_path("sushi").is_some() {
+        "Ready: select a file in Files and press Space"
+    } else {
+        "Needs GNOME Sushi: sudo apt install gnome-sushi"
+    };
+    g.add(&info_row("Quick Look", quick_look));
 
     let credits = adw::ActionRow::builder().title("About macKali").activatable(true).build();
     credits.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));

@@ -377,6 +377,19 @@ if [ "$DOCK_ONLY" = true ] || [ "$APPLY_EXTENSIONS" = true ]; then
   "${EXT_CMD[@]}"
 fi
 
+# 5. Quick Look: Files previews the selected file with Space when GNOME Sushi is installed.
+#    macKali stays rootless, so it only checks and tells you the one command if it is missing.
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on quick-look; then
+  echo ""
+  log_step "Checking Quick Look (GNOME Sushi)..."
+  # gnome-sushi installs /usr/bin/sushi (MACKALI_SUSHI_BIN lets the tests pretend it is missing)
+  if command -v "${MACKALI_SUSHI_BIN:-sushi}" >/dev/null 2>&1; then
+    log_success "Quick Look is ready: select a file in Files and press Space."
+  else
+    log_warn "Quick Look needs GNOME Sushi. Install it with: sudo apt install gnome-sushi"
+  fi
+fi
+
 echo ""
 log_success "macKali installation tasks completed!"
 echo ""

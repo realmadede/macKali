@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Downloads: Firefox and Chrome downloads with their speed, then "Downloaded" with Open.
   - Screenshots: a thumbnail when one is saved, with Open and Show in Files.
   - Caps Lock and keyboard layout flashes; headphones and other devices connecting, with battery.
+- Quick Look: press Space in Files to preview (GNOME Sushi). The installer checks it is installed and
+  shows the apt command if not; macKali Settings > About shows its status.
 - Rounded corners stay on maximized windows, as on macOS.
 - Notification banners use readable text sizes (13-14px instead of 10-12px).
 - GlideDock replaces Dash to Dock (your dock settings are kept).

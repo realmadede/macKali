@@ -301,6 +301,20 @@ test_dry_run() {
 }
 run_test "Installer dry-run across all presets and appearance flags" test_dry_run
 
+# Quick Look: reported ready when Sushi is there; otherwise the apt command is shown, never run
+test_quick_look_check() {
+  local out
+  out="$(MACKALI_SUSHI_BIN=/bin/true "$REPO_ROOT/scripts/install.sh" --dry-run 2>&1)" || return 1
+  grep -q "Quick Look is ready" <<< "$out" || { echo "ready message missing"; return 1; }
+  out="$(MACKALI_SUSHI_BIN=/nonexistent/sushi "$REPO_ROOT/scripts/install.sh" --dry-run 2>&1)" || return 1
+  grep -q "sudo apt install gnome-sushi" <<< "$out" || { echo "install hint missing"; return 1; }
+  out="$(MACKALI_SUSHI_BIN=/nonexistent/sushi "$REPO_ROOT/scripts/install.sh" --dry-run --without quick-look 2>&1)" || return 1
+  ! grep -q "Quick Look" <<< "$(grep -v '^\s*\[' <<< "$out")" || { echo "check ran although turned off"; return 1; }
+  ! grep -rn "sudo apt" "$REPO_ROOT/scripts/install.sh" | grep -v "log_warn" || { echo "installer must not run sudo"; return 1; }
+  return 0
+}
+run_test "v2: Quick Look (Sushi) is checked, with an install hint, and never installed with sudo" test_quick_look_check
+
 # Test 7: Appearance status and preview modes
 test_appearance_preview() {
   "$REPO_ROOT/scripts/appearance.sh" --status >/dev/null

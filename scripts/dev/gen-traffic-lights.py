@@ -118,6 +118,13 @@ def build(gtk3: bool) -> str:
   background-image: {circle(hover, ring, glow)};
 }}
 """)
+    if not gtk3:
+        out.append("""
+/* Kali's libadwaita paints a dragon logo into every headerbar; macOS headerbars are plain */
+window headerbar > windowhandle {
+  background-image: none;
+}
+""")
     return "".join(out).rstrip() + "\n"
 
 

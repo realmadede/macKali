@@ -134,3 +134,8 @@ headerbar windowcontrols button.maximize:backdrop:hover,
 windowcontrols button.maximize:backdrop:hover {
   background-image: radial-gradient(circle 10px at center, #4bd660 0, #4bd660 6px, #1aab29 6.4px, #1aab29 6.6px, rgba(40, 200, 64, 0.55) 7.2px, rgba(40, 200, 64, 0) 10px);
 }
+
+/* Kali's libadwaita paints a dragon logo into every headerbar; macOS headerbars are plain */
+window headerbar > windowhandle {
+  background-image: none;
+}

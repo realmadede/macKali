@@ -562,7 +562,7 @@ export class BatteryActivity extends Activity {
         const style = charging ? 'mackali-island-ok' : (low ? 'mackali-island-low' : '');
         return box([
             label(charging ? 'Charging' : (low ? 'Low Battery' : 'On Battery'), 'mackali-island-text'),
-            new St.Widget({x_expand: true, width: 24}),
+            new St.Widget({width: 10}),
             label(`${pct}%`, `mackali-island-text ${style}`),
             icon(p?.IconName || 'battery-symbolic', `mackali-island-icon ${style}`),
         ]);

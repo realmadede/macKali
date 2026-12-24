@@ -171,3 +171,20 @@
 .mackali-island-chip:hover {
   background-color: rgba(255, 255, 255, 0.22);
 }
+
+/* ---- Menu bar spacing (right side) --------------------------------------------------------------
+ * macOS spaces the status items evenly. Control Center sets the buttons' padding inline, but its
+ * search and toggle icons still carry the theme's 4px icon padding and the clock label its own,
+ * so the visible gaps came out uneven. Clearing those inner paddings evens them out. */
+#panel #panelRight .cc-panel-button .cc-panel-icon {
+    padding-left: 0;
+    padding-right: 0;
+}
+#panel #panelRight .clock-display .clock {
+    padding-left: 0;
+    padding-right: 0;
+}
+/* "100%" no longer touches the battery */
+#panel .cc-battery-percent-label {
+    margin-right: 5px;
+}

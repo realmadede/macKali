@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (tabs in the titlebar, `browser.tabs.inTitlebar` for Firefox 133+).
 - Menu bar: "Automatically hide and show the menu bar" (off by default) and the Control Center icon
   at the far right, after the clock (on by default), both in macKali Settings > Menu Bar.
+- Menu bar spacing: the status items on the right are evenly spaced and the battery percentage no
+  longer touches the battery; the island's battery text is compact.
+- The Kali dragon that Kali's libadwaita paints into every app headerbar is removed.
 - See-through app windows with blur behind them (Blur My Shell, on by default; macKali Settings >
   Appearance). Vitals is turned off to give the menu bar room (uninstall turns it back on).
 - macKali Shell extension: logo menu (About, System Settings, Force Quit, Sleep, Restart, Shut Down,

@@ -11,7 +11,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="$PWD/mackali-preview.png"
+# Outside the repo by default: screenshots show local (possibly Apple) wallpapers and must never be committed
+OUT="${TMPDIR:-/tmp}/mackali-preview.png"
 SIZE="1920x1080"
 DELAY=10
 OVERVIEW=0
@@ -28,7 +29,7 @@ usage() {
   cat <<USAGE
 Usage: $0 [OPTIONS] [-- INSTALLER OPTIONS]
 
-  --out FILE        Screenshot path [default: ./mackali-preview.png]
+  --out FILE        Screenshot path [default: $TMPDIR/mackali-preview.png, never inside the repo]
   --size WxH        Virtual monitor size [default: 1920x1080]
   --delay SECONDS   Wait before the screenshot [default: 10]
   --overview        Screenshot the overview instead of the desktop

@@ -25,3 +25,6 @@ __pycache__/
 
 # Rust build output
 /rust/target/
+
+# Preview screenshots can show local Apple wallpapers: never commit them
+mackali-preview*.png

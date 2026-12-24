@@ -395,4 +395,19 @@ M5 notes (as built so far):
   when it is installed. Without GTK4/libadwaita development files the app is skipped and mackalid still
   installs.
 
+M1/M2 follow-ups (as built):
+- Interactive installer: one checklist built from `profiles/default.json`, light or dark, one
+  confirmation, then `install.sh --with/--without`. v1 presets are accepted and ignored.
+- `--dry-run`, for both the installer and the interactive installer, changes no file and no setting.
+  A test compares every file (path, size, mtime) and every mocked settings store before and after.
+- Window buttons stay top left by default. macKali Settings > Appearance > Window buttons moves them
+  top right (`button-layout` plus the `gtk-decoration-layout` lines in the GTK settings.ini files).
+  The GTK3 CSS pads both sides.
+- Wallpapers: two light/dark pairs. macKali's own pair is bundled; Tahoe is Apple's, so it stays local
+  and is never committed. The 4K `tahoe-day.jpg`/`tahoe-night.jpg` are used when present in
+  `local-assets/apple/wallpapers/`, otherwise `tahoe-claro`/`tahoe-escuro`.
+  `wallpaper-provider.sh --register` lists both pairs in GNOME's wallpaper picker. macKali Settings >
+  Wallpaper switches pairs and also updates Control Center's light/dark wallpaper keys.
+- VERSION is `v2.0.0-beta.1` while v2 is being tested on real desktops.
+
 Each milestone ends with a commit on `v2.0.0`, the test suite passing, and a check on the real desktop.

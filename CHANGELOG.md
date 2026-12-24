@@ -9,6 +9,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-beta.1] - 2026-12-24 (branch v2.0.0, for testing)
+
+### Added
+- MacTahoe look: GTK3/GTK4/libadwaita themes, icons with a macKali overlay, MacTahoe cursors,
+  SF Pro and SF Mono fonts, macOS sounds and Apple wallpapers. Apple assets are loaded on your own
+  machine at install time and never shipped.
+- Smaller traffic lights, the size macOS uses, with no symbols inside and a glow on hover.
+- macKali Shell extension: logo menu (About, System Settings, Force Quit, Sleep, Restart, Shut Down,
+  Lock, Log Out) and the focused app's name in bold.
+- Dynamic Island in the middle of the menu bar: screen recording, VPN/tun0, now playing, volume and
+  brightness, battery, timer, optional notifications, with a second bubble when two things happen at once.
+- GlideDock replaces Dash to Dock (your dock settings are kept).
+- `mackalid`: Rust helper that keeps themes, icons and GTK4 styling in step with light/dark.
+- macKali Settings: Rust GTK4 + libadwaita app for appearance, Liquid Glass, menu bar, island, dock
+  and animations.
+- MacTahoe Firefox theme, with your own `chrome` folder kept and put back on uninstall.
+- Window buttons stay top left like macOS; macKali Settings can move them top right.
+- Four wallpapers as two day/night pairs: macKali (bundled) and Tahoe (4K, loaded locally), listed in
+  GNOME's wallpaper picker and switchable in macKali Settings.
+
+### Changed
+- One installer and one profile: everything on except Liquid Glass, wobbly windows and desktop cube.
+  The v1 presets (minimal, balanced, full) are accepted but ignored.
+- The interactive installer is now one checklist of the profile's components, light or dark, and
+  one confirmation.
+- Kali's Applications, Places and System Monitor extensions are turned off while macKali runs and
+  turned back on by uninstall.
+
+### Fixed
+- Control Center no longer switches back to the dark themes when you change to light.
+- `--dry-run` (installer and interactive installer) changes no file and no setting; a test checks this.
+
 ### Planned / Upcoming
 - Comprehensive disposable-VM graphical validation across live Kali Linux GNOME Wayland and X11 environments (deferred from v1.0.0 initial release).
 - Community hardware testing feedback integration across diverse Kali rolling environments.

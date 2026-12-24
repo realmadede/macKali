@@ -4,6 +4,7 @@
 //! the menu bar, the Dynamic Island, the dock and window animations. Every switch writes the same
 //! GSettings keys the extensions read, so changes apply live, without logging out.
 
+mod desktop;
 mod ext;
 mod pages;
 

@@ -17,6 +17,9 @@ DRY_RUN=false
 NON_INTERACTIVE=false
 FORCE_BACKEND=""
 PRESELECTED_PRESET=""
+PRE_WITH=()
+PRE_WITHOUT=()
+PROFILE="default"
 PRESELECTED_MODE=""
 DO_BACKUP=true
 CHECK_UPDATES=true
@@ -45,7 +48,21 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --preset)
+      # v1 tiers (minimal, balanced, full) are gone: v2 has one profile with on/off components
       PRESELECTED_PRESET="$2"
+      log_warn "--preset is ignored in v2; use --with/--without ID instead."
+      shift 2
+      ;;
+    --with)
+      PRE_WITH+=("$2")
+      shift 2
+      ;;
+    --without)
+      PRE_WITHOUT+=("$2")
+      shift 2
+      ;;
+    --profile)
+      PROFILE="$2"
       shift 2
       ;;
     --mode)
@@ -71,7 +88,9 @@ while [[ $# -gt 0 ]]; do
       echo "  --dialog             Force dialog backend"
       echo "  --dry-run            Simulate installation without modifying desktop settings"
       echo "  --non-interactive    Run without interactive prompts (uses defaults/flags)"
-      echo "  --preset NAME        Pre-select preset (minimal, balanced, full)"
+      echo "  --with ID            Pre-select a component (e.g. liquid-glass, wobbly, cube)"
+      echo "  --without ID         Pre-deselect a component (e.g. dock, blur)"
+      echo "  --profile NAME       Profile to use [default: default]"
       echo "  --mode MODE          Pre-select appearance mode (dark, light)"
       echo "  --no-backup          Disable automatic desktop settings backup"
       echo "  --no-update-check    Disable automatic online release update checks"
@@ -339,362 +358,166 @@ ui_radiolist() {
 }
 
 # -------------------------------------------------------------
-# Step A: Welcome & Environment Inspection
+# v2 flow: one profile, a checklist of its components, light or dark, one confirmation.
+# Everything is driven by profiles/default.json, so the TUI never drifts from the installer.
 # -------------------------------------------------------------
-step_welcome() {
-  detect_os
-  detect_de
-  detect_gnome_version
-  detect_session_type
+PROFILE_FILE="$REPO_ROOT/profiles/${PROFILE:-default}.json"
+SELECTED_MODE="${PRESELECTED_MODE:-dark}"
+declare -A COMPONENT_ON=()
+COMPONENT_IDS=()
 
-  local prereq_text="OK"
-  local warnings=""
-
-  if ! has_cmd gnome-shell; then
-    warnings+="\n- [WARN] gnome-shell is not detected. Extension features require GNOME Shell."
-    prereq_text="Incomplete (Non-GNOME Environment)"
+load_components() {
+  if [ ! -f "$PROFILE_FILE" ] || ! has_cmd jq; then
+    log_error "Profile $PROFILE_FILE (or jq) is missing."
+    exit 1
   fi
-
-  if ! has_cmd gsettings; then
-    warnings+="\n- [WARN] gsettings is missing. Appearance settings cannot be configured automatically."
-    prereq_text="Incomplete (Missing gsettings)"
-  fi
-
-  if ! has_cmd dconf; then
-    warnings+="\n- [WARN] dconf is missing. Backup and dock configuration will be limited."
-    prereq_text="Incomplete (Missing dconf)"
-  fi
-
-  local welcome_msg
-  welcome_msg="Welcome to the macKali Desktop Customization Wizard!
-
-Version:     $MACKALI_VERSION
-OS:          $OS_NAME (Version: $OS_VERSION)
-Desktop:     $DE_NAME
-Session:     $SESSION_TYPE
-GNOME Shell: $GNOME_VERSION (Major: $GNOME_MAJOR_VERSION)
-UI Backend:  $UI_BACKEND
-Prereqs:     $prereq_text$warnings
-
-macKali transforms your desktop into an authentic macOS experience
-while strictly preserving Kali security launchers, favorite apps,
-and system stability."
-
-  if [ -n "$warnings" ]; then
-    welcome_msg+="\n\nNote: You can proceed, but features requiring missing tools will be safely skipped."
-  fi
-
-  if ! ui_yesno "macKali Setup Wizard" "$welcome_msg\n\nWould you like to continue?" true; then
-    log_info "Setup wizard cancelled by user. No modifications were made."
-    exit 0
-  fi
+  local id def
+  while IFS=$'\t' read -r id def; do
+    COMPONENT_IDS+=("$id")
+    COMPONENT_ON[$id]="$def"
+  done < <(jq -r '.components[] | [.id, (.default | tostring)] | @tsv' "$PROFILE_FILE")
+  for id in "${PRE_WITH[@]}"; do COMPONENT_ON[$id]=true; done
+  for id in "${PRE_WITHOUT[@]}"; do COMPONENT_ON[$id]=false; done
+  for id in "${PRE_WITH[@]}" "${PRE_WITHOUT[@]}"; do
+    [ -n "${COMPONENT_ON[$id]+set}" ] && printf '%s\n' "${COMPONENT_IDS[@]}" | grep -qx "$id" || {
+      log_error "Unknown component '$id'. Components: ${COMPONENT_IDS[*]}"
+      exit 1
+    }
+  done
 }
 
-# -------------------------------------------------------------
-# Step B: Preset Selection
-# -------------------------------------------------------------
-step_select_preset() {
-  if [ -n "$PRESELECTED_PRESET" ]; then
-    SELECTED_PRESET="$PRESELECTED_PRESET"
+summary_of() {
+  jq -r --arg c "$1" '.components[] | select(.id == $c) | .summary' "$PROFILE_FILE"
+}
+
+step_welcome() {
+  ui_msgbox "macKali v${MACKALI_VERSION#v}" "macKali makes Kali GNOME look and work like macOS:
+MacTahoe theme, menu bar with the logo menu, Dynamic Island, GlideDock,
+Control Center, rounded corners and window animations.
+
+Next you can switch parts on or off, then confirm once.
+Nothing is changed before you confirm.$( [ "$DRY_RUN" = true ] && printf '\n\nDRY RUN: the installer only shows what it would do.')"
+}
+
+# Checklist of every profile component (whiptail/dialog), or numbered toggles (plain)
+step_components() {
+  [ "$NON_INTERACTIVE" = true ] && return 0
+  local id
+  if [ "$UI_BACKEND" = "whiptail" ] || [ "$UI_BACKEND" = "dialog" ]; then
+    local items=() picked
+    for id in "${COMPONENT_IDS[@]}"; do
+      items+=("$id" "$(summary_of "$id" | cut -c1-58)" "$( [ "${COMPONENT_ON[$id]}" = true ] && echo ON || echo OFF)")
+    done
+    picked=$("$UI_BACKEND" --title "Components" --separate-output --checklist \
+      "Space toggles, Enter accepts. Liquid Glass, wobbly and cube are off by default." \
+      22 78 12 "${items[@]}" 3>&1 1>&2 2>&3) || { log_info "Cancelled. Nothing was changed."; exit 0; }
+    for id in "${COMPONENT_IDS[@]}"; do COMPONENT_ON[$id]=false; done
+    while IFS= read -r id; do
+      id="${id//\"/}"
+      [ -n "$id" ] && COMPONENT_ON[$id]=true
+    done <<< "$picked"
     return 0
   fi
 
-  local presets_dir="$REPO_ROOT/extensions/presets"
-  local min_desc="Lightweight macOS look (Cursors, left buttons, centered dock)"
-  local bal_desc="Modern macOS experience (Cursors, dock, frosted glass blur)"
-  local full_desc="Full visual flair (Balanced + Compiz wobbly windows & 3D cube)"
-
-  if [ -f "$presets_dir/minimal.json" ] && has_cmd jq; then
-    min_desc="$(jq -r '.description' "$presets_dir/minimal.json" 2>/dev/null | cut -c1-65)..."
-  fi
-  if [ -f "$presets_dir/balanced.json" ] && has_cmd jq; then
-    bal_desc="$(jq -r '.description' "$presets_dir/balanced.json" 2>/dev/null | cut -c1-65)..."
-  fi
-  if [ -f "$presets_dir/full.json" ] && has_cmd jq; then
-    full_desc="$(jq -r '.description' "$presets_dir/full.json" 2>/dev/null | cut -c1-65)..."
-  fi
-
-  local menu_options=(
-    "balanced" "Balanced (Recommended) - $bal_desc"
-    "minimal"  "Minimal - $min_desc"
-    "full"     "Full (Nostalgia & 3D) - $full_desc"
-  )
-
-  local choice
-  choice=$(ui_menu "Installation Preset" "Choose an installation preset tier:" "balanced" "${menu_options[@]}") || {
-    log_info "Setup wizard cancelled during preset selection."
-    exit 0
-  }
-
-  SELECTED_PRESET="$choice"
-}
-
-# -------------------------------------------------------------
-# Step C: Customization Options & Compatibility Evaluation
-# -------------------------------------------------------------
-step_customization_and_compatibility() {
-  local mf_dir="$REPO_ROOT/extensions/manifests"
-
-  # Evaluate compatibility across all 5 target extensions
-  evaluate_extension_compat "dash-to-dock@micxgx.gmail.com" "$mf_dir/dash-to-dock.json" "$GNOME_MAJOR_VERSION" false
-  COMPAT_DOCK="$COMPAT_STATUS"
-
-  evaluate_extension_compat "blur-my-shell@aunetx" "$mf_dir/blur-my-shell.json" "$GNOME_MAJOR_VERSION" false
-  COMPAT_BLUR="$COMPAT_STATUS"
-
-  evaluate_extension_compat "compiz-alike-magic-lamp-effect@hermes83.github.com" "$mf_dir/compiz-alike-magic-lamp-effect.json" "$GNOME_MAJOR_VERSION" false
-  COMPAT_MAGIC="$COMPAT_STATUS"
-
-  evaluate_extension_compat "compiz-windows-effect@hermes83.github.com" "$mf_dir/compiz-windows-effect.json" "$GNOME_MAJOR_VERSION" false
-  COMPAT_WOBBLY="$COMPAT_STATUS"
-
-  evaluate_extension_compat "desktop-cube@schneegans.github.com" "$mf_dir/desktop-cube.json" "$GNOME_MAJOR_VERSION" false
-  COMPAT_CUBE="$COMPAT_STATUS"
-
-  # 1. Appearance Color Scheme
-  if [ -n "$PRESELECTED_MODE" ]; then
-    SELECTED_MODE="$PRESELECTED_MODE"
-  else
-    local mode_options=(
-      "dark"  "macOS Dark Mode (Native dark window controls & dark wallpaper)" "ON"
-      "light" "macOS Light Mode (Native light window controls & light wallpaper)" "OFF"
-    )
-    SELECTED_MODE=$(ui_radiolist "Appearance Theme" "Select your preferred macOS appearance theme:" "dark" "${mode_options[@]}") || {
-      log_info "Setup wizard cancelled during theme selection."
+  local sel n
+  while true; do
+    echo -e "\n${COLOR_BOLD}${COLOR_CYAN}=== Components ===${COLOR_RESET}" >&2
+    n=1
+    for id in "${COMPONENT_IDS[@]}"; do
+      printf '  %2d) [%s] %-15s %s\n' "$n" "$( [ "${COMPONENT_ON[$id]}" = true ] && echo x || echo ' ')" "$id" "$(summary_of "$id" | cut -c1-52)" >&2
+      n=$((n + 1))
+    done
+    read -r -p "Numbers to toggle (e.g. '6 12'), Enter to accept, q to cancel: " sel || sel=""
+    [ -z "$sel" ] && return 0
+    if [[ "$sel" =~ ^(q|quit|cancel)$ ]]; then
+      log_info "Cancelled. Nothing was changed."
       exit 0
-    }
-  fi
-
-  # 2. Component Toggles
-  DO_CURSORS=true
-  DO_APPEARANCE=true
-  DO_WALLPAPERS=true
-  DO_EXTENSIONS=true
-  OPT_MAGIC_LAMP=false
-  OPT_WOBBLY=false
-  OPT_CUBE=false
-
-  # In plain text mode or interactive mode, confirm components cleanly
-  if [ "$UI_BACKEND" = "whiptail" ] || [ "$UI_BACKEND" = "dialog" ]; then
-    local check_items=(
-      "CURSORS"     "WhiteSur macOS Cursor Theme" "ON"
-      "APPEARANCE"  "macOS Circular Traffic Lights (Red, Yellow, Green) & Theme" "ON"
-      "WALLPAPERS"  "macOS Bundled 4K Light & Dark Wallpapers" "ON"
-      "DOCK_EXT"    "Dash to Dock macOS Bottom Layout" "ON"
-    )
-
-    local magic_default="OFF"
-    local wobbly_default="OFF"
-    local cube_default="OFF"
-    if [ "$SELECTED_PRESET" = "full" ]; then
-      magic_default="ON"
-      wobbly_default="ON"
-      cube_default="ON"
-    elif [ "$SELECTED_PRESET" = "balanced" ]; then
-      magic_default="ON"
     fi
-
-    if [ "$SELECTED_PRESET" = "balanced" ] || [ "$SELECTED_PRESET" = "full" ]; then
-      if [ "$COMPAT_MAGIC" != "UNSUPPORTED" ]; then
-        check_items+=("MAGIC_LAMP" "Genie Lamp Animation" "$magic_default")
+    for n in $sel; do
+      if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le "${#COMPONENT_IDS[@]}" ]; then
+        id="${COMPONENT_IDS[$((n - 1))]}"
+        if [ "${COMPONENT_ON[$id]}" = true ]; then COMPONENT_ON[$id]=false; else COMPONENT_ON[$id]=true; fi
       fi
-    fi
-
-    if [ "$SELECTED_PRESET" = "full" ]; then
-      if [ "$COMPAT_WOBBLY" != "UNSUPPORTED" ]; then
-        check_items+=("WOBBLY" "Compiz Wobbly Windows" "$wobbly_default")
-      fi
-      if [ "$COMPAT_CUBE" != "UNSUPPORTED" ]; then
-        check_items+=("CUBE" "Desktop Workspace 3D Cube" "$cube_default")
-      fi
-    fi
-
-    local selected_boxes
-    if [ "$UI_BACKEND" = "whiptail" ]; then
-      selected_boxes=$(whiptail --title "Customize Components" --checklist "Toggle customization components to install:" 22 76 7 "${check_items[@]}" 3>&1 1>&2 2>&3) || {
-        log_info "Setup wizard cancelled during component selection."
-        exit 0
-      }
-    else
-      selected_boxes=$(dialog --title "Customize Components" --checklist "Toggle customization components to install:" 22 76 7 "${check_items[@]}" 3>&1 1>&2 2>&3) || {
-        log_info "Setup wizard cancelled during component selection."
-        exit 0
-      }
-    fi
-
-    DO_CURSORS=false
-    DO_APPEARANCE=false
-    DO_WALLPAPERS=false
-    DO_EXTENSIONS=false
-    OPT_MAGIC_LAMP=false
-    OPT_WOBBLY=false
-    OPT_CUBE=false
-
-    echo "$selected_boxes" | grep -q "CURSORS" && DO_CURSORS=true
-    echo "$selected_boxes" | grep -q "APPEARANCE" && DO_APPEARANCE=true
-    echo "$selected_boxes" | grep -q "WALLPAPERS" && DO_WALLPAPERS=true
-    echo "$selected_boxes" | grep -q "DOCK_EXT" && DO_EXTENSIONS=true
-    echo "$selected_boxes" | grep -q "MAGIC_LAMP" && OPT_MAGIC_LAMP=true
-    echo "$selected_boxes" | grep -q "WOBBLY" && OPT_WOBBLY=true
-    echo "$selected_boxes" | grep -q "CUBE" && OPT_CUBE=true
-  else
-    # Plain text mode defaults to preset recommended components
-    if [ "$SELECTED_PRESET" = "full" ]; then
-      if [ "$NON_INTERACTIVE" != true ] && [ -t 0 ]; then
-        ui_yesno "Experimental Effects" "Enable Compiz Wobbly Windows effect? (--with-wobbly)" false && OPT_WOBBLY=true || true
-        ui_yesno "Experimental Effects" "Enable Desktop 3D Workspace Cube? (--with-cube, experimental)" false && OPT_CUBE=true || true
-        ui_yesno "Animation Effects" "Enable Genie Magic Lamp minimize animation? (--with-magic-lamp)" false && OPT_MAGIC_LAMP=true || true
-      fi
-    elif [ "$SELECTED_PRESET" = "balanced" ]; then
-      if [ "$NON_INTERACTIVE" != true ] && [ -t 0 ]; then
-        ui_yesno "Animation Effects" "Enable Genie Magic Lamp minimize animation? (--with-magic-lamp)" false && OPT_MAGIC_LAMP=true || true
-      fi
-    fi
-  fi
+    done
+  done
 }
 
-# -------------------------------------------------------------
-# Step D: Compatibility & Safety Review
-# -------------------------------------------------------------
-step_safety_review() {
-  local compat_text="Universal Components (Independent of GNOME version):
-  - [OK] Wallpapers:          Native GNOME picture-uri pairing
-  - [OK] Cursor Theme:        Freedesktop XDG standard (Wayland & X11)
-  - [OK] Appearance & GTK:    Native libadwaita/GTK4 color negotiation
-
-Shell & Extension Components Status (Target: GNOME $GNOME_MAJOR_VERSION):
-  - Dash to Dock:             $COMPAT_DOCK
-  - Blur My Shell:            $COMPAT_BLUR
-  - Magic Lamp Effect:        $COMPAT_MAGIC
-  - Compiz Windows Effect:    $COMPAT_WOBBLY
-  - Desktop Workspace Cube:   $COMPAT_CUBE
-
-macKali Safety Guarantees:
-  - Your favorite applications and Kali security tools are preserved.
-  - GNOME native extension validation is strictly maintained.
-  - No system APT repositories or packages are modified.
-  - Single-command restoration is available at any time."
-
-  ui_msgbox "Compatibility & System Safety" "$compat_text"
+step_mode() {
+  [ "$NON_INTERACTIVE" = true ] && return 0
+  [ "${COMPONENT_ON[appearance]}" = true ] || return 0
+  local on_dark=ON on_light=OFF choice
+  [ "$SELECTED_MODE" = light ] && { on_dark=OFF; on_light=ON; }
+  choice="$(ui_radiolist "Appearance" "Start in light or dark? You can switch any time in Control Center." "$SELECTED_MODE" \
+    "dark" "Dark (MacTahoe Dark, Tahoe night wallpaper)" "$on_dark" \
+    "light" "Light (MacTahoe Light, Tahoe day wallpaper)" "$on_light")" || { log_info "Cancelled. Nothing was changed."; exit 0; }
+  SELECTED_MODE="${choice//\"/}"
 }
 
-# -------------------------------------------------------------
-# Step E: Backup and Confirmation
-# -------------------------------------------------------------
-step_confirmation() {
-  # Backup Prompt
-  if [ "$DO_BACKUP" = true ]; then
-    if ! ui_yesno "Desktop Safety Backup" "Create an automatic timestamped backup of your current GNOME settings before applying changes? (Highly Recommended)" true; then
-      DO_BACKUP=false
-    fi
-  fi
+step_confirm() {
+  local on="" off="" id
+  for id in "${COMPONENT_IDS[@]}"; do
+    if [ "${COMPONENT_ON[$id]}" = true ]; then on+="  + $id"$'\n'; else off+="$id "; fi
+  done
+  local text="Will install:
+$on
+Left out: ${off:-nothing}
+Start in: $SELECTED_MODE
+Backup first: $( [ "$DO_BACKUP" = true ] && echo yes || echo no )
+$( [ "$DRY_RUN" = true ] && echo "Mode: DRY RUN (nothing is changed)" || echo "After installing, log out and back in once so GNOME loads the new extensions.")
 
-  local exec_mode="Live Desktop Customization"
-  [ "$DRY_RUN" = true ] && exec_mode="Dry-Run Simulation (No system changes will be made)"
-
-  local ext_summary="None"
-  if [ "$DO_EXTENSIONS" = true ]; then
-    ext_summary="Dash to Dock layout"
-    [ "$SELECTED_PRESET" != "minimal" ] && ext_summary+=", Blur My Shell"
-    [ "$OPT_MAGIC_LAMP" = true ] && ext_summary+=", Magic Lamp"
-    [ "$OPT_WOBBLY" = true ] && ext_summary+=", Wobbly Windows"
-    [ "$OPT_CUBE" = true ] && ext_summary+=", Desktop Cube"
-  fi
-
-  local summary_msg="Please review your macKali installation plan:
-
-Preset Tier:       $SELECTED_PRESET
-Execution Mode:    $exec_mode
-Theme Mode:        $SELECTED_MODE
-WhiteSur Cursors:  $( [ "$DO_CURSORS" = true ] && echo "Yes" || echo "No" )
-Window Controls:   $( [ "$DO_APPEARANCE" = true ] && echo "macOS Circular Traffic Lights (Red, Yellow, Green)" || echo "No" )
-4K Wallpapers:     $( [ "$DO_WALLPAPERS" = true ] && echo "Yes" || echo "No" )
-Dock & Extensions: $ext_summary
-Safety Backup:     $( [ "$DO_BACKUP" = true ] && echo "Yes" || echo "No" )
-
-Do you wish to proceed with applying these customizations?"
-
-  if ! ui_yesno "Confirm Customization" "$summary_msg" true; then
-    log_info "macKali installation cancelled by user. No modifications were made."
+Go ahead?"
+  if ! ui_yesno "Confirm" "$text" true; then
+    log_info "Cancelled. Nothing was changed."
     exit 0
   fi
 }
 
-# -------------------------------------------------------------
-# Step F: Execution & Results Reporting
-# -------------------------------------------------------------
-step_execute_and_report() {
-  log_step "Applying macKali Desktop Customization..."
+step_execute() {
+  local cmd=("$REPO_ROOT/scripts/install.sh" "--profile" "${PROFILE:-default}" "--mode" "$SELECTED_MODE") id default
+  for id in "${COMPONENT_IDS[@]}"; do
+    default="$(jq -r --arg c "$id" '.components[] | select(.id == $c) | .default' "$PROFILE_FILE")"
+    if [ "${COMPONENT_ON[$id]}" = true ] && [ "$default" != true ]; then cmd+=("--with" "$id"); fi
+    if [ "${COMPONENT_ON[$id]}" != true ] && [ "$default" = true ]; then cmd+=("--without" "$id"); fi
+  done
+  [ "$DO_BACKUP" = true ] || cmd+=("--no-backup")
+  [ "$DRY_RUN" = true ] && cmd+=("--dry-run")
+  [ "$CHECK_UPDATES" = false ] && cmd+=("--no-update-check")
 
-  local install_cmd=("$REPO_ROOT/scripts/install.sh" "--preset" "$SELECTED_PRESET")
+  log_step "Running: ${cmd[*]#"$REPO_ROOT/"}"
+  local code=0
+  "${cmd[@]}" || code=$?
 
-  if [ "$DO_BACKUP" = true ]; then
-    install_cmd+=("--backup")
-  else
-    install_cmd+=("--no-backup")
+  if [ "$code" -ne 0 ]; then
+    ui_msgbox "Something went wrong" "The installer stopped with an error (exit $code).
+
+Undo what macKali changed:   ./scripts/uninstall.sh
+Restore the full backup:     ./scripts/uninstall.sh --restore-backup"
+    return "$code"
   fi
-  if [ "$DO_APPEARANCE" = true ]; then
-    install_cmd+=("--appearance" "--mode" "$SELECTED_MODE")
-  else
-    install_cmd+=("--no-appearance")
+  if [ "$DRY_RUN" = true ]; then
+    ui_msgbox "Dry run finished" "Nothing was changed. Run again without --dry-run to install."
+    return 0
   fi
-  [ "$DO_WALLPAPERS" = true ] && install_cmd+=("--wallpaper")
-  [ "$DO_EXTENSIONS" = true ] && install_cmd+=("--extensions")
-  [ "$OPT_MAGIC_LAMP" = true ] && install_cmd+=("--with-magic-lamp")
-  [ "$OPT_WOBBLY" = true ] && install_cmd+=("--with-wobbly")
-  [ "$DO_CUBE" = true ] 2>/dev/null || true
-  [ "$OPT_CUBE" = true ] && install_cmd+=("--with-cube")
-  [ "$DRY_RUN" = true ] && install_cmd+=("--dry-run")
-  [ "$CHECK_UPDATES" = false ] && install_cmd+=("--no-update-check")
+  ui_msgbox "macKali installed" "Log out and back in once so GNOME loads the new extensions.
 
-  # Run the established installer engine
-  local exit_code=0
-  "${install_cmd[@]}" || exit_code=$?
-
-  if [ $exit_code -eq 0 ]; then
-    local final_msg="macKali Customization Completed Successfully!
-
-Applied Components:
-  - WhiteSur Cursor Theme: Installed to ~/.local/share/icons
-  - Appearance Settings:  macOS $SELECTED_MODE mode with left window controls
-  - 4K Wallpapers:         macOS Light & Dark paired wallpapers
-  - Dock & Extensions:     macOS centered dock & compatible extensions
-
-Recovery & Reversion Instructions:
-  - Revert all settings anytime:      ./scripts/restore.sh
-  - Revert dock styling only:          ./scripts/extensions-manager.sh --dock-revert
-  - Revert appearance styling only:    ./scripts/appearance.sh --revert
-  - Completely remove macKali:        ./scripts/uninstall.sh --purge
-  - Virtual Console (TTY) Emergency:   Ctrl + Alt + F3, then:
-    ./scripts/extensions-manager.sh --restore"
-
-    ui_msgbox "Installation Complete" "$final_msg"
-  else
-    local err_msg="One or more components encountered an issue during installation.
-
-The established safety engine prevented destructive changes.
-Universal components (cursors, themes, wallpapers) remain safe.
-
-To restore previous settings, run:
-  ./scripts/restore.sh"
-
-    ui_msgbox "Installation Warning" "$err_msg"
-    return $exit_code
-  fi
+Change things later:   macKali Settings (logo menu > macKali Settings…)
+Undo macKali:          ./scripts/uninstall.sh
+Restore full backup:   ./scripts/uninstall.sh --restore-backup
+Desktop broken? Press Ctrl+Alt+F3, log in, run:
+  gsettings set org.gnome.shell disable-user-extensions true"
 }
 
-# Main Execution Flow
 main() {
   check_not_root
   if [ "$CHECK_UPDATES" = true ]; then
     check_for_updates 2 "notify"
   fi
+  load_components
   step_welcome
-  step_select_preset
-  step_customization_and_compatibility
-  step_safety_review
-  step_confirmation
-  step_execute_and_report
+  step_components
+  step_mode
+  step_confirm
+  step_execute
 }
 
 main "$@"

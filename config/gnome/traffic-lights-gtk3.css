@@ -7,6 +7,8 @@
 /* Container: buttons are 20px wide with 1px margins -> 14px circles, 8px gaps */
 headerbar > box.start,
 headerbar > box.left,
+headerbar > box.end,
+headerbar > box.right,
 windowcontrols {
   padding: 0 7px;
 }

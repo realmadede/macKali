@@ -44,7 +44,9 @@ def build(gtk3: bool) -> str:
         return ",\n".join(p.format(state) for p in parts)
 
     out = [HEADER.format(toolkit="GTK 3" if gtk3 else "GTK 4 / libadwaita")]
-    container = "headerbar > box.start,\nheaderbar > box.left,\nwindowcontrols" if gtk3 else "windowcontrols"
+    # Both sides: the buttons can sit top left (default) or top right (macKali Settings)
+    container = ("headerbar > box.start,\nheaderbar > box.left,\nheaderbar > box.end,\nheaderbar > box.right,\nwindowcontrols"
+                 if gtk3 else "windowcontrols")
     out.append(f"""
 /* Container: buttons are 20px wide with 1px margins -> 14px circles, 8px gaps */
 {container} {{

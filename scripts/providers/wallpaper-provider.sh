@@ -56,6 +56,10 @@ while [[ $# -gt 0 ]]; do
       DRY_RUN=true
       shift
       ;;
+    --register)
+      MODE="register"
+      shift
+      ;;
     --reset)
       MODE="reset"
       shift
@@ -98,6 +102,41 @@ if [ "$MODE" = "reset" ]; then
   gsettings reset org.gnome.desktop.background picture-uri
   gsettings reset org.gnome.desktop.background picture-uri-dark
   log_success "Wallpapers reset to system defaults."
+  exit 0
+fi
+
+# --register: install macKali's own pair and list every installed pair in GNOME's wallpaper picker
+# (Settings > Appearance), without changing the current wallpaper. Each pair has a day and a night
+# picture, so GNOME switches it with light/dark.
+if [ "$MODE" = "register" ]; then
+  PROPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-background-properties"
+  PROPS_FILE="$PROPS_DIR/mackali-wallpapers.xml"
+  APPLE_DIR="$DEST_DIR/apple"
+  pick() { local f; for f in "$@"; do [ -f "$f" ] && { echo "$f"; return 0; }; done; return 1; }
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would install macKali's wallpapers to $DEST_DIR and list them in $PROPS_FILE"
+    exit 0
+  fi
+  mkdir -p "$DEST_DIR" "$PROPS_DIR"
+  for v in Light Dark; do
+    cp -p "$REPO_ROOT/themes/wallpapers/macOS-macKali-$v.png" "$DEST_DIR/macOS-macKali-$v.png"
+    track_installed_file "$DEST_DIR/macOS-macKali-$v.png"
+  done
+  entry() {
+    printf '  <wallpaper deleted="false">\n    <name>%s</name>\n    <filename>%s</filename>\n    <filename-dark>%s</filename-dark>\n    <options>zoom</options>\n    <shade_type>solid</shade_type>\n    <pcolor>#1c2a5e</pcolor>\n    <scolor>#000000</scolor>\n  </wallpaper>\n' "$1" "$2" "$3"
+  }
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'
+    echo '<wallpapers>'
+    entry "macKali" "$DEST_DIR/macOS-macKali-Light.png" "$DEST_DIR/macOS-macKali-Dark.png"
+    if day="$(pick "$APPLE_DIR/tahoe-day.jpg" "$APPLE_DIR/tahoe-claro.jpg")" && night="$(pick "$APPLE_DIR/tahoe-night.jpg" "$APPLE_DIR/tahoe-escuro.jpg")"; then
+      entry "Tahoe" "$day" "$night"
+    fi
+    echo '</wallpapers>'
+  } > "$PROPS_FILE"
+  track_installed_file "$PROPS_FILE"
+  log_success "Listed macKali wallpapers in GNOME's wallpaper picker ($(grep -c '<wallpaper ' "$PROPS_FILE") pairs)"
   exit 0
 fi
 

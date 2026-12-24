@@ -1008,9 +1008,12 @@ if [ -n "$REQ_SOUND_THEME" ]; then
 fi
 
 if [ "$REQ_WALLPAPER_MODE" = "apple" ]; then
-  if [ -f "$APPLE_WALLPAPER_DIR/tahoe-claro.jpg" ] && [ -f "$APPLE_WALLPAPER_DIR/tahoe-escuro.jpg" ]; then
-    gsettings set org.gnome.desktop.background picture-uri "file://$APPLE_WALLPAPER_DIR/tahoe-claro.jpg" 2>/dev/null || true
-    gsettings set org.gnome.desktop.background picture-uri-dark "file://$APPLE_WALLPAPER_DIR/tahoe-escuro.jpg" 2>/dev/null || true
+  # 4K day/night when you added them to local-assets, else the smaller claro/escuro copies
+  TAHOE_DAY="$APPLE_WALLPAPER_DIR/tahoe-day.jpg"; [ -f "$TAHOE_DAY" ] || TAHOE_DAY="$APPLE_WALLPAPER_DIR/tahoe-claro.jpg"
+  TAHOE_NIGHT="$APPLE_WALLPAPER_DIR/tahoe-night.jpg"; [ -f "$TAHOE_NIGHT" ] || TAHOE_NIGHT="$APPLE_WALLPAPER_DIR/tahoe-escuro.jpg"
+  if [ -f "$TAHOE_DAY" ] && [ -f "$TAHOE_NIGHT" ]; then
+    gsettings set org.gnome.desktop.background picture-uri "file://$TAHOE_DAY" 2>/dev/null || true
+    gsettings set org.gnome.desktop.background picture-uri-dark "file://$TAHOE_NIGHT" 2>/dev/null || true
     gsettings set org.gnome.desktop.background picture-options 'zoom' 2>/dev/null || true
     log_success "Applied Apple Tahoe wallpapers (light and dark)"
   else
@@ -1026,6 +1029,8 @@ elif [ "$REQ_WALLPAPER_MODE" = "file" ]; then
 fi
 
 if [ "$REQ_CC_APPEARANCE" = true ]; then
+  # All macKali wallpapers (macKali and Tahoe pairs) become choices in GNOME and macKali Settings
+  "$REPO_ROOT/scripts/providers/wallpaper-provider.sh" --register || true
   apply_cc_appearance
 fi
 

@@ -3,6 +3,7 @@
 use adw::prelude::*;
 use gtk::gio;
 
+use crate::desktop;
 use crate::ext::{self, BLUR_UUID, SHELL_UUID};
 
 pub struct Page {
@@ -161,7 +162,49 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
     }
     look.add(&glass);
 
+    if let Some(background) = ext::system_settings("org.gnome.desktop.background") {
+        let pairs = desktop::wallpaper_pairs();
+        if !pairs.is_empty() {
+            let names: Vec<&str> = pairs.iter().map(|p| p.name).collect();
+            let wallpaper = adw::ComboRow::builder()
+                .title("Wallpaper")
+                .subtitle("Each wallpaper has a day and a night picture")
+                .model(&gtk::StringList::new(&names))
+                .build();
+            let current = background.string("picture-uri");
+            if let Some(i) = pairs.iter().position(|p| p.light == current.as_str()) {
+                wallpaper.set_selected(i as u32);
+            }
+            wallpaper.connect_selected_notify(move |row| {
+                if let Some(pair) = pairs.get(row.selected() as usize) {
+                    desktop::set_wallpaper(&background, pair);
+                }
+            });
+            look.add(&wallpaper);
+        }
+    }
+
     let windows = group("Windows", None);
+    if let Some(wm) = ext::system_settings("org.gnome.desktop.wm.preferences") {
+        let side = adw::ComboRow::builder()
+            .title("Window buttons")
+            .subtitle("Close, minimise and maximise: top left like macOS, or top right")
+            .model(&gtk::StringList::new(&["Left", "Right"]))
+            .build();
+        let sync = {
+            let side = side.clone();
+            move |s: &gio::Settings| {
+                let want = u32::from(!desktop::buttons_on_left(&s.string("button-layout")));
+                if side.selected() != want {
+                    side.set_selected(want);
+                }
+            }
+        };
+        sync(&wm);
+        wm.connect_changed(Some("button-layout"), move |s, _| sync(s));
+        side.connect_selected_notify(move |row| desktop::set_buttons_side(&wm, row.selected() == 0));
+        windows.add(&side);
+    }
     windows.add(&extension_switch(shell, "rounded-window-corners@fxgn", "Rounded corners", "macOS-style rounded corners on every window"));
     windows.add(&extension_switch(shell, BLUR_UUID, "Blur", "Frosted menu bar, overview and dock"));
 

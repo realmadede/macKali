@@ -1,0 +1,326 @@
+# macKali v2.0.0 Roadmap
+
+macKali v2 turns Kali Linux GNOME into a desktop that looks and behaves like current macOS (Tahoe):
+Mac menu bar, a centred Dynamic Island, Control Center, Notification Center, Spotlight, a magnifying
+Dock, Mac fonts and sounds, and a graphical Settings app. It keeps everything v1 does well:
+rootless by default, backups before every change, scoped uninstall, and compatibility checks.
+
+This document records every decision made for v2, how each part will be built, and the order of work.
+
+> Status: planning. Branch `v2.0.0`, created from `main` after the v1 bug fixes (`1fa0115`).
+> Target: GNOME Shell 50 on Wayland (developer machine: Kali, GNOME 50.4, AMD Radeon Vega iGPU).
+
+---
+
+## 1. Decisions
+
+| Topic | Decision |
+|---|---|
+| Install options | **One installer, one profile.** Everything is on by default except **Liquid Glass**, which the user can turn on. The `minimal` / `balanced` / `full` presets go away |
+| Dock | **GlideDock** replaces Dash to Dock entirely |
+| GTK theme | **MacTahoe** (vinceliuice) is the default look. WhiteSur stays available as an alternative |
+| GTK4 / libadwaita apps | **Themed by default** with MacTahoe's libadwaita CSS. `mackalid` swaps the light/dark CSS automatically |
+| Icons | **MacTahoe icons**, with macOS 27 "Golden Gate" icons overriding core apps (Files → Finder, Settings, Terminal…) |
+| Traffic lights | **Keep macKali's own**: glow on hover, **no symbols inside**. Shrink them slightly to match the Mac's size |
+| Top bar | Mac layout: logo menu and app name on the left, **Dynamic Island in the centre**, status icons and clock on the right |
+| Dynamic Island | **Our own GNOME Shell extension**, written from scratch |
+| Control Center / Notification Center / Spotlight | **MacOs-CC-Gnome** (Keyunge), pinned to a tested release |
+| Blur | Blur my Shell on the panel, dock, overview and menus only. **Windows stay solid**, as on a Mac |
+| Animations | Magic lamp minimize **on**. Wobbly windows and desktop cube **off**, switchable in Settings |
+| Rounded corners | Rounded corners on all windows, **on** |
+| Fonts | SF Pro for the interface, SF Mono for the terminal, **on** |
+| Sounds | macOS sound theme, **on** |
+| Firefox | MacTahoe Firefox theme, **on** |
+| Quick Look | Space previews files in Files (GNOME Sushi), **on** |
+| ⌘ shortcuts | Super as Cmd (copy/paste and so on), **off** by default (it changes terminal and tool shortcuts) |
+| Login screen | Tahoe-style GDM, **off** by default (needs sudo) |
+| Kali extensions | Disable `apps-menu`, `places-menu` and `system-monitor` (replaced or duplicated). Keep Vitals, `top-panel-vpnip`, clipboard indicator, desktop icons (ding) and tiling-assistant. Uninstall restores the previous state |
+| Rust | `mackali-settings` (Settings app) and `mackalid` (small helper) are written in Rust. Shell extensions **must** be JavaScript (GJS) |
+| Release binaries | x86_64 only for now. arm64 later if requested |
+| License | Stays **GPL-3.0**. Required anyway: GlideDock (GPL-2.0+), MacOs-CC-Gnome (GPL-3.0) and MacTahoe icons (GPL-3.0) need a GPL-compatible project |
+
+---
+
+## 2. Rules that apply to everything
+
+### 2.1 Apple assets are never committed
+
+SF Pro, SF Mono, macOS sounds, Apple wallpapers and Apple icons belong to Apple Inc. They are **never
+committed or attached to a release**. The new `apple-assets-provider.sh` installs them on the user's own
+machine:
+
+| Asset | Where the provider gets it |
+|---|---|
+| SF Pro, SF Mono | Downloaded from Apple (`developer.apple.com/fonts`), extracted with `7z` (dmg → pkg → Payload) |
+| Sounds, wallpapers, Golden Gate icons | Imported from a local folder the user points to (`--from DIR`). Default: `local-assets/apple/` in the repo |
+
+Rules:
+- Everything is installed under the user's home (`~/.local/share/fonts/macKali`, `~/.local/share/sounds/macOS`,
+  `~/.local/share/backgrounds/macKali`, `~/.local/share/icons/MacTahoe-*` overrides) and recorded in the file
+  manifest so uninstall removes it.
+- If an asset is missing, macKali falls back to open alternatives (Inter font, MacTahoe's own wallpapers,
+  GNOME's sounds) and says so. The install never fails because of a missing Apple file.
+- `local-assets/` is ignored by git (via `.git/info/exclude` on the developer machine; v2 adds it to `.gitignore`).
+
+The developer machine already holds an import in `local-assets/apple/` (fonts, 26 sounds, Tahoe and Sequoia
+wallpapers, Golden Gate and macosicons.com icons, with `SOURCES.txt`).
+
+### 2.2 WacOS is a source of ideas only
+
+WacOS is **source-available, not open source**. Its license forbids reusing its code, shaders, assets or
+configuration in another project. macKali v2 takes feature **ideas** from it and builds everything itself.
+No WacOS code, file or value is copied.
+
+### 2.3 Third-party components are pinned
+
+Every downloaded component is pinned to an exact release or commit and checked with SHA-256 before it is installed:
+
+| Component | Source | License | Pin |
+|---|---|---|---|
+| MacTahoe GTK + shell theme | github.com/vinceliuice/MacTahoe-gtk-theme | MIT | release tag |
+| MacTahoe icons + cursors | github.com/vinceliuice/MacTahoe-icon-theme | GPL-3.0 | release tag |
+| WhiteSur GTK (alternative look) | github.com/vinceliuice/WhiteSur-gtk-theme | MIT | release tag (already used by v1) |
+| GlideDock | github.com/bquangthien25-hub/GlideDock | GPL-2.0+ | commit (no releases yet; currently `d313eece780b`) |
+| MacOs-CC-Gnome | github.com/Keyunge/MacOs-CC-Gnome | GPL-3.0 | release `v6.0.1` zip |
+| Blur my Shell | extensions.gnome.org 3193 | GPL-3.0 | EGO version (already in v1) |
+| Magic Lamp, Compiz windows, Desktop Cube | extensions.gnome.org | GPL | EGO version (already in v1) |
+| Rounded window corners | extensions.gnome.org (Reborn, 7048, or a GNOME 50 fork) | GPL-3.0 | EGO version, chosen after testing on GNOME 50 |
+
+Young projects (GlideDock, MacOs-CC-Gnome) are only upgraded after the new version has been tested on GNOME 50.
+
+### 2.4 Safety stays as in v1
+
+- Rootless by default. Only the opt-in login screen and ⌘ shortcuts need sudo, and they ask for it explicitly.
+- Automatic backup before any change; `--dry-run` changes nothing.
+- Scoped uninstall covers every new v2 component, including re-enabling the Kali extensions v2 disabled
+  and Dash to Dock if v1 had enabled it.
+- Kali security tools and the user's favourite apps are never touched.
+
+---
+
+## 3. Architecture
+
+```
+macKali (v2.0.0)
+├── install.sh / scripts/          Bash engine: install, backup, restore, uninstall, compat-check (kept from v1)
+│   └── providers/                 + mactahoe-provider.sh, apple-assets-provider.sh, firefox-provider.sh
+├── profiles/default.json          The single v2 profile: each component and whether it is on by default
+├── extensions/manifests/          + glidedock.json, macos-control-center.json, rounded-corners.json, mackali-shell.json
+├── shell-extension/               NEW  mackali-shell@realmadede.github.io   (GJS)
+│   ├── extension.js                    top-bar layout + logo menu
+│   ├── island/                         Dynamic Island
+│   ├── prefs.js                        minimal; real settings live in mackali-settings
+│   └── schemas/
+├── rust/                          NEW  Cargo workspace
+│   ├── mackalid/                       user service: light/dark libadwaita CSS swap
+│   └── mackali-settings/               GTK4 + libadwaita Settings app
+├── config/                        dconf templates (+ glidedock, cc, blur, island)
+└── tests/                         Bash test suite (+ new v2 tests), cargo test, extension lint
+```
+
+**Why this split:** GNOME Shell loads only JavaScript extensions, so everything that draws inside the
+shell (menu bar, island) is GJS. Everything outside the shell (Settings app, background helper) is Rust.
+The installer stays Bash so users don't need Rust; CI builds the Rust binaries for each release.
+
+---
+
+## 4. Components and how each is built
+
+### 4.1 Single install profile
+
+- `profiles/default.json` lists every component with `default: true|false` and the flag that changes it.
+- `./install.sh` installs the profile. Main flags:
+  - `--with-liquid-glass`: turn Liquid Glass on at install time;
+  - `--without COMPONENT` / `--with COMPONENT`: change any default (for example `--with cmd-shortcuts`, `--with gdm`);
+  - `--dry-run`, `--no-backup`, `--interactive` (kept).
+- `--preset` still works for one release: it prints a deprecation notice and installs the default profile.
+- The TUI wizard becomes a short screen: show what will be installed, toggle items, confirm.
+- After install, **all** changes are made in `mackali-settings`.
+
+### 4.2 Look: GTK, shell, icons, cursors
+
+- New `mactahoe-provider.sh` installs MacTahoe light and dark into `~/.local/share/themes` with blur
+  enabled and the macOS-style Nautilus option, plus the matching shell theme (via User Themes).
+- **libadwaita:** MacTahoe's libadwaita CSS goes into `~/.config/gtk-4.0/`. macKali's traffic-lights block is
+  re-appended **after** the theme so our buttons always win. `mackalid` swaps light/dark (4.11).
+- Icons: MacTahoe icons. A small `MacTahoe-macKali` overlay theme (inheriting MacTahoe) maps Golden Gate
+  icons to Linux app IDs, e.g. `org.gnome.Nautilus` → Finder, `org.gnome.Settings` → System Settings,
+  `org.gnome.Terminal` → Terminal. It lives in the user's home and is built from the imported Apple icons.
+- Cursors: MacTahoe cursors become the default; WhiteSur cursors stay available.
+
+### 4.3 Traffic lights
+
+- Keep the current look: red/yellow/green circles, glow on hover, no symbols.
+- Shrink them to Mac proportions: about 12–13 px circles, about 8 px apart. Today the button is 11 px with a
+  14 px image inside, which shows as about 20 px on a 1080p screen.
+- Update `config/gnome/traffic-lights-gtk3.css` and `traffic-lights-gtk4.css` together; the tests check both.
+
+### 4.4 Top bar (Mac menu bar)
+
+Target layout:
+
+```
+[ logo menu ][ App Name ]        (( Dynamic Island ))        [ Vitals | VPN IP | ⧉ | 🔊 | Wi-Fi | CC | Thu 24 Dec 15:42 ]
+```
+
+- **Left:** our extension adds the logo menu (About This Computer, System Settings, Force Quit, Sleep,
+  Restart, Shut Down, Lock Screen, Log Out), followed by the focused app's name in bold. It replaces
+  `apps-menu` and `places-menu`, which the installer disables.
+- **Centre:** the Dynamic Island (4.5).
+- **Right:** MacOs-CC-Gnome moves the clock to the right edge and adds the Control Center icon. Vitals,
+  `top-panel-vpnip`, clipboard and app indicators stay on the right. `system-monitor` is disabled
+  (Vitals already shows CPU, RAM and network).
+- A true global app menu (File, Edit, View…) is **not** possible: GNOME removed app menus and GTK4 does
+  not export them. The menu bar shows the logo menu and app name, as described above.
+
+### 4.5 Dynamic Island (our extension)
+
+**Placement:** a pill in the centre of the top bar (`Main.panel._centerBox`), freed once the clock moves right.
+
+**Idle:** a slim black pill (option in Settings: show slim pill / hide when idle).
+
+**Activities, highest priority first:**
+
+| Activity | Compact view | Expanded view (click) | Data source (in the shell, no extra service) |
+|---|---|---|---|
+| Screen recording / screen sharing | red dot + timer | stop button | GNOME Shell screencast / remote-access indicators |
+| VPN connected / disconnected | lock + tun0 IP for a few seconds | IP, interface, disconnect | NetworkManager (libnm, available inside the shell) |
+| Timer | countdown | pause / cancel | island's own timer |
+| Media playing | album art + animated bars | art, title, artist, seek, previous / play / next | MPRIS over D-Bus |
+| Volume / brightness / keyboard light | icon + level bar (replaces GNOME's OSD) | – | GNOME's OSD manager |
+| Charging / low battery | battery + percent for a few seconds | – | UPower |
+| New notification | app icon + title for a few seconds | message preview, click opens it | GNOME's message tray |
+
+- Two activities at once: the island splits into a main pill plus a small bubble, as on iPhone.
+- Animations: spring-like size and shape morph between states (Clutter transitions); respects GNOME's
+  "reduce animations" setting.
+- Notifications: the island shows the short preview and MacOs-CC-Gnome's Notification Center keeps the
+  history. If CC's own 15-second banner can't be turned off, the island preview is made optional to avoid
+  double banners (checked when integrating).
+- Settings: each activity can be turned on or off in `mackali-settings`.
+
+### 4.6 Control Center, Notification Center, Spotlight
+
+- Installed from MacOs-CC-Gnome `v6.0.1` (zip from its GitHub release, SHA-256 recorded in the manifest).
+- macKali config: Spotlight on ⌘/Super+Space, Control Center shortcut, panel icons that don't duplicate Vitals.
+- CC can also switch GTK/shell/icon/cursor themes and wallpapers on light/dark. macKali sets those keys to
+  the MacTahoe light/dark names so CC and macKali agree. `mackalid` only handles the GTK4 CSS, which CC
+  does not touch.
+- Desktop widgets (CC beta feature): off by default, switchable in Settings.
+
+### 4.7 Dock (GlideDock)
+
+- Installed from the pinned commit and enabled; Dash to Dock is disabled (and re-enabled on uninstall if it
+  was on before).
+- `config/dock/glidedock.dconf` defaults: bottom, centred, magnification on, running dots, Trash and Downloads
+  on the right, intellihide on, blur on. **Drop-to-install stays off** (it runs `pkexec apt`).
+- The v1 Dash to Dock template and manifest stay in the repo for users who upgrade, but are no longer
+  installed.
+
+### 4.8 Blur and Liquid Glass
+
+- Blur my Shell profile: panel, dock, overview, app folders and menus blurred. **Per-window app blur off**
+  (`applications/enable-all=false`), so windows are solid like on a Mac (fixes the see-through terminal).
+- **Liquid Glass off by default.** When turned on: Blur my Shell's `pipeline_liquid_glass` on the panel, dock
+  and menus, plus CC's glass shader. Not applied to app windows.
+
+### 4.9 Fonts, sounds, wallpapers, Firefox, Quick Look, rounded corners
+
+- **Fonts:** SF Pro Text as interface and document font, SF Pro Display Bold as title font, SF Mono for the
+  terminal (GNOME Terminal profile font). Fallback: Inter / JetBrains Mono.
+- **Sounds:** a `macOS` freedesktop sound theme built from the imported WAVs (alert: Funk or Tink, trash,
+  screenshot, volume change, device plug/unplug), set as GNOME's sound theme.
+- **Wallpapers:** Tahoe light/dark as the light/dark pair. Sequoia forest available. Fallback: MacTahoe's own wallpapers.
+- **Firefox:** MacTahoe's Firefox tweak applied to the default `firefox-esr` profile (backs up
+  `userChrome.css`; uninstall restores it).
+- **Quick Look:** GNOME Sushi (already installed on Kali); the installer checks it's present.
+- **Rounded corners:** rounded-corners extension, tested on GNOME 50 before choosing which one.
+
+### 4.10 Opt-in extras (off by default)
+
+- **⌘ shortcuts:** Super acts as Cmd (⌘C, ⌘V, ⌘W, ⌘Q, ⌘Tab…) through a key remapper (Toshy, GPL-3.0). It
+  needs a system service and `input` group access, so it asks for sudo and is fully removed on uninstall.
+- **Login screen:** MacTahoe GDM theme (`tweaks.sh -g`, sudo). Uninstall runs MacTahoe's GDM revert.
+- **Wobbly windows, desktop cube, CC desktop widgets, Liquid Glass:** toggles in Settings.
+
+### 4.11 `mackalid` (Rust)
+
+- Runs as a systemd **user** service (`~/.config/systemd/user/mackalid.service`); a few MB of memory.
+- Watches `org.gnome.desktop.interface color-scheme`. On change it swaps the MacTahoe light/dark libadwaita
+  CSS in `~/.config/gtk-4.0/` and keeps macKali's traffic-lights block at the end.
+- Writes atomically (temp file + rename) and refuses to touch `gtk.css` if a user edit is found outside
+  macKali's marked blocks.
+- `mackalid --once` does a single sync (used by the installer and tests).
+- (Earlier I said `mackalid` would also feed the island with data. That isn't needed: the shell already has
+  MPRIS, NetworkManager and UPower access.)
+
+### 4.12 `mackali-settings` (Rust, GTK4 + libadwaita)
+
+A Mac-style System Settings window with a sidebar:
+
+| Page | Settings |
+|---|---|
+| Appearance | Light / Dark / Auto, MacTahoe or WhiteSur, accent colour, **Liquid Glass**, wallpaper |
+| Menu Bar & Dynamic Island | island on/off, idle style, each island activity, app name in menu bar |
+| Control Center | Spotlight shortcut, CC panel icons, desktop widgets |
+| Desktop & Dock | GlideDock size, magnification, position, intellihide, Trash/Downloads |
+| Animations | magic lamp, wobbly windows, desktop cube, rounded corners |
+| Fonts & Sounds | SF Pro / fallback, alert sound, UI sounds |
+| Keyboard | ⌘ shortcuts (opt-in, sudo) |
+| Login Screen | GDM theme (opt-in, sudo) |
+| General | version, update check, backup now, restore, uninstall macKali |
+
+- Reads and writes GSettings directly (including the extensions' own schemas); heavy jobs (install a
+  theme, uninstall, GDM) run the Bash scripts and show their output.
+- Shipped as a binary in the release with a `.desktop` file and icon; shows up as "macKali Settings".
+
+---
+
+## 5. Upgrading from v1
+
+- Detect a v1 install from `~/.config/macKali/`.
+- Keep the user's backups; take a new backup before upgrading.
+- Replace Dash to Dock with GlideDock, WhiteSur with MacTahoe (WhiteSur stays installed until the user removes it).
+- Keep the traffic-lights CSS blocks (resized).
+- Map old presets to the default profile, keeping any effects the user had turned on in v1.
+
+---
+
+## 6. Risks
+
+| Risk | How it is handled |
+|---|---|
+| libadwaita CSS breaks after a GNOME update | Compat check flags new libadwaita versions; Settings can turn GTK4 theming off in one click |
+| GlideDock and MacOs-CC-Gnome are young projects | Pinned versions, tested on GNOME 50 before upgrades; both can be switched off without breaking the rest |
+| CC and macKali both switch themes on light/dark | macKali configures CC's theme keys; `mackalid` only owns the GTK4 CSS |
+| Island and CC both show notification banners | Decided while integrating (4.5) |
+| GNOME 51 changes shell internals | Our extension declares 50 first; the compat engine treats 51 as `COMPATIBILITY_UNKNOWN` until tested |
+| Apple's downloads change URL or format | Provider fails soft and falls back to open fonts; URL kept in one place |
+| Testing shell extensions needs a new login on Wayland | Development in a nested shell (`gnome-shell --devkit` on GNOME 49+), final check in a real session |
+
+---
+
+## 7. Testing
+
+- Existing 69-test Bash suite keeps running; new tests for the profile, each provider (dry-run and sandboxed
+  installs), the v1 → v2 upgrade path and uninstall of every new component.
+- `cargo test` + `cargo clippy` for the Rust workspace; `mackalid` tested against a temporary `gtk-4.0` folder.
+- Extension: ESLint, schema compile, load test in a nested GNOME Shell.
+- CI (`ci.yml`): add Rust build and tests; `release.yml`: build x86_64 binaries and attach them to the release.
+- Manual check on the developer machine (GNOME 50.4, Wayland) at the end of each milestone, with screenshots.
+
+---
+
+## 8. Milestones
+
+| # | Milestone | Contents | Size |
+|---|---|---|---|
+| M0 | Groundwork | v1 bug fixes on `main`, `v2.0.0` branch, this roadmap | done |
+| M1 | Foundation | single profile + installer flags, new manifests (GlideDock, CC, rounded corners), `apple-assets-provider.sh`, v1 → v2 upgrade path, tests | M |
+| M2 | Mac look | MacTahoe GTK/shell/icons + Golden Gate overlay, libadwaita CSS, traffic-light resize, fonts, sound theme, wallpapers, Firefox, rounded corners, Blur my Shell profile, GlideDock config | L |
+| M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | M |
+| M4 | Dynamic Island | all activities in 4.5, animations, settings schema | XL |
+| M5 | Rust | `mackalid` + `mackali-settings` | XL |
+| M6 | Extras and release | ⌘ shortcuts, GDM, CI/release builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag | M |
+
+Each milestone ends with a commit on `v2.0.0`, the test suite passing, and a check on the real desktop.

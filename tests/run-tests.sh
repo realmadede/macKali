@@ -939,7 +939,8 @@ test_mackalid_rust_unit_tests() {
   fi
   local crates=(-p mackalid)
   # The Settings app needs GTK4/libadwaita development files to build
-  if pkg-config --exists gtk4 libadwaita-1 2>/dev/null; then crates+=(-p mackali-settings); fi
+  # The Settings app needs libadwaita 1.6 (Kali has it; older distributions and CI runners may not)
+  if pkg-config --exists gtk4 && pkg-config --atleast-version=1.6 libadwaita-1 2>/dev/null; then crates+=(-p mackali-settings); fi
   (cd "$REPO_ROOT/rust" && cargo test --quiet --offline "${crates[@]}" >/dev/null 2>&1)
 }
 run_test "v2: Rust unit tests (light/dark rules, CSS rewrite, window-button side)" test_mackalid_rust_unit_tests

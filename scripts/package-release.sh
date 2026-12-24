@@ -143,6 +143,19 @@ cp -p "$REPO_ROOT/profiles/"*.json "$STAGE_DIR/profiles/"
 mkdir -p "$STAGE_DIR/shell-extension"
 cp -rp "$REPO_ROOT/shell-extension/"* "$STAGE_DIR/shell-extension/"
 
+# Rust helpers: sources always; a prebuilt mackalid when one was built (x86_64 release CI)
+mkdir -p "$STAGE_DIR/rust"
+cp -p "$REPO_ROOT/rust/Cargo.toml" "$STAGE_DIR/rust/"
+[ -f "$REPO_ROOT/rust/Cargo.lock" ] && cp -p "$REPO_ROOT/rust/Cargo.lock" "$STAGE_DIR/rust/"
+for crate in mackalid mackali-settings; do
+  mkdir -p "$STAGE_DIR/rust/$crate"
+  cp -rp "$REPO_ROOT/rust/$crate/Cargo.toml" "$REPO_ROOT/rust/$crate/src" "$STAGE_DIR/rust/$crate/"
+done
+if [ -x "$REPO_ROOT/rust/target/release/mackalid" ]; then
+  mkdir -p "$STAGE_DIR/bin"
+  cp -p "$REPO_ROOT/rust/target/release/mackalid" "$STAGE_DIR/bin/mackalid"
+fi
+
 # Themes (Wallpapers, Cursors, GTK, Qt)
 mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" "$STAGE_DIR/themes/qt"
 cp -p "$REPO_ROOT/themes/wallpapers/"*.png "$STAGE_DIR/themes/wallpapers/"

@@ -44,6 +44,7 @@ REQ_TRAFFIC_LIGHTS=false
 REQ_LIBADWAITA=""     # Light or Dark: MacTahoe CSS for GTK4/libadwaita apps
 REQ_FONTS=false       # SF Pro / SF Mono when installed locally
 REQ_SOUND_THEME=""
+REQ_CC_APPEARANCE=false # give Control Center the MacTahoe light/dark pair (it re-applies them on every switch)
 
 print_usage() {
   echo "macKali Appearance Manager"
@@ -171,6 +172,7 @@ while [[ $# -gt 0 ]]; do
           REQ_LIBADWAITA="$variant"
           REQ_FONTS=true
           REQ_SOUND_THEME="macOS"
+          REQ_CC_APPEARANCE=true
           ;;
         macos-dark)
           REQ_COLOR_SCHEME="prefer-dark"
@@ -295,19 +297,71 @@ PYEOF
   log_info "Removed MacTahoe libadwaita import from $target_file"
 }
 
+# Control Center's per-mode appearance keys. Empty means "the theme CC saw when it started",
+# so without them CC puts the old variant back every time light/dark changes.
+CC_DCONF_DIR="/org/gnome/shell/extensions/macos-control-center"
+CC_APPEARANCE_KEYS=(light-gtk-theme dark-gtk-theme light-shell-theme dark-shell-theme
+  light-icon-theme dark-icon-theme light-cursor-theme dark-cursor-theme light-wallpaper dark-wallpaper)
+
+cc_appearance_snapshot_json() {
+  local key out="{}"
+  for key in "${CC_APPEARANCE_KEYS[@]}"; do
+    out="$(jq --arg k "$key" --arg v "$(dconf read "$CC_DCONF_DIR/$key" 2>/dev/null)" '. + {($k): $v}' <<< "$out")"
+  done
+  echo "$out"
+}
+
+restore_cc_appearance() {
+  has_cmd dconf || return 0
+  local key value
+  for key in "${CC_APPEARANCE_KEYS[@]}"; do
+    value=""
+    [ -f "$V2_SNAPSHOT_FILE" ] && value="$(jq -r --arg k "$key" '.cc[$k] // empty' "$V2_SNAPSHOT_FILE" 2>/dev/null)"
+    if [ -n "$value" ]; then
+      dconf write "$CC_DCONF_DIR/$key" "$value" 2>/dev/null || true
+    else
+      dconf reset "$CC_DCONF_DIR/$key" 2>/dev/null || true
+    fi
+  done
+}
+
+# Light and dark names for each part, using what is installed (overlay icons need Apple icons)
+apply_cc_appearance() {
+  has_cmd dconf || return 0
+  local data_home="${XDG_DATA_HOME:-$HOME/.local/share}" v lower icon light_wp dark_wp
+  for v in Light Dark; do
+    lower="$(echo "$v" | tr '[:upper:]' '[:lower:]')"
+    icon="macKali-$v"
+    [ -d "$data_home/icons/$icon" ] || icon="MacTahoe-$lower"
+    dconf write "$CC_DCONF_DIR/$lower-gtk-theme" "'MacTahoe-$v'" 2>/dev/null || true
+    dconf write "$CC_DCONF_DIR/$lower-shell-theme" "'MacTahoe-$v'" 2>/dev/null || true
+    dconf write "$CC_DCONF_DIR/$lower-icon-theme" "'$icon'" 2>/dev/null || true
+    dconf write "$CC_DCONF_DIR/$lower-cursor-theme" "'$REQ_CURSOR_THEME'" 2>/dev/null || true
+  done
+  # Wallpapers: whatever the wallpaper step just set (Apple Tahoe or macKali's bundled pair)
+  light_wp="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null)"
+  dark_wp="$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null)"
+  [ -n "$light_wp" ] && dconf write "$CC_DCONF_DIR/light-wallpaper" "$light_wp" 2>/dev/null || true
+  [ -n "$dark_wp" ] && dconf write "$CC_DCONF_DIR/dark-wallpaper" "$dark_wp" 2>/dev/null || true
+  log_success "Control Center light/dark appearance set to the MacTahoe pair"
+}
+
 # v2 settings (fonts, sounds) get their own one-time snapshot so v1 snapshots stay valid
 save_v2_snapshot() {
   [ -f "$V2_SNAPSHOT_FILE" ] && return 0
   has_cmd jq || return 0
   mkdir -p "$(dirname "$V2_SNAPSHOT_FILE")"
+  local cc="{}"
+  has_cmd dconf && cc="$(cc_appearance_snapshot_json)"
   jq -n \
+    --argjson cc "$cc" \
     --arg font "$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null)" \
     --arg doc "$(gsettings get org.gnome.desktop.interface document-font-name 2>/dev/null)" \
     --arg mono "$(gsettings get org.gnome.desktop.interface monospace-font-name 2>/dev/null)" \
     --arg title "$(gsettings get org.gnome.desktop.wm.preferences titlebar-font 2>/dev/null)" \
     --arg sound "$(gsettings get org.gnome.desktop.sound theme-name 2>/dev/null)" \
     --arg events "$(gsettings get org.gnome.desktop.sound event-sounds 2>/dev/null)" \
-    '{font_name:$font, document_font_name:$doc, monospace_font_name:$mono, titlebar_font:$title, sound_theme:$sound, event_sounds:$events}' \
+    '{font_name:$font, document_font_name:$doc, monospace_font_name:$mono, titlebar_font:$title, sound_theme:$sound, event_sounds:$events, cc:$cc}' \
     > "$V2_SNAPSHOT_FILE"
 }
 
@@ -324,6 +378,7 @@ restore_v2_snapshot() {
     value="$(jq -r --arg k "$value" '.[$k] // empty' "$V2_SNAPSHOT_FILE")"
     [ -n "$value" ] && gsettings set "$schema" "$field" "$value" 2>/dev/null || true
   done
+  restore_cc_appearance
   rm -f "$V2_SNAPSHOT_FILE"
   log_success "Restored fonts and sound theme"
 }
@@ -687,6 +742,9 @@ if [ "$ACTION" = "reset_defaults" ]; then
     # shellcheck disable=SC2086
     gsettings reset $key 2>/dev/null || true
   done
+  if has_cmd dconf; then
+    for key in "${CC_APPEARANCE_KEYS[@]}"; do dconf reset "$CC_DCONF_DIR/$key" 2>/dev/null || true; done
+  fi
   rm -f "$V2_SNAPSHOT_FILE"
   revert_traffic_lights_css "$GTK4_CSS"
   revert_traffic_lights_css "$GTK3_CSS"
@@ -921,7 +979,7 @@ if [ -n "$REQ_LIBADWAITA" ]; then
   apply_libadwaita_css "$REQ_LIBADWAITA"
 fi
 
-if [ "$REQ_FONTS" = true ] || [ -n "$REQ_SOUND_THEME" ]; then
+if [ "$REQ_FONTS" = true ] || [ -n "$REQ_SOUND_THEME" ] || [ "$REQ_CC_APPEARANCE" = true ]; then
   save_v2_snapshot
 fi
 
@@ -965,6 +1023,10 @@ if [ "$REQ_WALLPAPER_MODE" = "bundled" ]; then
   "$REPO_ROOT/scripts/providers/wallpaper-provider.sh" --bundled
 elif [ "$REQ_WALLPAPER_MODE" = "file" ]; then
   "$REPO_ROOT/scripts/providers/wallpaper-provider.sh" --file "$REQ_WALLPAPER_ARG"
+fi
+
+if [ "$REQ_CC_APPEARANCE" = true ]; then
+  apply_cc_appearance
 fi
 
 echo ""

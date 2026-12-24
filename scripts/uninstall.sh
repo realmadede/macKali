@@ -107,6 +107,11 @@ if [ -x "$REPO_ROOT/scripts/providers/qt-provider.sh" ]; then
   fi
 fi
 
+# 2.44 Stop and remove mackalid first, so it cannot switch themes while they are reverted
+if [ -x "$REPO_ROOT/scripts/providers/mackalid-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --uninstall || true
+fi
+
 # 2.45 Remove Apple fonts, sounds and wallpapers installed by the Apple assets provider
 if [ -x "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" ]; then
   "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --uninstall || true

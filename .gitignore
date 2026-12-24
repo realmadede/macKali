@@ -22,3 +22,6 @@ __pycache__/
 
 # Local GitHub Ruleset configuration file (do not track)
 /rulesets.json
+
+# Rust build output
+/rust/target/

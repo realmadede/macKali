@@ -320,7 +320,7 @@ A Mac-style System Settings window with a sidebar:
 | M2 | Mac look | MacTahoe GTK/shell/icons + Golden Gate overlay, libadwaita CSS, traffic-light resize, fonts, sound theme, wallpapers, Firefox, rounded corners, Blur my Shell profile, GlideDock config | done |
 | M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | done |
 | M4 | Dynamic Island | all activities in 4.5, animations, settings schema | done (settings UI comes with M5) |
-| M5 | Rust | `mackalid` + `mackali-settings` | XL |
+| M5 | Rust | `mackalid` + `mackali-settings` | in progress: `mackalid` done; `mackali-settings` next |
 | M6 | Extras and release | ⌘ shortcuts, GDM, CI/release builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag | M |
 
 M2 notes (as built):
@@ -363,5 +363,21 @@ M4 notes (as built so far):
   a bubble beside the pill (click to swap), as on iPhone.
 - `NM.Device` has its own `disconnect()` that takes the device offline. Signal handlers on NM objects are
   always removed with `GObject.signal_handler_disconnect`, and a test guards this.
+
+M5 notes (as built so far):
+- `rust/` is a cargo workspace. `mackalid` (gio/glib 0.21, about 330 KB stripped) watches
+  `color-scheme` and switches, only inside macKali's own theme families:
+  - `MacTahoe-Light`/`MacTahoe-Dark` for GTK and the shell;
+  - `macKali-*` and `MacTahoe-light`/`MacTahoe-dark` for icons;
+  - the `mackali/<Variant>/gtk.css` import in the macKali libadwaita block (written to a temp file, then
+    renamed into place).
+  Anything else the user picked is left alone. The rules are unit tested (`cargo test -p mackalid`).
+- Control Center re-applies its own `light-*`/`dark-*` appearance keys on every switch, and falls back to
+  the theme it saw at start-up when they are empty. So the MacTahoe preset fills both sides in; revert
+  restores the user's earlier values. CC and mackalid now agree, and mackalid adds the libadwaita swap,
+  which CC doesn't do.
+- `scripts/providers/mackalid-provider.sh` installs `~/.local/bin/mackalid` and a
+  `graphical-session.target` user unit. Binary source: `MACKALI_MACKALID_BIN`, then a release `bin/mackalid`,
+  then a local cargo build. It applies once at install. Tests and previews set `MACKALI_NO_SYSTEMD=1`.
 
 Each milestone ends with a commit on `v2.0.0`, the test suite passing, and a check on the real desktop.

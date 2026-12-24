@@ -346,6 +346,13 @@ if [ "$APPLY_APPEARANCE" = true ] && [ "$CURSORS_ONLY" != true ]; then
   fi
 fi
 
+# 3a. mackalid: keeps the MacTahoe themes and libadwaita CSS in step with light/dark
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && [ "$APPLY_APPEARANCE" = true ]; then
+  MD_CMD=("$SCRIPT_DIR/providers/mackalid-provider.sh" "--install")
+  [ "$DRY_RUN" = true ] && MD_CMD+=("--dry-run")
+  "${MD_CMD[@]}" || log_warn "mackalid skipped; switch light/dark themes from Control Center instead."
+fi
+
 # 3b. Menu-bar logo, derived locally from the Kali emblem installed on this machine
 if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on menubar; then
   LOGO_CMD=("$SCRIPT_DIR/providers/logo-provider.sh" "--install")

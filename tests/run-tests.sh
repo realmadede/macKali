@@ -123,7 +123,16 @@ case "$1" in
     shift
     [ "${1:-}" = "-f" ] && shift
     key_file="$STORE_DIR/$(echo "${1:-root}" | tr '/' '_')"
-    rm -f "$key_file"
+    rm -f "$key_file" "$STORE_DIR/kv$(echo "${1:-root}" | tr '/' '_')"
+    exit 0
+    ;;
+  write)
+    printf '%s\n' "$3" > "$STORE_DIR/kv$(echo "$2" | tr '/' '_')"
+    exit 0
+    ;;
+  read)
+    kv="$STORE_DIR/kv$(echo "$2" | tr '/' '_')"
+    [ -f "$kv" ] && cat "$kv"
     exit 0
     ;;
   *)
@@ -166,9 +175,16 @@ EOF
 chmod +x "$MOCK_BIN/xrdb"
 
 export PATH="$MOCK_BIN:$PATH"
+# Rust's crate cache lives under the real home; keep it reachable for the offline unit tests
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export HOME="$SANDBOX/default_home"
 export XDG_CONFIG_HOME="$SANDBOX/default_home/.config"
 export XDG_DATA_HOME="$SANDBOX/default_home/.local/share"
+# Never reach the real user systemd manager, and never build Rust during the suite
+export MACKALI_NO_SYSTEMD=1
+printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/mackalid-stub"
+chmod +x "$SANDBOX/mackalid-stub"
+export MACKALI_MACKALID_BIN="$SANDBOX/mackalid-stub"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 
 echo "============================================================"
@@ -199,6 +215,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
     "$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
     "$REPO_ROOT/scripts/providers/logo-provider.sh"
+    "$REPO_ROOT/scripts/providers/mackalid-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -213,7 +230,7 @@ test_shell_syntax() {
   done
   return 0
 }
-run_test "Shell scripts syntax check (bash -n across all 20 scripts)" test_shell_syntax
+run_test "Shell scripts syntax check (bash -n across all 21 scripts)" test_shell_syntax
 
 # Test 2: JSON Syntax Validation
 test_json_syntax() {
@@ -263,6 +280,7 @@ test_cli_help() {
   "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/logo-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --help >/dev/null
   "$REPO_ROOT/themes/cursors/install.sh" --help >/dev/null
 }
 run_test "CLI --help flags execution and zero exit codes" test_cli_help
@@ -726,6 +744,65 @@ test_shell_extension_static() {
   done < <(grep -rhoE "'(show|hide|island|desktop)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
   return 0
 }
+test_mackalid_provider() {
+  local home="$SANDBOX/mackalid_home" p="$REPO_ROOT/scripts/providers/mackalid-provider.sh" fake="$SANDBOX/fake-mackalid"
+  rm -rf "$home"; mkdir -p "$home"
+  printf '#!/bin/sh\necho "$@" >> "%s/ran"\n' "$home" > "$fake"; chmod +x "$fake"
+  # No binary source at all: skipped, nothing written
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 PATH="/usr/bin:/bin" \
+    MACKALI_MACKALID_BIN="$SANDBOX/missing" "$p" --install >/dev/null 2>&1 || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] || return 1
+  # Dry run writes nothing
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" "$p" --install --dry-run >/dev/null || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" "$p" --install >/dev/null || return 1
+  [ -x "$home/.local/bin/mackalid" ] || return 1
+  grep -q "^ExecStart=$home/.local/bin/mackalid$" "$home/.config/systemd/user/mackalid.service" || return 1
+  grep -qx -- "--once" "$home/ran" || { echo "not applied once on install"; return 1; }
+  jq -e --arg b "$home/.local/bin/mackalid" 'index($b) != null' "$home/.config/macKali/file-manifest.json" >/dev/null || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --check | grep -q "installed" || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.config/systemd/user/mackalid.service" ] || return 1
+  [ "$(jq length "$home/.config/macKali/file-manifest.json")" = "0" ] || return 1
+  return 0
+}
+test_cc_appearance_pair() {
+  local home="$SANDBOX/ccpair_home" dc="$SANDBOX/ccpair_dconf" gs="$SANDBOX/ccpair_gsettings" a="$REPO_ROOT/scripts/appearance.sh"
+  local cc="/org/gnome/shell/extensions/macos-control-center"
+  rm -rf "$home" "$dc" "$gs"; mkdir -p "$home/.local/share/icons/macKali-Dark"
+  # No local Apple icons, so no overlay gets built: the light side must fall back to MacTahoe
+  local env=(HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" DCONF_MOCK_DIR="$dc" GSETTINGS_MOCK_STORE="$gs" MACKALI_APPLE_ASSETS="$SANDBOX/no-apple-assets")
+  # The user already had their own dark GTK theme in Control Center
+  env "${env[@]}" dconf write "$cc/dark-gtk-theme" "'Custom-Dark'"
+  env "${env[@]}" "$a" --preset mactahoe-dark --yes >/dev/null 2>&1 || return 1
+  [ "$(env "${env[@]}" dconf read "$cc/light-gtk-theme")" = "'MacTahoe-Light'" ] || { echo "light gtk not paired"; return 1; }
+  [ "$(env "${env[@]}" dconf read "$cc/dark-shell-theme")" = "'MacTahoe-Dark'" ] || return 1
+  # Overlay icons only where they exist
+  [ "$(env "${env[@]}" dconf read "$cc/dark-icon-theme")" = "'macKali-Dark'" ] || return 1
+  [ "$(env "${env[@]}" dconf read "$cc/light-icon-theme")" = "'MacTahoe-light'" ] || { echo "light icon fallback wrong"; return 1; }
+  # Full revert puts the user's own value back and clears the keys they never set
+  env "${env[@]}" "$a" --revert >/dev/null 2>&1 || return 1
+  [ "$(env "${env[@]}" dconf read "$cc/dark-gtk-theme")" = "'Custom-Dark'" ] || { echo "user value not restored"; return 1; }
+  [ -z "$(env "${env[@]}" dconf read "$cc/light-gtk-theme")" ] || return 1
+  # Reset to defaults clears every pair key
+  env "${env[@]}" "$a" --preset mactahoe-light --yes >/dev/null 2>&1 || return 1
+  env "${env[@]}" "$a" --reset-defaults >/dev/null 2>&1 || return 1
+  [ -z "$(env "${env[@]}" dconf read "$cc/dark-gtk-theme")" ] || return 1
+  return 0
+}
+run_test "v2: MacTahoe preset gives Control Center the light/dark pair; revert restores the user's values" test_cc_appearance_pair
+
+run_test "v2: mackalid provider installs the user service, applies once and uninstalls cleanly" test_mackalid_provider
+
+test_mackalid_rust_unit_tests() {
+  if ! command -v cargo >/dev/null || [ ! -d "$REPO_ROOT/rust/target" ]; then
+    echo "skipped: no cargo or no previous build (offline crates)"
+    return 0
+  fi
+  (cd "$REPO_ROOT/rust" && cargo test --quiet --offline -p mackalid >/dev/null 2>&1)
+}
+run_test "v2: mackalid Rust unit tests (light/dark rules, CSS rewrite)" test_mackalid_rust_unit_tests
+
 run_test "v2: macKali Shell extension metadata, schema, ES module syntax and settings keys" test_shell_extension_static
 
 # Test 10: Isolated Backup and Restore
@@ -1150,6 +1227,7 @@ test_archive_contents() {
     "config/shell/mactahoe-overrides.css"
     "config/icons/golden-gate-map.tsv"
     "scripts/providers/logo-provider.sh"
+    "scripts/providers/mackalid-provider.sh"
     "shell-extension/mackali-shell@realmadede.github.io/extension.js"
     "extensions/manifests/mackali-shell.json"
     "profiles/default.json"

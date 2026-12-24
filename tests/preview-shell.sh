@@ -114,6 +114,8 @@ export XDG_CONFIG_HOME="$PHOME/.config"
 export XDG_DATA_HOME="$PHOME/.local/share"
 export XDG_CACHE_HOME="$SB/cache"
 export XDG_RUNTIME_DIR="$SB/runtime"
+# The preview has no systemd user manager of its own: never reach the real one
+export MACKALI_NO_SYSTEMD=1
 export XDG_SESSION_TYPE=wayland
 unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS GNOME_SETUP_DISPLAY
 export MACKALI_PREVIEW_OUT="$SB/shot.png"
@@ -143,9 +145,11 @@ subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'disable-user-extensions'
 PY
 gnome-shell --wayland --headless --no-x11 --wayland-display=mackali-preview --virtual-monitor "$SIZE" > "$SB/shell.log" 2>&1 &
 SPID=\$!
-for app in ${APPS[*]:-}; do
-  ( sleep 3; WAYLAND_DISPLAY=mackali-preview GDK_BACKEND=wayland \$app >/dev/null 2>&1 & ) &
-done
+# One command per line, run by sh so arguments and \$HOME (the preview home) work
+while IFS= read -r app; do
+  [ -n "\$app" ] || continue
+  ( sleep 3; WAYLAND_DISPLAY=mackali-preview GDK_BACKEND=wayland sh -c "\$app" >/dev/null 2>&1 & ) &
+done < "$SB/apps"
 for _ in \$(seq 1 \$(( $DELAY + 40 ))); do
   grep -qE 'MACKALI_PREVIEW_(DONE|FAIL)' "$SB/shell.log" 2>/dev/null && break
   kill -0 \$SPID 2>/dev/null || break
@@ -156,6 +160,7 @@ wait \$SPID 2>/dev/null
 exit 0
 INNEREOF
 chmod +x "$INNER"
+printf '%s\n' "${APPS[@]}" > "$SB/apps"
 
 echo "Starting preview (throwaway home: $SB)..."
 dbus-run-session -- "$INNER"

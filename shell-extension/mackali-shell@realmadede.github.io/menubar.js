@@ -70,6 +70,9 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         this._separator();
         this._item('System Settings…', () =>
             launchFirst(['org.gnome.Settings.desktop'], ['gnome-control-center']));
+        const mackaliSettings = 'io.github.realmadede.macKali.Settings.desktop';
+        if (appSystem().lookup_app(mackaliSettings))
+            this._item('macKali Settings…', () => launchFirst([mackaliSettings]));
         const stores = ['org.gnome.Software.desktop', 'io.github.kolunmi.Bazaar.desktop', 'synaptic.desktop'];
         if (stores.some(id => appSystem().lookup_app(id)))
             this._item('App Store…', () => launchFirst(stores));

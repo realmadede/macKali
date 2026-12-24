@@ -151,10 +151,12 @@ for crate in mackalid mackali-settings; do
   mkdir -p "$STAGE_DIR/rust/$crate"
   cp -rp "$REPO_ROOT/rust/$crate/Cargo.toml" "$REPO_ROOT/rust/$crate/src" "$STAGE_DIR/rust/$crate/"
 done
-if [ -x "$REPO_ROOT/rust/target/release/mackalid" ]; then
-  mkdir -p "$STAGE_DIR/bin"
-  cp -p "$REPO_ROOT/rust/target/release/mackalid" "$STAGE_DIR/bin/mackalid"
-fi
+for tool in mackalid mackali-settings; do
+  if [ -x "$REPO_ROOT/rust/target/release/$tool" ]; then
+    mkdir -p "$STAGE_DIR/bin"
+    cp -p "$REPO_ROOT/rust/target/release/$tool" "$STAGE_DIR/bin/$tool"
+  fi
+done
 
 # Themes (Wallpapers, Cursors, GTK, Qt)
 mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" "$STAGE_DIR/themes/qt"

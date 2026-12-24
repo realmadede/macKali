@@ -320,7 +320,7 @@ A Mac-style System Settings window with a sidebar:
 | M2 | Mac look | MacTahoe GTK/shell/icons + Golden Gate overlay, libadwaita CSS, traffic-light resize, fonts, sound theme, wallpapers, Firefox, rounded corners, Blur my Shell profile, GlideDock config | done |
 | M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | done |
 | M4 | Dynamic Island | all activities in 4.5, animations, settings schema | done (settings UI comes with M5) |
-| M5 | Rust | `mackalid` + `mackali-settings` | in progress: `mackalid` done; `mackali-settings` next |
+| M5 | Rust | `mackalid` + `mackali-settings` | done |
 | M6 | Extras and release | ⌘ shortcuts, GDM, CI/release builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag | M |
 
 M2 notes (as built):
@@ -379,5 +379,20 @@ M5 notes (as built so far):
 - `scripts/providers/mackalid-provider.sh` installs `~/.local/bin/mackalid` and a
   `graphical-session.target` user unit. Binary source: `MACKALI_MACKALID_BIN`, then a release `bin/mackalid`,
   then a local cargo build. It applies once at install. Tests and previews set `MACKALI_NO_SYSTEMD=1`.
+- `mackali-settings` (gtk4 0.10, libadwaita 0.8, about 390 KB) is a sidebar window like macOS System Settings,
+  with these pages:
+  - Appearance: Light/Dark, Liquid Glass (the four blur-my-shell pipelines), rounded corners, blur;
+  - Menu Bar: logo menu, app name, Activities, Control Center;
+  - Dynamic Island: the island and each activity, greyed out while the island is off;
+  - Dock: GlideDock on/off and its own preferences;
+  - Animations: magic lamp, wobbly, cube;
+  - About.
+  Rows bind straight to the extensions' own schemas, read from their `schemas/` folders, so changes
+  apply live. Extensions are switched with `enabled-extensions`/`disabled-extensions`, the way GNOME's
+  Extensions app does it. `--page NAME` opens a page directly.
+- The same provider installs it with `io.github.realmadede.macKali.Settings.desktop` (absolute
+  `Exec`), so the menu bar shows "macKali Settings". The logo menu gets a "macKali Settings…" item
+  when it is installed. Without GTK4/libadwaita development files the app is skipped and mackalid still
+  installs.
 
 Each milestone ends with a commit on `v2.0.0`, the test suite passing, and a check on the real desktop.

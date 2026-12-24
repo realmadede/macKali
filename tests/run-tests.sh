@@ -185,6 +185,7 @@ export MACKALI_NO_SYSTEMD=1
 printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/mackalid-stub"
 chmod +x "$SANDBOX/mackalid-stub"
 export MACKALI_MACKALID_BIN="$SANDBOX/mackalid-stub"
+export MACKALI_SETTINGS_BIN="$SANDBOX/mackalid-stub"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 
 echo "============================================================"
@@ -749,20 +750,24 @@ test_mackalid_provider() {
   rm -rf "$home"; mkdir -p "$home"
   printf '#!/bin/sh\necho "$@" >> "%s/ran"\n' "$home" > "$fake"; chmod +x "$fake"
   # No binary source at all: skipped, nothing written
-  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 PATH="/usr/bin:/bin" \
-    MACKALI_MACKALID_BIN="$SANDBOX/missing" "$p" --install >/dev/null 2>&1 || return 1
-  [ ! -e "$home/.local/bin/mackalid" ] || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 PATH="/usr/bin:/bin" \
+    MACKALI_MACKALID_BIN="$SANDBOX/missing" MACKALI_SETTINGS_BIN="$SANDBOX/missing" "$p" --install >/dev/null 2>&1 || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.local/bin/mackali-settings" ] || return 1
   # Dry run writes nothing
   HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" "$p" --install --dry-run >/dev/null || return 1
   [ ! -e "$home/.local/bin/mackalid" ] || return 1
-  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" "$p" --install >/dev/null || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" MACKALI_SETTINGS_BIN="$fake" "$p" --install >/dev/null || return 1
   [ -x "$home/.local/bin/mackalid" ] || return 1
+  local desktop="$home/.local/share/applications/io.github.realmadede.macKali.Settings.desktop"
+  [ -x "$home/.local/bin/mackali-settings" ] && grep -qx "Exec=$home/.local/bin/mackali-settings" "$desktop" || { echo "settings app not installed"; return 1; }
+  if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop" || return 1; fi
   grep -q "^ExecStart=$home/.local/bin/mackalid$" "$home/.config/systemd/user/mackalid.service" || return 1
   grep -qx -- "--once" "$home/ran" || { echo "not applied once on install"; return 1; }
   jq -e --arg b "$home/.local/bin/mackalid" 'index($b) != null' "$home/.config/macKali/file-manifest.json" >/dev/null || return 1
   HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --check | grep -q "installed" || return 1
-  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --uninstall >/dev/null || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 "$p" --uninstall >/dev/null || return 1
   [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.config/systemd/user/mackalid.service" ] || return 1
+  [ ! -e "$home/.local/bin/mackali-settings" ] && [ ! -e "$desktop" ] || return 1
   [ "$(jq length "$home/.config/macKali/file-manifest.json")" = "0" ] || return 1
   return 0
 }
@@ -792,7 +797,7 @@ test_cc_appearance_pair() {
 }
 run_test "v2: MacTahoe preset gives Control Center the light/dark pair; revert restores the user's values" test_cc_appearance_pair
 
-run_test "v2: mackalid provider installs the user service, applies once and uninstalls cleanly" test_mackalid_provider
+run_test "v2: Rust tools provider installs mackalid (user service, applied once) and macKali Settings, and uninstalls both" test_mackalid_provider
 
 test_mackalid_rust_unit_tests() {
   if ! command -v cargo >/dev/null || [ ! -d "$REPO_ROOT/rust/target" ]; then

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# macKali mackalid Provider (v2)
-# Installs mackalid, the small Rust helper that follows GNOME's light/dark setting for the
-# MacTahoe themes, the macKali icon overlay and the libadwaita stylesheet, as a systemd
-# user service. Binary source, in order:
-#   1. $MACKALI_MACKALID_BIN
-#   2. bin/mackalid shipped in a macKali release archive
+# macKali Rust tools Provider (v2)
+# Installs macKali's two Rust programs:
+#   - mackalid: follows GNOME's light/dark setting for the MacTahoe themes, the macKali icon
+#     overlay and the libadwaita stylesheet (systemd user service)
+#   - mackali-settings: the macKali Settings app (GTK4 + libadwaita), with a .desktop entry
+# Binary source for each, in order:
+#   1. $MACKALI_MACKALID_BIN / $MACKALI_SETTINGS_BIN
+#   2. bin/<name> shipped in a macKali release archive
 #   3. a local build with cargo (rust/ in the repository)
-# Without any of these the step is skipped and the theme simply stays as installed.
+# A tool with no binary source is skipped; the rest of macKali works without it.
 
 set -e
 
@@ -19,6 +21,10 @@ CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BIN_TARGET="$HOME/.local/bin/mackalid"
 UNIT_DIR="$CONFIG_HOME/systemd/user"
 UNIT_TARGET="$UNIT_DIR/mackalid.service"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+SETTINGS_ID="io.github.realmadede.macKali.Settings"
+SETTINGS_BIN_TARGET="$HOME/.local/bin/mackali-settings"
+SETTINGS_DESKTOP="$DATA_HOME/applications/$SETTINGS_ID.desktop"
 STATE_DIR="$HOME/.config/macKali"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
 ACTION="check"
@@ -31,9 +37,10 @@ while [[ $# -gt 0 ]]; do
     --uninstall) ACTION="uninstall"; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     -h|--help)
-      echo "macKali mackalid Provider"
+      echo "macKali Rust tools Provider"
       echo "Usage: $0 [--check|--install|--uninstall] [--dry-run]"
-      echo "Installs mackalid (light/dark follower for the MacTahoe themes) as a systemd user service."
+      echo "Installs mackalid (light/dark follower for the MacTahoe themes, as a systemd user service)"
+      echo "and macKali Settings (GTK4 app with a .desktop entry)."
       exit 0 ;;
     *) log_error "Unknown option: $1"; exit 1 ;;
   esac
@@ -62,31 +69,80 @@ manifest_remove() {
   fi
 }
 
-# Print the path of a mackalid binary to install, building one if needed
+# Print the path of a binary to install, building it if needed. $1 crate name, $2 override path
 find_binary() {
-  if [ -n "${MACKALI_MACKALID_BIN:-}" ]; then
-    [ -x "$MACKALI_MACKALID_BIN" ] && { echo "$MACKALI_MACKALID_BIN"; return 0; }
-    log_warn "MACKALI_MACKALID_BIN is not an executable file: $MACKALI_MACKALID_BIN" >&2
+  local name="$1" override="$2"
+  if [ -n "$override" ]; then
+    [ -x "$override" ] && { echo "$override"; return 0; }
+    log_warn "Not an executable file: $override" >&2
     return 1
   fi
-  if [ -x "$REPO_ROOT/bin/mackalid" ]; then
-    echo "$REPO_ROOT/bin/mackalid"
+  if [ -x "$REPO_ROOT/bin/$name" ]; then
+    echo "$REPO_ROOT/bin/$name"
     return 0
   fi
-  local built="$REPO_ROOT/rust/target/release/mackalid"
+  local built="$REPO_ROOT/rust/target/release/$name"
   if [ -f "$REPO_ROOT/rust/Cargo.toml" ] && has_cmd cargo; then
     if [ "$DRY_RUN" = true ]; then
       echo "$built"
       return 0
     fi
-    log_info "Building mackalid with cargo (first build downloads crates)..." >&2
-    if (cd "$REPO_ROOT/rust" && cargo build --quiet --release -p mackalid) >&2; then
+    log_info "Building $name with cargo (first build downloads crates)..." >&2
+    if (cd "$REPO_ROOT/rust" && cargo build --quiet --release -p "$name") >&2; then
       echo "$built"
       return 0
     fi
-    log_warn "cargo build of mackalid failed." >&2
+    log_warn "cargo build of $name failed." >&2
   fi
   return 1
+}
+
+install_settings_app() {
+  local src
+  if ! src="$(find_binary mackali-settings "${MACKALI_SETTINGS_BIN:-}")"; then
+    log_warn "macKali Settings skipped (no release binary, or GTK4/libadwaita development files missing for cargo)."
+    return 0
+  fi
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would install $src to $SETTINGS_BIN_TARGET and add $SETTINGS_DESKTOP"
+    return 0
+  fi
+  mkdir -p "$(dirname "$SETTINGS_BIN_TARGET")" "$(dirname "$SETTINGS_DESKTOP")"
+  install -m 0755 "$src" "$SETTINGS_BIN_TARGET.new"
+  mv -f "$SETTINGS_BIN_TARGET.new" "$SETTINGS_BIN_TARGET"
+  # Absolute Exec: ~/.local/bin is not always on the session PATH
+  cat > "$SETTINGS_DESKTOP" <<EOF
+[Desktop Entry]
+Type=Application
+Name=macKali Settings
+Comment=Menu bar, Dynamic Island, dock, animations and appearance
+Exec=$SETTINGS_BIN_TARGET
+Icon=preferences-system
+Categories=Settings;DesktopSettings;GTK;
+Keywords=mac;macos;island;dock;menu;bar;theme;glass;
+StartupNotify=true
+EOF
+  manifest_add "$SETTINGS_BIN_TARGET"
+  manifest_add "$SETTINGS_DESKTOP"
+  if has_cmd update-desktop-database; then
+    update-desktop-database -q "$(dirname "$SETTINGS_DESKTOP")" 2>/dev/null || true
+  fi
+  log_success "Installed macKali Settings"
+}
+
+uninstall_settings_app() {
+  [ -e "$SETTINGS_BIN_TARGET" ] || [ -e "$SETTINGS_DESKTOP" ] || return 0
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would remove $SETTINGS_BIN_TARGET and $SETTINGS_DESKTOP"
+    return 0
+  fi
+  rm -f "$SETTINGS_BIN_TARGET" "$SETTINGS_DESKTOP"
+  manifest_remove "$SETTINGS_BIN_TARGET"
+  manifest_remove "$SETTINGS_DESKTOP"
+  if has_cmd update-desktop-database; then
+    update-desktop-database -q "$(dirname "$SETTINGS_DESKTOP")" 2>/dev/null || true
+  fi
+  log_success "Removed macKali Settings"
 }
 
 write_unit() {
@@ -119,9 +175,15 @@ case "$ACTION" in
     else
       echo "mackalid: not installed"
     fi
+    if [ -x "$SETTINGS_BIN_TARGET" ] && [ -f "$SETTINGS_DESKTOP" ]; then
+      echo "macKali Settings: installed"
+    else
+      echo "macKali Settings: not installed"
+    fi
     ;;
   install)
-    if ! BIN_SOURCE="$(find_binary)"; then
+    install_settings_app
+    if ! BIN_SOURCE="$(find_binary mackalid "${MACKALI_MACKALID_BIN:-}")"; then
       log_warn "No mackalid binary (no release binary and no cargo); light/dark switching of the MacTahoe theme is skipped."
       exit 0
     fi
@@ -149,6 +211,7 @@ case "$ACTION" in
     log_success "Installed mackalid (follows light/dark for the MacTahoe themes)"
     ;;
   uninstall)
+    uninstall_settings_app
     if [ ! -e "$BIN_TARGET" ] && [ ! -e "$UNIT_TARGET" ]; then
       exit 0
     fi

@@ -118,6 +118,11 @@ declare -A ASSET_MAP=(
   ["preview.png"]="$DIST_DIR/assets/preview.png"
   ["macOS-macKali-Light.png"]="$DIST_DIR/assets/macOS-macKali-Light.png"
   ["macOS-macKali-Dark.png"]="$DIST_DIR/assets/macOS-macKali-Dark.png"
+  ["desktop-dark.png"]="$DIST_DIR/assets/desktop-dark.png"
+  ["desktop-light.png"]="$DIST_DIR/assets/desktop-light.png"
+  ["control-center.png"]="$DIST_DIR/assets/control-center.png"
+  ["menu-bar.png"]="$DIST_DIR/assets/menu-bar.png"
+  ["mackali-settings.png"]="$DIST_DIR/assets/mackali-settings.png"
 )
 
 for asset in "${!ASSET_MAP[@]}"; do
@@ -153,6 +158,11 @@ if [ "$VALIDATE" = true ]; then
     "assets/preview.png"
     "assets/macOS-macKali-Light.png"
     "assets/macOS-macKali-Dark.png"
+    "assets/desktop-dark.png"
+    "assets/desktop-light.png"
+    "assets/control-center.png"
+    "assets/menu-bar.png"
+    "assets/mackali-settings.png"
   )
 
   for file in "${EXPECTED_DIST_FILES[@]}"; do

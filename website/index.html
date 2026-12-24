@@ -15,14 +15,14 @@
   <meta property="og:url" content="https://mackali.madede.workers.dev/">
   <meta property="og:title" content="macKali — A macOS-inspired desktop. The power of Kali Linux.">
   <meta property="og:description" content="Transform GNOME on Kali Linux with modular appearance customization, an interactive terminal wizard, and compatibility-aware GNOME extension management.">
-  <meta property="og:image" content="assets/preview.png">
+  <meta property="og:image" content="assets/desktop-dark.png">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:url" content="https://mackali.madede.workers.dev/">
   <meta name="twitter:title" content="macKali — A macOS-inspired desktop. The power of Kali Linux.">
   <meta name="twitter:description" content="Transform GNOME on Kali Linux with modular appearance customization, an interactive terminal wizard, and compatibility-aware GNOME extension management.">
-  <meta name="twitter:image" content="assets/preview.png">
+  <meta name="twitter:image" content="assets/desktop-dark.png">
 
   <!-- Sofia Sans Google Font -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -309,10 +309,35 @@
       <div class="container">
         <div class="section-heading-wrap">
           <p class="section-label">Visual Showcase</p>
-          <h2 class="section-title">Genuine Repository Assets</h2>
+          <h2 class="section-title">Live Kali GNOME 50 Screenshots &amp; Assets</h2>
           <p class="section-desc">
-            Explore the authentic high-resolution wallpapers, cursor themes, and layout presets packaged directly within the macKali project.
+            Real captures from Kali Linux GNOME 50 running macKali v2 — plus our bundled 4K Day/Night wallpapers and vector cursors.
           </p>
+        </div>
+
+        <!-- Live v2 Desktop Screenshot Gallery -->
+        <div class="showcase-block" style="margin-bottom: 28px;">
+          <div class="image-frame" style="margin-bottom: 14px;">
+            <img src="assets/desktop-dark.png" alt="macKali v2 Dark desktop on Kali Linux GNOME showing the menu bar, Dynamic Island, and GlideDock" class="showcase-wallpaper" loading="lazy">
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px;">
+            <figure style="margin: 0;">
+              <div class="image-frame"><img src="assets/control-center.png" alt="macKali v2 Control Center in Dark Mode" class="showcase-wallpaper" loading="lazy"></div>
+              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">Control Center (Dark Mode)</figcaption>
+            </figure>
+            <figure style="margin: 0;">
+              <div class="image-frame"><img src="assets/desktop-light.png" alt="macKali v2 Light Mode desktop with Control Center" class="showcase-wallpaper" loading="lazy"></div>
+              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">Light Mode Desktop &amp; Control Center</figcaption>
+            </figure>
+            <figure style="margin: 0;">
+              <div class="image-frame"><img src="assets/menu-bar.png" alt="macKali v2 top-left logo menu bar" class="showcase-wallpaper" loading="lazy"></div>
+              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">macKali Top-Left Logo Menu</figcaption>
+            </figure>
+            <figure style="margin: 0;">
+              <div class="image-frame"><img src="assets/mackali-settings.png" alt="Native GTK4 macKali Settings app with circular traffic lights" class="showcase-wallpaper" loading="lazy"></div>
+              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">macKali Settings App (Rust + GTK4/libadwaita)</figcaption>
+            </figure>
+          </div>
         </div>
 
         <div class="showcase-block">
@@ -352,7 +377,7 @@
           <aside class="authentic-note" aria-label="Authenticity note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
             <div>
-              <strong>Desktop Screenshot Verification:</strong> These previews reflect genuine assets bundled directly in the macKali repository. Live in-situ screenshots captured from real Kali Linux GNOME hardware can be captured and added following completed hardware installation.
+              <strong>Real Hardware Verification:</strong> All desktop screenshots above are unedited live captures from Kali Linux GNOME 50 Wayland running macKali v2.
             </div>
           </aside>
         </div>
@@ -613,6 +638,26 @@
           </div>
 
           <!-- Method C: Test Drive Before Installing (Zero-Touch Dry-Run & Sandbox) -->
+          <div style="margin-bottom: 28px; padding-top: 22px; border-top: 1px dashed var(--border-light);">
+            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
+              <span class="term-tag tag-ready" style="font-size: 0.8rem; padding: 4px 10px;">v1.0.0 → v2.0.0</span>
+              <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-main);">Upgrading from macKali v1.0.0</h3>
+            </div>
+            <p style="font-size: 0.92rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.55;">
+              Already have <strong>macKali v1.0.0</strong> installed? No need to uninstall first — v2 backs up your current setup, migrates Dash to Dock to GlideDock while keeping your pinned Kali tools, and keeps WhiteSur available in Settings. Pull the latest branch (or download the v2.0.0 release archive) and run the installer:
+            </p>
+            <div class="command-bar" style="margin-bottom: 10px;">
+              <code id="install-upgrade-cmd" class="command-text">cd macKali &amp;&amp; git fetch origin &amp;&amp; git checkout v2.0.0 &amp;&amp; ./install.sh --interactive</code>
+              <button class="btn-copy copy-btn" data-target="install-upgrade-cmd" aria-label="Copy upgrade command">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                <span>Copy</span>
+              </button>
+            </div>
+            <div style="font-size: 0.82rem; color: var(--text-faint);">
+              Using a v1.0.0 release tarball? Run <code>./install.sh --check-update</code>, download <code>macKali-v2.0.0.tar.gz</code> from Method B above, and run <code>./install.sh --interactive</code> directly. Log out and back in once after upgrading.
+            </div>
+          </div>
+
           <div style="margin-bottom: 28px; padding-top: 22px; border-top: 1px dashed var(--border-light);">
             <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
               <span class="term-tag tag-verified" style="font-size: 0.8rem; padding: 4px 10px;">Zero-Risk Preview</span>

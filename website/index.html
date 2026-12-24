@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>macKali — A macOS-inspired desktop. The power of Kali Linux.</title>
   <meta name="description" content="Open-source macOS-inspired desktop appearance customization for Kali Linux GNOME. Dynamic compatibility, interactive setup wizard, and non-destructive styling.">
-  <meta name="keywords" content="Kali Linux, GNOME Shell, macOS theme, WhiteSur, Dash to Dock, desktop customization, Linux styling, open source">
+  <meta name="keywords" content="Kali Linux, GNOME Shell, macOS Tahoe theme, MacTahoe, Dynamic Island, GlideDock, Control Center, desktop customization, open source">
   <meta name="theme-color" content="#fbf9f5">
   <link rel="canonical" href="https://mackali.madede.workers.dev/">
   <meta name="google-site-verification" content="googleba0b552605fc629e">
@@ -110,14 +110,14 @@
       <div class="container">
         <div class="hero-pill-badge" style="gap: 8px;">
           <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: var(--success);"></span>
-          <strong>v1.0.0 Stable Release</strong> • In-App Update Checker &amp; Git Clone Ready
+          <strong>macKali v2.0.0</strong> • MacTahoe Look • Dynamic Island • Native GTK4 Settings App
         </div>
         <h1 class="hero-title">
           A macOS-inspired desktop.<br>
           The power of Kali Linux.
         </h1>
         <p class="hero-subtitle">
-          Transform your GNOME desktop on Kali Linux with modular appearance customization, an interactive terminal wizard, and compatibility-aware GNOME extension management.
+          Transform Kali Linux GNOME into a macOS Tahoe desktop with a Mac menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native Rust GTK4 Settings app — rootless by default.
         </p>
 
         <!-- Installation Timing & Safety Metrics -->
@@ -155,7 +155,7 @@
         </div>
 
         <div class="hero-quick-command">
-          <code id="hero-quick-cmd" class="hero-quick-code">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
+          <code id="hero-quick-cmd" class="hero-quick-code">git clone -b v2.0.0 https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
           <button class="btn-sm-copy" data-target="hero-quick-cmd" aria-label="Copy quick installation command">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
             <span class="copy-label">Copy</span>
@@ -184,37 +184,37 @@
 
             <div class="term-card-row">
               <div>
-                <strong>Release Updates:</strong> In-App GitHub Releases API Check • SemVer v1.0.0
+                <strong>Profile:</strong> macKali v2 Default (MacTahoe + Light/Dark Daemon)
               </div>
-              <span class="term-tag tag-ready">Up to Date</span>
+              <span class="term-tag tag-ready">v2.0.0</span>
             </div>
 
             <div class="term-card-row">
               <div>
-                <strong>Selected Tier:</strong> Balanced (Recommended)
+                <strong>Settings App:</strong> macKali Settings (Rust + GTK4/libadwaita)
               </div>
-              <span class="term-tag tag-verified">Default Tier</span>
+              <span class="term-tag tag-verified">Included</span>
             </div>
 
             <div style="margin: 18px 0 12px; display: flex; flex-direction: column; gap: 8px;">
               <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• WhiteSur macOS Cursor Suite</span>
-                <span class="term-tag tag-ready">Bundled</span>
+                <span>• MacTahoe GTK, Libadwaita, Icons, Cursors &amp; Circular Traffic Lights</span>
+                <span class="term-tag tag-ready">Default On</span>
               </div>
               <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• Dual 4K UHD Wallpapers (Day/Night)</span>
-                <span class="term-tag tag-ready">Bundled</span>
+                <span>• Mac Menu Bar + Dynamic Island (VPN, Listeners, Media, Tabs)</span>
+                <span class="term-tag tag-verified">Bundled</span>
               </div>
               <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• Dash to Dock (macOS bottom centered layout)</span>
+                <span>• GlideDock (Magnifying macOS dock) &amp; Control Center + Spotlight</span>
+                <span class="term-tag tag-verified">Pinned &amp; Verified</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                <span>• Blur My Shell, Rounded Corners &amp; Magic Lamp Minimize</span>
                 <span class="term-tag tag-verified">Verified Compatible</span>
               </div>
               <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• Blur My Shell (Frosted panel and overview)</span>
-                <span class="term-tag tag-verified">Verified Compatible</span>
-              </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• Compiz Magic Lamp (Genie minimize animation)</span>
+                <span>• Liquid Glass &amp; MacTahoe GDM Login Screen</span>
                 <span class="term-tag tag-optin">Optional Opt-In</span>
               </div>
             </div>
@@ -245,53 +245,53 @@
             <div class="card-pill-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
             </div>
-            <h3 class="card-title">Refined Desktop Appearance</h3>
+            <h3 class="card-title">MacTahoe Look &amp; Circular Traffic Lights</h3>
             <p class="card-body-text">
-              Experience seamless Light and Dark mode transitions with bundled 4K Day/Night abstract wallpapers, genuine WhiteSur vector cursor sets, left-aligned window traffic lights, and Libadwaita color scheme integration.
+              Automatic Light and Dark switching powered by <code>mackalid</code> (Rust), pinned MacTahoe GTK3/GTK4/libadwaita themes, bundled 4K Day/Night wallpapers, automatic SF Pro &amp; SF Mono font setup, and exact 14px circular traffic lights across GTK3 (Terminal), GTK4, and Firefox.
             </p>
             <ul class="card-feature-list">
-              <li class="feature-bullet-item">Dual 4K UHD Wallpapers (Sunrise Light & Midnight Dark)</li>
-              <li class="feature-bullet-item">WhiteSur macOS cursor theme with scalable HiDPI support</li>
-              <li class="feature-bullet-item">Left-hand window traffic light controls (close, minimize, maximize)</li>
+              <li class="feature-bullet-item">MacTahoe themes, icons &amp; cursors (WhiteSur switchable in Settings)</li>
+              <li class="feature-bullet-item">Exact 14px circular traffic lights with hover glow and no glyphs</li>
+              <li class="feature-bullet-item">SF Pro &amp; SF Mono fetched directly from Apple (never redistributed)</li>
             </ul>
           </article>
 
-          <!-- Card 2: macOS Dock Layout (Span 5) -->
+          <!-- Card 2: macOS Dock & Control Center (Span 5) -->
           <article class="craft-card card-span-5">
             <div class="card-pill-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="16" width="20" height="5" rx="2"></rect><line x1="6" y1="18.5" x2="6.01" y2="18.5"></line><line x1="10" y1="18.5" x2="10.01" y2="18.5"></line><line x1="14" y1="18.5" x2="14.01" y2="18.5"></line></svg>
             </div>
-            <h3 class="card-title">macOS-Inspired Dock</h3>
+            <h3 class="card-title">GlideDock &amp; Control Center</h3>
             <p class="card-body-text">
-              Transform Dash to Dock into a centered, bottom-floating dock with intelligent autohide, 48px icons, and running indicators—while strictly preserving all your pinned Kali security tools and favorite application launchers.
+              Magnifying bottom dock with running indicators and intellihide (preserving all pinned Kali security tools), paired with macOS Control Center, Notification Center, and Spotlight (<code>Alt+Space</code>).
             </p>
             <ul class="card-feature-list">
-              <li class="feature-bullet-item">Centered bottom layout with autohide</li>
-              <li class="feature-bullet-item">Strict favorite apps & Kali launcher preservation</li>
+              <li class="feature-bullet-item">GlideDock with magnification &amp; Kali launcher preservation</li>
+              <li class="feature-bullet-item">Control Center pinned to the far-right corner + Spotlight</li>
             </ul>
           </article>
 
-          <!-- Card 3: Dynamic Extension Engine (Span 5) -->
+          <!-- Card 3: Dynamic Island & Menu Bar (Span 5) -->
           <article class="craft-card card-span-5">
             <div class="card-pill-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 9.4 7.55 4.24a1.78 1.78 0 0 0-2.5 1.55v12.42a1.78 1.78 0 0 0 2.5 1.55L16.5 14.6a1.78 1.78 0 0 0 0-3.2z"></path></svg>
             </div>
-            <h3 class="card-title">Dynamic Extension Engine</h3>
+            <h3 class="card-title">Menu Bar &amp; Dynamic Island</h3>
             <p class="card-body-text">
-              Evaluates extensions dynamically against your running GNOME version without hardcoded maximums. Conservative handling ensures untested or unknown versions are never forced.
+              Custom GNOME Shell extension with logo menu, focused app menu, and a centered Dynamic Island showing VPN/<code>tun0</code>, listener callbacks, downloads, screenshots, media, timer, system monitor, and memory-only clipboard history.
             </p>
             <ul class="card-feature-list">
-              <li class="feature-bullet-item">4-Tier compatibility classification</li>
-              <li class="feature-bullet-item">Verified EGO package artifact downloads</li>
+              <li class="feature-bullet-item">Auto-closes when you move the cursor away</li>
+              <li class="feature-bullet-item">Menu bar clipboard icon fallback if the island is disabled</li>
             </ul>
           </article>
 
-          <!-- Card 4: Interactive Terminal Wizard (Span 7) -->
+          <!-- Card 4: Native macKali Settings App (Span 7) -->
           <article class="craft-card card-span-7">
             <div class="card-pill-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
             </div>
-            <h3 class="card-title">Interactive Terminal Wizard (Phase 4A)</h3>
+            <h3 class="card-title">macKali Settings App &amp; Interactive Wizard</h3>
             <p class="card-body-text">
               The dedicated terminal UI adapts automatically to <code>whiptail</code>, <code>dialog</code>, or clean ANSI text mode. It performs system detection, explains compatibility per extension, offers granular component toggles, and requires explicit user confirmation before applying any changes.
             </p>
@@ -359,81 +359,54 @@
       </div>
     </section>
 
-    <!-- Presets Section -->
+    <!-- Profile & Opt-in Section (keeps #presets anchor) -->
     <section id="presets" class="section section-subtle">
       <div class="container">
         <div class="section-heading-wrap">
-          <p class="section-label">Structured Tiers</p>
-          <h2 class="section-title">Choose Your Installation Preset</h2>
+          <p class="section-label">One Profile, Modular Opt-Ins</p>
+          <h2 class="section-title">Everything Ready Out of the Box</h2>
           <p class="section-desc">
-            macKali defines three structured tiers tailored to performance, daily workflow, and visual nostalgia. Presets are loaded dynamically from repository manifests.
+            macKali v2 replaces old preset tiers with one clean profile (<code>profiles/default.json</code>). Toggle any component during install with <code>--with</code> / <code>--without</code>, or live afterward in <strong>macKali Settings</strong>.
           </p>
         </div>
 
         <div class="presets-grid">
-          <!-- Minimal Preset -->
-          <div class="preset-box">
-            <h3 class="preset-heading">Minimal</h3>
-            <p class="preset-summary">Clean, lightweight macOS layout with minimal resource footprint for everyday efficiency.</p>
+          <!-- Default Profile -->
+          <div class="preset-box recommended">
+            <span class="badge-recommended">Default Profile</span>
+            <h3 class="preset-heading">macKali v2 Core</h3>
+            <p class="preset-summary">The complete macOS Tahoe desktop experience, rootless and backed up automatically.</p>
             <ul class="preset-check-list">
               <li class="check-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>WhiteSur Cursor Theme</span>
+                <span>MacTahoe Themes, Icons, Cursors &amp; SF Fonts</span>
               </li>
               <li class="check-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>macOS Traffic Light Buttons (Left)</span>
+                <span>Mac Menu Bar, Dynamic Island &amp; Control Center</span>
               </li>
               <li class="check-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Dash to Dock Bottom Centered Layout</span>
+                <span>GlideDock, Rounded Corners, Blur &amp; Magic Lamp</span>
               </li>
               <li class="check-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Dual 4K Dynamic Wallpapers</span>
+                <span>macKali Settings (GTK4) &amp; mackalid Daemon</span>
               </li>
             </ul>
             <div class="preset-code-badge">
-              <code class="code-pill">./install.sh --preset minimal</code>
+              <code class="code-pill">./install.sh --interactive</code>
             </div>
           </div>
 
-          <!-- Balanced Preset (Recommended) -->
-          <div class="preset-box recommended">
-            <span class="badge-recommended">Recommended</span>
-            <h3 class="preset-heading">Balanced</h3>
-            <p class="preset-summary">The quintessential macOS desktop experience with frosted glass blur and smooth animations.</p>
+          <!-- Liquid Glass & Visual Extras -->
+          <div class="preset-box">
+            <h3 class="preset-heading">Liquid Glass &amp; 3D FX</h3>
+            <p class="preset-summary">Opt-in refractive glass and classic Compiz animations for dedicated GPUs.</p>
             <ul class="preset-check-list">
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>All Minimal Components Included</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Blur My Shell Frosted Glass Styling</span>
-              </li>
               <li class="check-item optional">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <span>Magic Lamp Genie Minimize (Opt-in)</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Full Safety Backup by Default</span>
-              </li>
-            </ul>
-            <div class="preset-code-badge">
-              <code class="code-pill">./install.sh --preset balanced</code>
-            </div>
-          </div>
-
-          <!-- Full Preset -->
-          <div class="preset-box">
-            <h3 class="preset-heading">Full</h3>
-            <p class="preset-summary">The complete effects suite with classic Compiz physics and experimental 3D transitions.</p>
-            <ul class="preset-check-list">
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>All Balanced Components Included</span>
+                <span>Liquid Glass Menu Bar &amp; Overview Refraction</span>
               </li>
               <li class="check-item optional">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
@@ -441,15 +414,42 @@
               </li>
               <li class="check-item optional">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <span>Desktop Cube 3D Switcher (Experimental)</span>
+                <span>Desktop Cube 3D Workspace Switcher</span>
               </li>
               <li class="check-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Targeted at Dedicated 3D Acceleration</span>
+                <span>Toggle Anytime Live in macKali Settings</span>
               </li>
             </ul>
             <div class="preset-code-badge">
-              <code class="code-pill">./install.sh --preset full</code>
+              <code class="code-pill">./install.sh --with liquid-glass</code>
+            </div>
+          </div>
+
+          <!-- Opt-in GDM Login Screen -->
+          <div class="preset-box">
+            <h3 class="preset-heading">Login Screen (GDM)</h3>
+            <p class="preset-summary">Optional MacTahoe GDM login theme with the macKali night wallpaper.</p>
+            <ul class="preset-check-list">
+              <li class="check-item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <span>Built Completely as Your Regular User</span>
+              </li>
+              <li class="check-item optional">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                <span>One Password Prompt to Back Up &amp; Install</span>
+              </li>
+              <li class="check-item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <span>Byte-for-Byte Revert via Settings or Uninstall</span>
+              </li>
+              <li class="check-item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <span>Zero Upstream Scripts Run as Root</span>
+              </li>
+            </ul>
+            <div class="preset-code-badge">
+              <code class="code-pill">./install.sh --with gdm</code>
             </div>
           </div>
         </div>
@@ -479,40 +479,40 @@
             </thead>
             <tbody>
               <tr>
-                <td><strong>Universal Components</strong> (Wallpapers, Cursors, GTK)</td>
+                <td><strong>Universal Components</strong> (MacTahoe GTK/Icons/Cursors, 4K Wallpapers, SF Fonts)</td>
                 <td><span class="term-tag tag-ready">Verified Compatible</span></td>
                 <td>GNOME 45 – Future Releases</td>
                 <td>Universal user-space assets; never blocked by GNOME version checks.</td>
               </tr>
               <tr>
-                <td><strong>Dash to Dock</strong> (Bottom macOS dock)</td>
-                <td><span class="term-tag tag-ready">Verified Compatible</span></td>
-                <td>Tested: GNOME 50.3 • Dynamic Forward Check</td>
-                <td>Preserves favorite apps; reverts cleanly via <code>--dock-revert</code>.</td>
+                <td><strong>macKali Shell</strong> (Mac Menu Bar + Dynamic Island + Clipboard)</td>
+                <td><span class="term-tag tag-ready">Bundled</span></td>
+                <td>Tested: GNOME 50.4 Wayland</td>
+                <td>Memory-only clipboard clears on lock; reverts Kali menus on uninstall.</td>
               </tr>
               <tr>
-                <td><strong>Blur My Shell</strong> (Frosted glass panel/overview)</td>
-                <td><span class="term-tag tag-ready">Verified Compatible</span></td>
-                <td>Tested: GNOME 50.3 • Dynamic Forward Check</td>
-                <td>Lightweight pipeline; preserves terminal contrast and readability.</td>
+                <td><strong>GlideDock</strong> (Magnifying macOS dock)</td>
+                <td><span class="term-tag tag-ready">Pinned Commit</span></td>
+                <td>Tested: GNOME 50.4 • Wayland</td>
+                <td>Preserves favorite Kali apps; replaces Dash to Dock cleanly.</td>
               </tr>
               <tr>
-                <td><strong>Compiz Magic Lamp</strong> (Genie minimize animation)</td>
-                <td><span class="term-tag tag-ready">Verified Compatible</span></td>
-                <td>Tested: GNOME 50.3 • Dynamic Forward Check</td>
-                <td>Opt-in only; skipped automatically if compatibility is unverified.</td>
+                <td><strong>MacOs Control Center</strong> (Control Center, Notifications &amp; Spotlight)</td>
+                <td><span class="term-tag tag-ready">SHA-256 Pinned</span></td>
+                <td>Tested: GNOME 50.4 • Wayland</td>
+                <td>Paired with <code>mackalid</code> for consistent light/dark switching.</td>
               </tr>
               <tr>
-                <td><strong>Compiz Windows Effect</strong> (Wobbly physics)</td>
+                <td><strong>Blur My Shell &amp; Rounded Corners</strong> (+ opt-in Liquid Glass)</td>
                 <td><span class="term-tag tag-ready">Verified Compatible</span></td>
-                <td>Tested: GNOME 50.3 • Dynamic Forward Check</td>
-                <td>Opt-in only; independent disable toggle provided.</td>
+                <td>Tested: GNOME 50.4 • Dynamic Forward Check</td>
+                <td>Liquid Glass and see-through windows toggle live in macKali Settings.</td>
               </tr>
               <tr>
-                <td><strong>Desktop Cube</strong> (3D workspace transitions)</td>
-                <td><span class="term-tag tag-optin">Experimental Opt-In</span></td>
-                <td>Tested: GNOME 50.3 • Dynamic Forward Check</td>
-                <td>Explicit user consent required; never enabled by default.</td>
+                <td><strong>Compiz Magic Lamp / Wobbly / Desktop Cube</strong></td>
+                <td><span class="term-tag tag-optin">Magic Lamp On • 3D Opt-In</span></td>
+                <td>Tested: GNOME 50.4 • Dynamic Forward Check</td>
+                <td>Wobbly windows and Desktop Cube stay off until opted in.</td>
               </tr>
             </tbody>
           </table>
@@ -565,7 +565,7 @@
               Runs with a single command. The wizard automatically detects your environment, checks for new releases on GitHub, creates a timestamped safety backup, and guides you through preset choices in ~15 to 30 seconds:
             </p>
             <div class="command-bar" style="margin-bottom: 10px;">
-              <code id="install-auto-cmd" class="command-text">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
+              <code id="install-auto-cmd" class="command-text">git clone -b v2.0.0 https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
               <button class="btn-copy copy-btn" data-target="install-auto-cmd" aria-label="Copy automatic installation command to clipboard">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 <span>Copy</span>
@@ -580,12 +580,12 @@
               <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-main);">Method B: Standalone Release Archive &amp; Cryptographic Verification</h3>
             </div>
             <p style="font-size: 0.92rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.55;">
-              Official verified standalone packages and SHA-256 checksum manifests are now available on <a href="https://github.com/realmadede/macKali/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer" style="color: var(--accent); font-weight: 600; text-decoration: underline;">GitHub Releases (v1.0.0)</a>. You can install either via the quick <strong>Git clone interactive wizard (Method A)</strong> or by downloading the <strong>cryptographically verified standalone release archive (Method B)</strong>:
+              Official verified standalone packages (including prebuilt <code>x86_64</code> binaries for <code>mackalid</code> and <code>mackali-settings</code>) and SHA-256 checksum manifests are published on <a href="https://github.com/realmadede/macKali/releases" target="_blank" rel="noopener noreferrer" style="color: var(--accent); font-weight: 600; text-decoration: underline;">GitHub Releases</a>:
             </p>
             
-            <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;">Step 1: Download &amp; Verify SHA-256 Integrity (v1.0.0)</div>
+            <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;">Step 1: Download &amp; Verify SHA-256 Integrity (v2.0.0)</div>
             <div class="command-bar" style="margin-bottom: 14px;">
-              <code id="install-manual-dl" class="command-text">curl -sLO https://github.com/realmadede/macKali/releases/download/v1.0.0/macKali-v1.0.0.tar.gz &amp;&amp; curl -sLO https://github.com/realmadede/macKali/releases/download/v1.0.0/SHA256SUMS &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; tar -xzf macKali-v1.0.0.tar.gz &amp;&amp; cd macKali-v1.0.0</code>
+              <code id="install-manual-dl" class="command-text">curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/macKali-v2.0.0.tar.gz &amp;&amp; curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/SHA256SUMS &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; tar -xzf macKali-v2.0.0.tar.gz &amp;&amp; cd macKali-v2.0.0</code>
               <button class="btn-copy copy-btn" data-target="install-manual-dl" aria-label="Copy manual download and verification command">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 <span>Copy</span>
@@ -826,18 +826,18 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
             <div class="faq-answer">
-              You can evaluate macKali with <strong>zero risk</strong> in four progressive ways: (1) <strong>Read-Only Dry-Run &amp; Check:</strong> Run <code>./install.sh --check</code> or <code>./install.sh --interactive --dry-run</code> to inspect compatibility and every planned action without modifying a single file or setting; (2) <strong>Temporary Sandbox:</strong> Run <code>./tests/run-tests.sh</code> to verify all 69 automated checks in an isolated <code>/tmp</code> directory; (3) <strong>Secondary Linux User Account:</strong> Because macKali is 100% rootless and user-scoped, testing it in a separate Linux user account leaves your primary account completely untouched; or (4) <strong>Virtual Machine Snapshot:</strong> Take a snapshot in VirtualBox/VMware, test the full preset, and revert in one click.
+              You can evaluate macKali with <strong>zero risk</strong> in four progressive ways: (1) <strong>Read-Only Dry-Run &amp; Check:</strong> Run <code>./install.sh --check</code> or <code>./install.sh --interactive --dry-run</code> to inspect compatibility and every planned action without modifying a single file or setting; (2) <strong>Temporary Sandbox:</strong> Run <code>./tests/run-tests.sh</code> to verify all 89 automated checks in an isolated <code>/tmp</code> directory; (3) <strong>Secondary Linux User Account:</strong> Because macKali is rootless and user-scoped by default, testing it in a separate Linux user account leaves your primary account completely untouched; or (4) <strong>Virtual Machine Snapshot:</strong> Take a snapshot in VirtualBox/VMware, test the full v2 profile, and revert in one click.
             </div>
           </article>
 
           <!-- FAQ Item 1c: v2 Dynamic Island limits -->
           <article class="faq-card">
             <button class="faq-question" aria-expanded="false">
-              <span>macKali v2 (beta): what can the Dynamic Island detect, and what are its limits?</span>
+              <span>macKali v2: what can the Dynamic Island detect, and what if I disable it?</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
             <div class="faq-answer">
-              The v2 beta (branch <code>v2.0.0</code>) adds a Dynamic Island that shows VPN tunnels, reverse-shell callbacks to your listeners, downloads, screenshots, media, a timer, calendar events, clipboard history and system load. Everything is read locally inside GNOME Shell and nothing is sent anywhere; clipboard history stays in memory only and is cleared when the screen locks. Known limits: <strong>(1) Listeners started with <code>sudo</code> are not detected</strong>, for example <code>sudo nc -lvnp 443</code>, because a root process hides which sockets it owns from your user. Listeners you start as your own user are detected, e.g. <code>nc -lvnp 4444</code> (ports above 1024 do not need root). <strong>(2) Metasploit is recognised by its program name, <code>ruby</code></strong>, so any other Ruby server you run that receives connections also shows up. <strong>(3)</strong> Only <code>nc</code>/<code>ncat</code>/<code>netcat</code>, <code>socat</code>, <code>pwncat</code>, Metasploit and <code>penelope</code> listeners are watched. <strong>(4)</strong> GNOME on Wayland does not let the top bar receive dragged files, so there is no drop-on file shelf. Full details: <a href="https://github.com/realmadede/macKali/blob/v2.0.0/docs/dynamic-island.md#limits">Dynamic Island guide</a>.
+              macKali v2 adds a centered Dynamic Island showing VPN/<code>tun0</code> tunnels, reverse-shell callbacks to your listeners, downloads, screenshots, media, timer, calendar events, clipboard history, and system load. Moving the cursor away closes the expanded card automatically. If you disable the Dynamic Island while keeping Clipboard history on, clipboard history automatically moves to a compact menu bar icon (and <code>Super+Shift+V</code> still opens it). Everything stays local inside GNOME Shell and clipboard history clears on screen lock. Known limits: <strong>(1) Listeners started with <code>sudo</code> are not detected</strong> (e.g. <code>sudo nc -lvnp 443</code>), whereas non-root listeners like <code>nc -lvnp 4444</code> are detected. <strong>(2) Metasploit is recognised by its process name, <code>ruby</code></strong>. <strong>(3)</strong> Watched tools are <code>nc</code>/<code>ncat</code>/<code>netcat</code>, <code>socat</code>, <code>pwncat</code>, Metasploit, and <code>penelope</code>. <strong>(4)</strong> Wayland does not let the top bar receive dragged files, so Files shows recent files &amp; downloads. Full details: <a href="https://github.com/realmadede/macKali/blob/v2.0.0/docs/dynamic-island.md#limits">Dynamic Island guide</a>.
             </div>
           </article>
 
@@ -881,7 +881,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
             <div class="faq-answer">
-              <strong>By default</strong>, macKali installs the top-left circular traffic lights for all GTK3 and GTK4/Libadwaita applications, isolated hover glow, WhiteSur HiDPI cursors, rootless user safety, and automated backup snapshots. <strong>Optional settings and presets</strong> (<code>--preset minimal|balanced|full</code>, <code>--mode dark|light</code>, <code>--extensions</code>, <code>--wallpaper</code>) let you opt in to the centered floating bottom dock, dual 4K day/night wallpapers, 3D window effects (Magic Lamp, Wobbly Windows), and standalone modular providers.
+              <strong>By default</strong>, the v2 profile installs the MacTahoe look (GTK3/GTK4/libadwaita, icons, cursors), circular 14px traffic lights (GTK3/Terminal, GTK4, Firefox), automatic SF Pro/SF Mono font download, Mac Menu Bar + Dynamic Island, GlideDock, Control Center + Spotlight, Blur My Shell, Rounded Corners, Magic Lamp, <code>mackalid</code>, and the <strong>macKali Settings</strong> app. <strong>Opt-in extras</strong> (<code>--with liquid-glass</code>, <code>--with gdm</code>, <code>--with wobbly</code>, <code>--with cube</code>) stay off until you enable them at install time or in macKali Settings.
             </div>
           </article>
 
@@ -1039,6 +1039,14 @@
             <p class="doc-tile-desc">Resolutions for Wayland vs X11 differences, graphics acceleration, and extension conflicts.</p>
           </a>
 
+          <a href="https://github.com/realmadede/macKali/blob/v2.0.0/docs/dynamic-island.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
+            <h3 class="doc-tile-title">
+              <span>Dynamic Island Guide</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+            </h3>
+            <p class="doc-tile-desc">Activities, tabs, reverse-shell listener alerts, clipboard privacy rules, and known Wayland limits.</p>
+          </a>
+
           <a href="https://github.com/realmadede/macKali/blob/main/docs/safety-and-removal.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
             <h3 class="doc-tile-title">
               <span>Safety &amp; Clean Removal</span>
@@ -1075,7 +1083,7 @@
               <li><a href="#compatibility">Compatibility</a></li>
               <li><a href="#installation">Install</a></li>
               <li><a href="#app-setup">App Setup</a></li>
-              <li><a href="https://github.com/realmadede/macKali/releases" target="_blank" rel="noopener noreferrer">Releases (v1.0.0)</a></li>
+              <li><a href="https://github.com/realmadede/macKali/releases" target="_blank" rel="noopener noreferrer">Releases (v2.0.0)</a></li>
               <li><a href="#faq">FAQ</a></li>
             </ul>
           </div>

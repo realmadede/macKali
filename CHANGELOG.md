@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Lock, Log Out) and the focused app's name in bold.
 - Dynamic Island in the middle of the menu bar: screen recording, VPN/tun0, now playing, volume and
   brightness, battery, timer, optional notifications, with a second bubble when two things happen at once.
+- Island tabs (click the island): Now, Calendar, Clipboard, System and Files.
+  - System: CPU with a graph, memory, GPU, disk, network and the busiest apps (read only while open).
+  - Clipboard: your last copies in memory only, never on disk; password-manager copies are skipped
+    and the history clears when the screen locks. Super+Shift+V opens it; copying flashes "Copied".
+  - Calendar: today's and tomorrow's events, and a heads-up in the pill 10 minutes before one starts.
+  - Files: recent files and the newest downloads.
+  - Focus: a Do Not Disturb switch on the island's home, and a moon flash when it changes.
+- Rounded corners stay on maximized windows, as on macOS.
+- Notification banners use readable text sizes (13-14px instead of 10-12px).
 - GlideDock replaces Dash to Dock (your dock settings are kept).
 - `mackalid`: Rust helper that keeps themes, icons and GTK4 styling in step with light/dark.
 - macKali Settings: Rust GTK4 + libadwaita app for appearance, Liquid Glass, menu bar, island, dock

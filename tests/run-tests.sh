@@ -824,10 +824,20 @@ test_shell_extension_static() {
   # No settings key is read that the schema does not define
   local key
   while IFS= read -r key; do
+    case "$key" in show-banners) continue ;; esac  # GNOME's own keys (org.gnome.desktop.notifications)
     grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
   done < <(grep -rhoE "'(show|hide|island|desktop|cc|menu)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
   # GNOME 50 rejects any chrome parameter other than these two (it took the whole extension down once)
   ! grep -n "affectsInputRegion" "$dir"/*.js || { echo "affectsInputRegion is not a GNOME 50 chrome parameter"; return 1; }
+  # Island clipboard history stays in memory: tabs.js never writes files, and skips password managers
+  ! grep -nE "replace_contents|file_set_contents|create_readwrite|\.create\(|append_to" "$dir/island/tabs.js" || { echo "island tabs must not write to disk"; return 1; }
+  grep -q "x-kde-passwordManagerHint" "$dir/island/tabs.js" || { echo "clipboard must skip password-manager copies"; return 1; }
+  grep -q "isLocked" "$dir/island/tabs.js" || { echo "clipboard must clear on lock"; return 1; }
+  # Every island activity and tab is registered
+  local cls
+  for cls in SystemTab ClipboardActivity FilesTab CalendarActivity FocusActivity; do
+    grep -q "new $cls()" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
+  done
   # Optional top bar extras are guarded so they cannot break the menu bar
   grep -q "MenuBarAutohide.restorePanel()" "$dir/extension.js" || return 1
   return 0

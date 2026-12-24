@@ -291,6 +291,8 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         ("island-timer", "Timer", "Countdown started from the island"),
         ("island-battery", "Battery", "Charging, unplugged and low battery"),
         ("island-notifications", "Notifications", "Short preview (Control Center already shows banners)"),
+        ("island-calendar", "Calendar", "Today's events, and a heads-up 10 minutes before one starts"),
+        ("island-focus", "Focus", "Do Not Disturb switch, and a moon when it turns on or off"),
     ];
     for (key, title, subtitle) in rows {
         let row = switch(s, key, title, subtitle);
@@ -299,7 +301,25 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         shows.add(&row);
     }
 
-    page("Dynamic Island", "media-record-symbolic", &[main, shows])
+    let tabs = group("Tabs", Some("Click the island to open them."));
+    let tab_rows = [
+        ("island-system", "System", "CPU, memory, GPU, disk, network and the busiest apps (measured only while open)"),
+        ("island-clipboard", "Clipboard", "Your last copies, in memory only; cleared when the screen locks. Super+Shift+V"),
+        ("island-files", "Files", "Recent files and the newest downloads"),
+    ];
+    for (key, title, subtitle) in tab_rows {
+        let row = switch(s, key, title, subtitle);
+        s.bind("island-enabled", &row, "sensitive").get_only().build();
+        tabs.add(&row);
+    }
+    let size = adw::SpinRow::with_range(5.0, 50.0, 1.0);
+    size.set_title("Clipboard history size");
+    size.set_subtitle("How many copies to keep");
+    s.bind("island-clipboard-size", &size, "value").build();
+    s.bind("island-clipboard", &size, "sensitive").get_only().build();
+    tabs.add(&size);
+
+    page("Dynamic Island", "media-record-symbolic", &[main, shows, tabs])
 }
 
 // ---------------------------------------------------------------------------- Dock

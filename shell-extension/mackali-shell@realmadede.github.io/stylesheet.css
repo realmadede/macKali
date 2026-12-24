@@ -196,3 +196,99 @@
 #panel .cc-battery-percent-label {
     margin-right: 5px;
 }
+
+/* ---- Notifications (Control Center's banners and list) --------------------------------------------
+ * Control Center draws notification text at 10-12px, too small to read; macOS uses 13pt for the
+ * title and the body. Two classes beat Control Center's one. */
+.mac-nc-banner-card .mac-nc-notif-app,
+.mac-nc-notif-card .mac-nc-notif-app {
+    font-size: 12px;
+}
+.mac-nc-banner-card .mac-nc-notif-time,
+.mac-nc-notif-card .mac-nc-notif-time {
+    font-size: 11px;
+}
+.mac-nc-banner-card .mac-nc-notif-title,
+.mac-nc-notif-card .mac-nc-notif-title {
+    font-size: 14px;
+}
+.mac-nc-banner-card .mac-nc-notif-body,
+.mac-nc-notif-card .mac-nc-notif-body {
+    font-size: 13px;
+}
+
+/* ---- Island tabs (System, Clipboard, Files, Calendar) ---------------------------------------------- */
+.mackali-island-card-wide {
+  width: 440px;
+}
+.mackali-island-tabs {
+  spacing: 6px;
+  padding-bottom: 12px;
+}
+.mackali-island-tab {
+  border-radius: 10px;
+  padding: 7px 10px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.mackali-island-tab:hover {
+  background-color: rgba(255, 255, 255, 0.10);
+  color: #fff;
+}
+.mackali-island-tab:checked {
+  background-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.mackali-island-tab-body,
+.mackali-island-system {
+  spacing: 8px;
+}
+.mackali-island-tile-row {
+  spacing: 8px;
+}
+.mackali-island-tile {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 10px 12px;
+  spacing: 2px;
+}
+.mackali-island-tile-title {
+  font-size: 9pt;
+  color: rgba(255, 255, 255, 0.6);
+}
+.mackali-island-tile-value {
+  font-size: 15pt;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+}
+.mackali-island-tile-sub {
+  font-size: 8.5pt;
+  color: rgba(255, 255, 255, 0.6);
+  font-feature-settings: "tnum";
+}
+.mackali-island-graph {
+  height: 26px;
+  margin-top: 4px;
+}
+.mackali-island-col {
+  min-width: 64px;
+  text-align: right;
+  font-feature-settings: "tnum";
+}
+.mackali-island-apps,
+.mackali-island-list {
+  spacing: 4px;
+}
+.mackali-island-list-row {
+  border-radius: 10px;
+  padding: 6px 10px;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.mackali-island-list-row:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.mackali-island-empty {
+  padding: 6px 2px;
+}
+.mackali-island-focus {
+  color: #bf9cff;
+}

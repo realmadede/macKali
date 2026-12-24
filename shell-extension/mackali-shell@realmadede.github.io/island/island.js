@@ -136,12 +136,18 @@ export class Island {
             this._current = next;
             this._slot.set_child(next ? next.compact() : null);
             next?.onShow?.();
-            if (this._card && !next?.expanded)
-                this.closeCard();
+            // The Now tab shows the pill's activity, so it follows it; other tabs stay put
+            if (this._card && this._activeTab?.id === 'now') {
+                if (this._nowBuilder())
+                    this._showTab('now');
+                else
+                    this.closeCard();
+            }
         }
         const idleVisible = this._settings.get_boolean('island-idle-pill');
         this.pill.visible = Boolean(next) || idleVisible;
-        this.pill.reactive = Boolean(next ? next.expanded : this._homeSections().length);
+        this.pill.reactive = Boolean(next?.expanded || this._homeSections().length ||
+            this._activities.some(a => a.enabled && a.tab));
 
         const second = this._secondary;
         if (second) {
@@ -190,8 +196,59 @@ export class Island {
             this.closeCard();
             return;
         }
-        const view = this._current ? this._current.expanded?.() : this._homeCard();
-        if (!view)
+        this._openCard(null);
+    }
+
+    // Open the card on a given tab (the clipboard shortcut), or switch to it if open
+    openTab(id) {
+        if (this._card)
+            this._showTab(id);
+        else
+            this._openCard(id);
+    }
+
+    // The Now tab: the pill's activity, or the home sections when nothing is happening
+    _nowBuilder() {
+        const current = this._current;
+        if (current?.expanded)
+            return () => current.expanded();
+        if (this._homeSections().length)
+            return () => this._homeCard();
+        return null;
+    }
+
+    _tabs() {
+        const tabs = [];
+        const now = this._nowBuilder();
+        if (now)
+            tabs.push({id: 'now', icon: 'go-home-symbolic', title: 'Now', build: now, close: () => {}});
+        for (const a of this._activities) {
+            if (a.enabled && a.tab)
+                tabs.push(a.tab);
+        }
+        return tabs;
+    }
+
+    _showTab(id) {
+        const tab = this._tabList.find(t => t.id === id) ?? this._tabList[0];
+        if (tab.id === 'now')
+            tab.build = this._nowBuilder() ?? tab.build;
+        this._activeTab?.close();
+        this._activeTab = tab;
+        const view = tab.build();
+        // Tabs fill the card's width (the card has a fixed width so it does not jump between tabs)
+        view.x_expand = true;
+        view.x_align = Clutter.ActorAlign.FILL;
+        this._tabBody.set_child(view);
+        for (const [tid, b] of this._tabButtons)
+            b.checked = tid === tab.id;
+        if (tab.id !== 'now')
+            this._lastTab = tab.id;
+    }
+
+    _openCard(id) {
+        this._tabList = this._tabs();
+        if (this._tabList.length === 0)
             return;
         this._card = new St.BoxLayout({
             style_class: 'mackali-island-card',
@@ -199,7 +256,27 @@ export class Island {
             reactive: true,
             opacity: 0,
         });
-        this._card.add_child(view);
+        this._tabButtons = new Map();
+        if (this._tabList.length > 1) {
+            this._card.add_style_class_name('mackali-island-card-wide');
+            const bar = new St.BoxLayout({style_class: 'mackali-island-tabs', x_align: Clutter.ActorAlign.CENTER});
+            for (const t of this._tabList) {
+                const b = new St.Button({
+                    style_class: 'mackali-island-tab',
+                    child: new St.Icon({icon_name: t.icon, icon_size: 16}),
+                    accessible_name: t.title,
+                    can_focus: true,
+                });
+                b.connect('clicked', () => this._showTab(t.id));
+                this._tabButtons.set(t.id, b);
+                bar.add_child(b);
+            }
+            this._card.add_child(bar);
+        }
+        this._tabBody = new St.Bin({x_expand: true, x_align: Clutter.ActorAlign.FILL});
+        this._card.add_child(this._tabBody);
+        const fallback = this._tabList.some(t => t.id === 'now') ? 'now' : this._lastTab;
+        this._showTab(id ?? fallback);
         Main.layoutManager.addTopChrome(this._card);
 
         // Grow out of the pill: start at the pill's size and position, then open
@@ -237,6 +314,8 @@ export class Island {
     }
 
     closeCard() {
+        this._activeTab?.close();
+        this._activeTab = null;
         if (this._stageId) {
             global.stage.disconnect(this._stageId);
             this._stageId = 0;

@@ -41,6 +41,35 @@
       <default>true</default>
       <summary>Show VPN / tunnel connects and disconnects with the tunnel IP</summary>
     </key>
+    <key name="island-system" type="b">
+      <default>true</default>
+      <summary>System tab in the island: CPU, memory, GPU, disk, network and busiest apps</summary>
+    </key>
+    <key name="island-clipboard" type="b">
+      <default>true</default>
+      <summary>Clipboard history in the island (kept in memory only, cleared on lock)</summary>
+    </key>
+    <key name="island-clipboard-size" type="i">
+      <range min="5" max="50"/>
+      <default>10</default>
+      <summary>How many copies the clipboard history keeps</summary>
+    </key>
+    <key name="island-clipboard-shortcut" type="as">
+      <default><![CDATA[['<Super><Shift>v']]]></default>
+      <summary>Open the clipboard history in the island</summary>
+    </key>
+    <key name="island-files" type="b">
+      <default>true</default>
+      <summary>Files tab in the island: recent files and the newest downloads</summary>
+    </key>
+    <key name="island-calendar" type="b">
+      <default>true</default>
+      <summary>Calendar tab and upcoming-event alerts in the island</summary>
+    </key>
+    <key name="island-focus" type="b">
+      <default>true</default>
+      <summary>Focus (Do Not Disturb) switch and on/off flash in the island</summary>
+    </key>
     <key name="cc-icon-last" type="b">
       <default>true</default>
       <summary>Put the Control Center icon at the far right, after the clock</summary>

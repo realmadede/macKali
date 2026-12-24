@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.mackali-shell" path="/org/gnome/shell/extensions/mackali-shell/">
+    <key name="show-logo-menu" type="b">
+      <default>true</default>
+      <summary>Show the logo menu at the left of the menu bar</summary>
+    </key>
+    <key name="show-app-menu" type="b">
+      <default>true</default>
+      <summary>Show the focused app's name and menu next to the logo</summary>
+    </key>
+    <key name="hide-activities" type="b">
+      <default>true</default>
+      <summary>Hide GNOME's Activities button (Super and the hot corner still open the overview)</summary>
+    </key>
+    <key name="desktop-app-name" type="s">
+      <default>'Files'</default>
+      <summary>Name shown when no app is focused (the Finder role on macOS)</summary>
+    </key>
+  </schema>
+</schemalist>

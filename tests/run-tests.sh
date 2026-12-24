@@ -198,6 +198,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/qt-provider.sh"
     "$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
     "$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
+    "$REPO_ROOT/scripts/providers/logo-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -212,7 +213,7 @@ test_shell_syntax() {
   done
   return 0
 }
-run_test "Shell scripts syntax check (bash -n across all 19 scripts)" test_shell_syntax
+run_test "Shell scripts syntax check (bash -n across all 20 scripts)" test_shell_syntax
 
 # Test 2: JSON Syntax Validation
 test_json_syntax() {
@@ -261,6 +262,7 @@ test_cli_help() {
   "$REPO_ROOT/scripts/providers/icon-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/logo-provider.sh" --help >/dev/null
   "$REPO_ROOT/themes/cursors/install.sh" --help >/dev/null
 }
 run_test "CLI --help flags execution and zero exit codes" test_cli_help
@@ -648,6 +650,58 @@ with zipfile.ZipFile(sys.argv[1], 'w') as z:
   return 0
 }
 run_test "v2: Profile applies extension settings with backup and restore reverts them" test_v2_profile_config_apply_restore
+
+test_v2_menubar_bundled_and_conflicts() {
+  local home="$SANDBOX/v2_mb_home" mdir="$SANDBOX/v2_mb_manifests" pdir="$SANDBOX/v2_mb_profiles"
+  local uuid="mackali-shell@realmadede.github.io" store="$SANDBOX/v2_mb_ext"
+  mkdir -p "$home" "$mdir" "$pdir"
+  cp "$REPO_ROOT/extensions/manifests/mackali-shell.json" "$mdir/"
+  jq -n --arg u "$uuid" '{id:"default", name:"Fixture", components:[{id:"menubar", kind:"extension", uuid:$u, default:true, summary:"menu bar"}]}' > "$pdir/default.json"
+  printf '%s\n' "apps-menu@gnome-shell-extensions.gcampax.github.com" "Vitals@CoreCoding.com" > "$store"
+
+  local env=(HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" MACKALI_PROFILES_DIR="$pdir"
+    DCONF_MOCK_DIR="$SANDBOX/v2_mb_dconf" GNOME_EXT_MOCK_STORE="$store")
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || return 1
+  local ext="$home/.local/share/gnome-shell/extensions/$uuid" st="$home/.config/macKali/extensions-state.json"
+  [ -f "$ext/extension.js" ] || return 1
+  [ -f "$ext/schemas/gschemas.compiled" ] || return 1
+  grep -qx "$uuid" "$store" || return 1
+  # Kali's Applications menu is turned off, Vitals is left alone
+  ! grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || return 1
+  grep -qx "Vitals@CoreCoding.com" "$store" || return 1
+  jq -e '.["apps-menu@gnome-shell-extensions.gcampax.github.com"].disabled_by_mackali == true' "$st" >/dev/null || return 1
+
+  # A second run refreshes macKali's own copy from the checkout
+  echo "stale" > "$ext/extension.js"
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || return 1
+  cmp -s "$ext/extension.js" "$REPO_ROOT/shell-extension/$uuid/extension.js" || return 1
+
+  # Restore removes the extension and turns the Applications menu back on
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --restore >/dev/null 2>&1 || return 1
+  [ ! -e "$ext" ] || return 1
+  grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || return 1
+  ! grep -qx "$uuid" "$store" || return 1
+  return 0
+}
+run_test "v2: Bundled menu bar extension installs, refreshes, disables Kali menus and restores them" test_v2_menubar_bundled_and_conflicts
+
+test_logo_provider() {
+  local home="$SANDBOX/logo_home" src="$SANDBOX/logo_src.svg" p="$REPO_ROOT/scripts/providers/logo-provider.sh"
+  local target="$SANDBOX/logo_home/.local/share/icons/hicolor/scalable/apps/mackali-logo-symbolic.svg"
+  mkdir -p "$home"
+  printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><circle r="9" fill="url(#a)"/><g transform="scale(.5)" fill="#fff"><path d="M0 0h10v10z"/></g></svg>\n' > "$src"
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" MACKALI_KALI_EMBLEM="$src" "$p" --install --dry-run >/dev/null || return 1
+  [ ! -e "$target" ] || return 1
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" MACKALI_KALI_EMBLEM="$src" "$p" --install >/dev/null || return 1
+  grep -q 'fill="#bebebe"' "$target" || return 1
+  ! grep -q 'url(#a)' "$target" || return 1
+  # Missing emblem is skipped, not an error
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" MACKALI_KALI_EMBLEM="$SANDBOX/none.svg" "$p" --install >/dev/null || return 1
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$target" ] || return 1
+  return 0
+}
+run_test "v2: Menu-bar logo is derived locally from the Kali emblem and removed on uninstall" test_logo_provider
 
 # Test 10: Isolated Backup and Restore
 test_backup_restore() {
@@ -1070,6 +1124,9 @@ test_archive_contents() {
     "scripts/providers/mactahoe-provider.sh"
     "config/shell/mactahoe-overrides.css"
     "config/icons/golden-gate-map.tsv"
+    "scripts/providers/logo-provider.sh"
+    "shell-extension/mackali-shell@realmadede.github.io/extension.js"
+    "extensions/manifests/mackali-shell.json"
     "profiles/default.json"
     "extensions/manifests/glidedock.json"
     "extensions/manifests/macos-control-center.json"

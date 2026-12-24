@@ -1,0 +1,18 @@
+/* macKali menu bar: logo and app name sized for the 24px Control Center bar */
+#panel .mackali-logo-button {
+  -natural-hpadding: 10px;
+  -minimum-hpadding: 8px;
+}
+
+#panel .mackali-logo-icon {
+  icon-size: 20px;
+}
+
+#panel .mackali-app-button {
+  -natural-hpadding: 8px;
+  -minimum-hpadding: 6px;
+}
+
+#panel .mackali-app-name {
+  font-weight: bold;
+}

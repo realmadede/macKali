@@ -121,6 +121,44 @@ init_state_tracking() {
 }
 
 # Update a single state field
+# GNOME's enabled-extensions list, one uuid per line (works without a running shell)
+gsettings_enabled_extensions() {
+  has_cmd gsettings && has_cmd python3 || return 0
+  gsettings get org.gnome.shell enabled-extensions 2>/dev/null | python3 -I -c '
+import ast, sys
+cur = sys.stdin.read().strip()
+if cur.startswith("@as "): cur = cur[4:]
+for u in (ast.literal_eval(cur) if cur else []): print(u)' 2>/dev/null || true
+}
+
+gsettings_remove_enabled_extension() {
+  has_cmd gsettings && has_cmd python3 || return 0
+  python3 -I - "$1" <<'PYEOF' 2>/dev/null || true
+import ast, subprocess, sys
+uuid = sys.argv[1]
+cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
+if cur.startswith('@as '): cur = cur[4:]
+arr = ast.literal_eval(cur) if cur else []
+if uuid in arr:
+    arr.remove(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
+PYEOF
+}
+
+gsettings_add_enabled_extension() {
+  has_cmd gsettings && has_cmd python3 || return 0
+  python3 -I - "$1" <<'PYEOF' 2>/dev/null || true
+import ast, subprocess, sys
+uuid = sys.argv[1]
+cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
+if cur.startswith('@as '): cur = cur[4:]
+arr = ast.literal_eval(cur) if cur else []
+if uuid not in arr:
+    arr.append(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
+PYEOF
+}
+
 update_state() {
   local uuid="$1"
   local key="$2"
@@ -431,6 +469,15 @@ cmd_install() {
     return 0
   fi
 
+  # macKali's own bundled extension is always refreshed from this checkout
+  if [ "$method" = "bundled" ] && [ -d "$user_ext_dir" ] && [ -f "$STATE_FILE" ] && \
+     [ "$(jq -r --arg u "$uuid" '.[$u].installed_by_mackali // false' "$STATE_FILE")" = true ]; then
+    install_from_bundled "$uuid" "$mf" "$user_ext_dir" || return 1
+    [ "$DRY_RUN" = true ] && return 0
+    log_success "Extension $name ($uuid) updated in $user_ext_dir"
+    return 0
+  fi
+
   if [ -d "$user_ext_dir" ] && [ "$FORCE_OVERWRITE" != true ]; then
     local is_mackali=false
     if [ -f "$STATE_FILE" ] && has_cmd jq; then
@@ -455,6 +502,9 @@ cmd_install() {
       ;;
     git_build)
       install_from_git "$uuid" "$mf" "$user_ext_dir" || return 1
+      ;;
+    bundled)
+      install_from_bundled "$uuid" "$mf" "$user_ext_dir" || return 1
       ;;
     *)
       log_error "Installation method '$method' for $uuid is not supported by this macKali version."
@@ -568,6 +618,37 @@ install_from_zip_release() {
 
 # Method git_build: fetch an exact upstream commit (git verifies its content by hash),
 # copy the extension files and compile translations
+# macKali's own extension ships in this repository (source.path); schemas are compiled here
+install_from_bundled() {
+  local uuid="$1" mf="$2" user_ext_dir="$3"
+  local rel src
+  rel="$(jq -r '.source.path // empty' "$mf")"
+  src="$REPO_ROOT/$rel"
+  if [ -z "$rel" ] || [ ! -f "$src/metadata.json" ]; then
+    log_error "Bundled extension $uuid not found at $src"
+    return 1
+  fi
+  if [ "$(jq -r '.uuid // empty' "$src/metadata.json")" != "$uuid" ]; then
+    log_error "Bundled metadata.json UUID does not match $uuid."
+    return 1
+  fi
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would copy bundled extension $rel to $user_ext_dir"
+    return 0
+  fi
+  local stage
+  stage="$(mktemp -d)"
+  cp -r "$src/." "$stage/"
+  if [ -d "$stage/schemas" ] && has_cmd glib-compile-schemas; then
+    glib-compile-schemas "$stage/schemas" 2>/dev/null || log_warn "Could not compile schemas for $uuid"
+  fi
+  rm -rf "$user_ext_dir"
+  mkdir -p "$(dirname "$user_ext_dir")"
+  cp -r "$stage" "$user_ext_dir"
+  rm -rf "$stage"
+  finish_extension_install "$uuid" "$user_ext_dir" "$(jq -r '."version-name" // .version // "bundled"' "$src/metadata.json")"
+}
+
 install_from_git() {
   local uuid="$1" mf="$2" user_ext_dir="$3"
   local repo commit podir
@@ -792,9 +873,10 @@ cmd_enable() {
   if [ -f "$mf" ] && has_cmd jq; then
     # Check known conflicts
     mapfile -t CONFLICTS < <(jq -r '.known_conflicts[]' "$mf" 2>/dev/null || true)
-    if has_cmd gnome-extensions; then
+    if has_cmd gnome-extensions || has_cmd gsettings; then
       local active_exts
-      active_exts="$(gnome-extensions list --enabled 2>/dev/null || true)"
+      # The shell's answer when it runs; GNOME's enabled-extensions setting otherwise
+      active_exts="$( { gnome-extensions list --enabled 2>/dev/null || true; gsettings_enabled_extensions; } | sort -u)"
       for conflict in "${CONFLICTS[@]}"; do
         if echo "$active_exts" | grep -qx "$conflict"; then
           log_warn "Conflict detected: Conflicting extension '$conflict' is currently enabled."
@@ -802,7 +884,10 @@ cmd_enable() {
           if [ "$DRY_RUN" = true ]; then
             log_info "[DRY-RUN] Would disable conflicting extension: $conflict"
           else
-            gnome-extensions disable "$conflict" || true
+            # Remember it so restore turns it back on
+            update_state "$conflict" "disabled_by_mackali" "true"
+            gnome-extensions disable "$conflict" 2>/dev/null || true
+            gsettings_remove_enabled_extension "$conflict"
           fi
         fi
       done
@@ -1176,6 +1261,17 @@ cmd_restore() {
         update_state "$uuid" "installed_by_mackali" "false"
       fi
     done
+  fi
+
+  # 3. Re-enable extensions macKali turned off because they conflicted (e.g. Kali's apps-menu)
+  if [ -f "$STATE_FILE" ] && has_cmd jq; then
+    local off_uuid
+    while IFS= read -r off_uuid; do
+      [ -n "$off_uuid" ] || continue
+      log_info "Re-enabling extension macKali had disabled: $off_uuid"
+      gnome-extensions enable "$off_uuid" 2>/dev/null || gsettings_add_enabled_extension "$off_uuid"
+      update_state "$off_uuid" "disabled_by_mackali" "false"
+    done < <(jq -r 'to_entries[] | select(.value.disabled_by_mackali == true) | .key' "$STATE_FILE")
   fi
 
   log_success "Extension restoration completed successfully!"

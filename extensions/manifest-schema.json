@@ -166,7 +166,8 @@
           "type": "string",
           "enum": [
             "git",
-            "zip"
+            "zip",
+            "local"
           ]
         },
         "repository": {
@@ -201,6 +202,10 @@
         "release": {
           "type": "string",
           "description": "zip: upstream release tag"
+        },
+        "path": {
+          "type": "string",
+          "description": "local: extension folder inside this repository (installation_method bundled)"
         }
       }
     },

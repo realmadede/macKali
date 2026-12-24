@@ -139,6 +139,10 @@ cp -p "$REPO_ROOT/config/shell/"* "$STAGE_DIR/config/shell/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/icons/"* "$STAGE_DIR/config/icons/" 2>/dev/null || true
 cp -p "$REPO_ROOT/profiles/"*.json "$STAGE_DIR/profiles/"
 
+# macKali's own GNOME Shell extension
+mkdir -p "$STAGE_DIR/shell-extension"
+cp -rp "$REPO_ROOT/shell-extension/"* "$STAGE_DIR/shell-extension/"
+
 # Themes (Wallpapers, Cursors, GTK, Qt)
 mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" "$STAGE_DIR/themes/qt"
 cp -p "$REPO_ROOT/themes/wallpapers/"*.png "$STAGE_DIR/themes/wallpapers/"

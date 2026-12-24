@@ -830,6 +830,17 @@
             </div>
           </article>
 
+          <!-- FAQ Item 1c: v2 Dynamic Island limits -->
+          <article class="faq-card">
+            <button class="faq-question" aria-expanded="false">
+              <span>macKali v2 (beta): what can the Dynamic Island detect, and what are its limits?</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <div class="faq-answer">
+              The v2 beta (branch <code>v2.0.0</code>) adds a Dynamic Island that shows VPN tunnels, reverse-shell callbacks to your listeners, downloads, screenshots, media, a timer, calendar events, clipboard history and system load. Everything is read locally inside GNOME Shell and nothing is sent anywhere; clipboard history stays in memory only and is cleared when the screen locks. Known limits: <strong>(1) Listeners started with <code>sudo</code> are not detected</strong>, for example <code>sudo nc -lvnp 443</code>, because a root process hides which sockets it owns from your user. Listeners you start as your own user are detected, e.g. <code>nc -lvnp 4444</code> (ports above 1024 do not need root). <strong>(2) Metasploit is recognised by its program name, <code>ruby</code></strong>, so any other Ruby server you run that receives connections also shows up. <strong>(3)</strong> Only <code>nc</code>/<code>ncat</code>/<code>netcat</code>, <code>socat</code>, <code>pwncat</code>, Metasploit and <code>penelope</code> listeners are watched. <strong>(4)</strong> GNOME on Wayland does not let the top bar receive dragged files, so there is no drop-on file shelf. Full details: <a href="https://github.com/realmadede/macKali/blob/v2.0.0/docs/dynamic-island.md#limits">Dynamic Island guide</a>.
+            </div>
+          </article>
+
           <!-- FAQ Item 2 -->
           <article class="faq-card">
             <button class="faq-question" aria-expanded="false">

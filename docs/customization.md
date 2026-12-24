@@ -1,120 +1,73 @@
 # macKali Customization Guide
 
-This guide details how to tweak and personalize your macKali installation to fit your specific workflow.
+After installation, almost every visual and behavioral option in **macKali v2** can be changed live from **macKali Settings** (open from GlideDock, the app grid, or the top-left logo menu → *macKali Settings…*).
 
 ---
 
-## 1. Customizing Presets
+## 1. Using macKali Settings
 
-Presets are defined in `extensions/presets/` as structured JSON files:
-- `minimal.json`: Baseline macOS layout.
-- `balanced.json`: Standard macOS layout with blur and genie animations.
-- `full.json`: Full aesthetic with 3D Compiz effects.
-
-You can create your own custom preset by copying an existing preset:
+Launch from the UI or directly to a page from a terminal:
 
 ```bash
-cp extensions/presets/balanced.json extensions/presets/my-preset.json
+mackali-settings
+mackali-settings --page "Dynamic Island"
+mackali-settings --new-window
 ```
+
+Available pages:
+- **Appearance**: Light/Dark mode, Theme family (**MacTahoe** / **WhiteSur**), one-click **GTK4 / libadwaita theming** toggle, **Liquid Glass**, **Wallpaper** day/night pair switcher, **Window buttons** (Left / Right), **Rounded corners**, **Blur**, and **See-through windows**.
+- **Menu Bar**: Logo menu, focused app name, Hide Activities, **Auto-hide menu bar**, **Control Center after the clock**, desktop app name, and Control Center preferences.
+- **Dynamic Island**: Turn the island or idle pill on/off and toggle every activity and tab individually. Turning the island off while keeping **Clipboard history** on automatically moves clipboard history to the menu bar (`Super+Shift+V`).
+- **Dock**: Toggle **GlideDock** and open its built-in size, magnification, position, and intellihide settings.
+- **Animations**: Live toggles for **Magic lamp** minimize, **Wobbly windows**, and **Desktop cube**.
+- **Fonts & Sounds**: Switch between **Apple SF Pro & SF Mono** and **Open fallback (Inter / Cantarell)**, pick a sound theme (`macOS`, `freedesktop`, etc.), and toggle event/input sounds.
+- **Login Screen**: Check status and install or restore the opt-in MacTahoe GDM login screen with one password prompt.
+- **General**: Version, `mackalid` and Quick Look status, Check for Updates, Backup Now, Restore Latest Backup, and Scoped Uninstall.
 
 ---
 
-## 2. Dock Tuning (Dash to Dock)
+## 2. Customizing Install-Time Components
 
-### Adjusting Dock Icon Size
-macKali defaults to `48px`. For smaller displays (laptops) or larger 4K monitors:
+Components are defined in [`profiles/default.json`](../profiles/default.json). Override any default at install time with `--with` / `--without`:
 
 ```bash
-# Set icon size to 40px (compact):
-gsettings set org.gnome.shell.extensions.dash-to-dock dash-max-icon-size 40
-
-# Set icon size to 64px (large):
-gsettings set org.gnome.shell.extensions.dash-to-dock dash-max-icon-size 64
-```
-
-### Dock Visibility Mode
-```bash
-# Keep dock always visible (no autohide):
-gsettings set org.gnome.shell.extensions.dash-to-dock autohide false
-gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed true
-
-# Enable intelligent autohide (hides when windows overlap):
-gsettings set org.gnome.shell.extensions.dash-to-dock autohide true
-gsettings set org.gnome.shell.extensions.dash-to-dock intellihide true
-```
-
-### Dock Magnification on Hover
-```bash
-gsettings set org.gnome.shell.extensions.dash-to-dock dock-magnification true
-gsettings set org.gnome.shell.extensions.dash-to-dock magnify-size 64
+./install.sh --with liquid-glass --with wobbly --without rounded-corners
 ```
 
 ---
 
-## 3. Cursor Customization
+## 3. Custom Wallpapers
 
-### Cursor Sizing
-WhiteSur cursors support multi-resolution scaling:
-- Standard: `24`
-- Medium: `32`
-- Large: `48`
+macKali bundles a 4K light/dark wallpaper pair and registers any locally imported Apple Tahoe pair in GNOME's wallpaper picker. To apply your own image:
 
-Change via:
 ```bash
-gsettings set org.gnome.desktop.interface cursor-size 32
-```
-
-### Rebuilding with Custom SVG Colors
-If you want custom accent colors for the cursors:
-1. Edit the SVG source vectors in `themes/cursors/src/svg/`.
-2. Recompile with:
-   ```bash
-   ./themes/cursors/build.sh
-   ```
-3. Reinstall with:
-   ```bash
-   ./themes/cursors/install.sh
-   ```
-
----
-
-## 4. Animation Tuning
-
-### Magic Lamp Duration
-By default, the genie minimize effect runs in `400ms`. For a snappier feel:
-```bash
-gsettings set org.gnome.shell.extensions.com.github.hermes83.compiz-alike-magic-lamp-effect effect-time 250
-```
-
-### Wobbly Window Physics
-Adjust elasticity and friction:
-```bash
-# Stiffer, faster wobble:
-gsettings set org.gnome.shell.extensions.com.github.hermes83.compiz-windows-effect spring-k 10.0
-gsettings set org.gnome.shell.extensions.com.github.hermes83.compiz-windows-effect friction 4.0
-
-# Very loose, gelatinous wobble:
-gsettings set org.gnome.shell.extensions.com.github.hermes83.compiz-windows-effect spring-k 5.0
-gsettings set org.gnome.shell.extensions.com.github.hermes83.compiz-windows-effect friction 2.5
+./scripts/providers/wallpaper-provider.sh --file ~/Downloads/day.jpg --variant light
+./scripts/providers/wallpaper-provider.sh --file ~/Downloads/night.jpg --variant dark
 ```
 
 ---
 
-## 5. Custom Wallpapers (Unsplash & Community Collections)
+## 4. Importing Local Apple Sounds, Wallpapers & Icons
 
-Wallpaper aesthetics are subjective. While macKali bundles clean 4K macOS gradients, you can use any photo, cybersecurity background, or wallpaper you prefer.
+SF Pro and SF Mono are downloaded automatically from Apple during install. If you have your own local folder with `sounds/`, `wallpapers/`, or `icons/goldengate/`, import them into your user directory:
 
-We recommend browsing the curated open collection:
-👉 **[Unsplash Linux Wallpapers](https://unsplash.com/s/photos/linux-wallpaper)**
+```bash
+./scripts/providers/apple-assets-provider.sh --install --from /path/to/your/apple-assets
+```
 
-### Download & Apply Workflow:
-1. Visit [Unsplash Linux Wallpapers](https://unsplash.com/s/photos/linux-wallpaper) and download your preferred photo to `~/Downloads`.
-2. Apply it using the macKali wallpaper provider:
-   ```bash
-   ./scripts/providers/wallpaper-provider.sh --file ~/Downloads/your-wallpaper.jpg
-   ```
-3. To configure separate wallpapers for Day and Night:
-   ```bash
-   ./scripts/providers/wallpaper-provider.sh --file ~/Downloads/day-photo.jpg --variant light
-   ./scripts/providers/wallpaper-provider.sh --file ~/Downloads/night-photo.jpg --variant dark
-   ```
+---
+
+## 5. Cursor Sizing & Rebuilding WhiteSur Cursors
+
+Change cursor size (`24`, `32`, `48`):
+
+```bash
+gsettings set org.gnome.desktop.interface cursor-size 24
+```
+
+To rebuild the bundled WhiteSur cursors after editing SVG vectors in `themes/cursors/src/svg/`:
+
+```bash
+./build.sh
+./themes/cursors/install.sh
+```

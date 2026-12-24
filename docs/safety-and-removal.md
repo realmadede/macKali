@@ -17,10 +17,10 @@ This document provides transparent information on how **macKali** interacts with
 | **System Libraries & Kernel** | **NO** | macKali does not modify `/usr/lib`, `/etc/`, kernel modules, or systemd services. |
 | **APT Repositories & Packages** | **NO** | macKali does not alter `/etc/apt/sources.list` or add unverified PPAs. |
 | **Networking & Firewall** | **NO** | No network configurations, proxies, or firewall rules are altered. |
-| **Root Privileges** | **NO** | macKali operates entirely within the user space. Root (`sudo`) is never required unless you explicitly request system-wide installation. |
+| **Root Privileges** | **NO (default)** | macKali operates in user space by default. Only the opt-in GDM login screen (`--with gdm` or macKali Settings → Login Screen) asks for elevation once to back up and copy `gnome-shell-theme.gresource`, and reverts byte-for-byte on `--revert` or uninstall. |
 | **User Data & Home Directory** | **NO** | Personal documents, downloads, and workspaces are completely untouched. |
-| **GNOME User Settings (`dconf`)** | **YES** | Desktop theme names, cursor sizes, and button layouts are configured in the user's `dconf` database (always backed up prior to modification). |
-| **User Theme Folders** | **YES** | Cursors are placed in `~/.local/share/icons/WhiteSur-cursors`. |
+| **GNOME User Settings (`dconf`)** | **YES** | Desktop theme names, cursor sizes, button layouts, and extension configs are stored in user `dconf` (always backed up prior to modification). |
+| **User Theme & App Folders** | **YES** | Themes, icons, cursors, fonts, sounds, extensions, and Rust binaries (`mackalid`, `mackali-settings`) live under `~/.local/` and `~/.config/`, tracked in `~/.config/macKali/file-manifest.json`. |
 
 ---
 
@@ -59,9 +59,9 @@ macKali includes built-in read-only flags that inspect your system and print eve
 # 1. Verify GNOME version, Wayland/X11 session, and required utilities:
 ./install.sh --check
 
-# 2. Simulate a full or minimal installation (creates zero files and zero backups):
-./install.sh --dry-run --full
-./install.sh --dry-run --minimal
+# 2. Simulate the v2 profile (creates zero files and zero backups):
+./install.sh --dry-run
+./install.sh --dry-run --with liquid-glass
 
 # 3. Walk through the interactive wizard in dry-run mode:
 ./install.sh --interactive --dry-run
@@ -74,13 +74,13 @@ macKali includes built-in read-only flags that inspect your system and print eve
 Because macKali runs entirely in user space (`~/.config` and `~/.local/share`) and never requires `sudo`, you can run the automated test suite or inspect generated configuration files inside a temporary `/tmp` sandbox:
 
 ```bash
-# Run the 69-test isolated verification suite (uses mocked gsettings/dconf):
+# Run the 89-test isolated verification suite (uses mocked gsettings/dconf):
 ./tests/run-tests.sh
 
 # Or simulate a dry-run inside a disposable temporary HOME directory:
 SANDBOX=$(mktemp -d)
 HOME="$SANDBOX" XDG_CONFIG_HOME="$SANDBOX/.config" XDG_DATA_HOME="$SANDBOX/.local/share" \
-  ./install.sh --dry-run --full
+  ./install.sh --dry-run --no-update-check
 rm -rf "$SANDBOX"
 ```
 

@@ -1,0 +1,31 @@
+{
+  "name": "macOS Control Center + Notification Center",
+  "uuid": "macos-control-center@keyunge.dev",
+  "uuid_verified": true,
+  "official_source": {
+    "repository": "https://github.com/Keyunge/MacOs-CC-Gnome",
+    "gnome_extensions_url": null,
+    "author": "Keyunge"
+  },
+  "supported_gnome_versions": ["45", "46", "47", "48", "49", "50", "51"],
+  "versions_verified": true,
+  "installation_method": "zip_release",
+  "source": {
+    "type": "zip",
+    "url": "https://github.com/Keyunge/MacOs-CC-Gnome/releases/download/v6.0.1/macos-control-center@keyunge.dev-v6.0.1.zip",
+    "sha256": "549dfa1a5ee42a77c0e1c619da0950a69ffda530cd3b5c2cc7f3342de207a27f",
+    "release": "v6.0.1"
+  },
+  "enabled_presets": ["default"],
+  "settings_schema": "org.gnome.shell.extensions.macos-control-center",
+  "known_conflicts": [],
+  "installation_status": "installed",
+  "license": "GPL-3.0-or-later",
+  "wayland_compatible": true,
+  "dconf_path": "/org/gnome/shell/extensions/macos-control-center/",
+  "config_template": "config/control-center/macos-control-center.dconf",
+  "min_gnome_version": "45",
+  "tested_gnome_versions": ["50"],
+  "notes": "Control Center, Notification Center and Spotlight. macKali turns off its window-button restyling so macKali's traffic lights stay, and leaves its light/dark theme switching empty until the v2 look is configured.",
+  "unverified_fields": []
+}

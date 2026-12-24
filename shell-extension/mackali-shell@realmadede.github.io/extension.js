@@ -1,0 +1,105 @@
+// macKali Shell: the macOS-style menu bar for Kali GNOME.
+// Left: logo menu + focused app name/menu. Centre: Dynamic Island (M4). Right: Control Center.
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {LogoMenu, AppMenu} from './menubar.js';
+import {Island} from './island/island.js';
+import {ControlCenterLast, MenuBarAutohide, BlurThemeSync} from './topbar.js';
+import {
+    RecordingActivity, OsdActivity, MediaActivity, VpnActivity,
+    BatteryActivity, TimerActivity, NotificationActivity,
+} from './island/activities.js';
+import {SystemTab, ClipboardActivity, ClipboardMenuButton, FilesTab, CalendarActivity, FocusActivity} from './island/tabs.js';
+import {
+    ListenerActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
+} from './island/extras.js';
+
+export default class MacKaliShell extends Extension {
+    enable() {
+        this._settings = this.getSettings();
+        this._settingsIds = ['show-logo-menu', 'show-app-menu', 'hide-activities', 'island-enabled', 'island-clipboard', 'cc-icon-last', 'menu-bar-autohide']
+            .map(key => this._settings.connect(`changed::${key}`, () => this._rebuild()));
+        this._rebuild();
+    }
+
+    _rebuild() {
+        this._teardown();
+        const s = this._settings;
+
+        if (s.get_boolean('hide-activities'))
+            this._setActivitiesVisible(false);
+
+        if (s.get_boolean('show-logo-menu')) {
+            this._logo = new LogoMenu();
+            Main.panel.addToStatusArea('mackali-logo', this._logo, 0, 'left');
+        }
+        if (s.get_boolean('show-app-menu')) {
+            this._app = new AppMenu(s);
+            Main.panel.addToStatusArea('mackali-app', this._app, this._logo ? 1 : 0, 'left');
+        }
+        if (s.get_boolean('island-enabled')) {
+            this._island = new Island(s);
+            const activities = [
+                new RecordingActivity(), new VpnActivity(), new TimerActivity(), new MediaActivity(),
+                new BatteryActivity(), new NotificationActivity(), new OsdActivity(),
+                new CalendarActivity(), new ClipboardActivity(), new FocusActivity(),
+                new SystemTab(), new FilesTab(),
+                new ListenerActivity(), new DownloadActivity(), new ScreenshotActivity(),
+                new KeyboardActivity(), new DeviceActivity(),
+            ];
+            for (const activity of activities)
+                this._island.add(activity);
+        } else if (s.get_boolean('island-clipboard')) {
+            // Keep clipboard history reachable from the menu bar (and Super+Shift+V) when the island is off
+            this._clipboardMenu = new ClipboardMenuButton(s);
+            Main.panel.addToStatusArea('mackali-clipboard', this._clipboardMenu, 0, 'right');
+        }
+        // Optional extras must never take the menu bar and the island down with them
+        try {
+            if (s.get_boolean('cc-icon-last'))
+                this._ccLast = new ControlCenterLast();
+        } catch (e) {
+            console.error(`macKali Shell: Control Center placement failed: ${e.message}`);
+        }
+        try {
+            // The island card hangs below the bar, so the bar stays while the card is open
+            if (s.get_boolean('menu-bar-autohide'))
+                this._autohide = new MenuBarAutohide(() => Boolean(this._island?._card));
+        } catch (e) {
+            console.error(`macKali Shell: menu bar auto-hide failed: ${e.message}`);
+            MenuBarAutohide.restorePanel();
+        }
+        try {
+            this._blurSync = new BlurThemeSync();
+        } catch (e) {
+            console.error(`macKali Shell: blur theme sync failed: ${e.message}`);
+        }
+    }
+
+    _setActivitiesVisible(visible) {
+        const activities = Main.panel.statusArea.activities;
+        if (activities)
+            activities.container.visible = visible;
+    }
+
+    _teardown() {
+        this._blurSync?.destroy();
+        this._autohide?.destroy();
+        this._ccLast?.destroy();
+        this._blurSync = this._autohide = this._ccLast = null;
+        this._island?.destroy();
+        this._clipboardMenu?.destroy();
+        this._logo?.destroy();
+        this._app?.destroy();
+        this._logo = this._app = this._island = this._clipboardMenu = null;
+        this._setActivitiesVisible(true);
+    }
+
+    disable() {
+        this._settingsIds?.forEach(id => this._settings.disconnect(id));
+        this._settingsIds = null;
+        this._teardown();
+        this._settings = null;
+    }
+}

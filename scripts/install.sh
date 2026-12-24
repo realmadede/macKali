@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# macKali Installer Engine (Phase 2: GNOME Appearance Foundation)
+# macKali Installer Engine (v2: single install profile)
 
 set -e
 
@@ -10,7 +10,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/common.sh"
 
 ACTION="interactive"
-PRESET="balanced"
+PROFILE="default"
+PRESET=""
+WITH_IDS=()
+WITHOUT_IDS=()
 DRY_RUN=false
 DO_BACKUP=true
 CURSORS_ONLY=false
@@ -18,11 +21,9 @@ APPLY_APPEARANCE=true
 TRAFFIC_LIGHTS_ONLY=false
 APPEARANCE_MODE="dark"
 MODE_EXPLICIT=false
-APPLY_EXTENSIONS=false
+APPLY_EXTENSIONS=true
+APPLY_WALLPAPER=false
 DOCK_ONLY=false
-WITH_MAGIC_LAMP=false
-WITH_WOBBLY=false
-WITH_CUBE=false
 CHECK_UPDATES=true
 
 # Banner
@@ -61,9 +62,29 @@ while [[ $# -gt 0 ]]; do
       CHECK_UPDATES=false
       shift
       ;;
+    --profile)
+      PROFILE="$2"
+      shift 2
+      ;;
     --preset)
       PRESET="$2"
       shift 2
+      ;;
+    --with)
+      WITH_IDS+=("$2")
+      shift 2
+      ;;
+    --without)
+      WITHOUT_IDS+=("$2")
+      shift 2
+      ;;
+    --with-liquid-glass)
+      WITH_IDS+=("liquid-glass")
+      shift
+      ;;
+    --no-extensions)
+      APPLY_EXTENSIONS=false
+      shift
       ;;
     --appearance)
       APPLY_APPEARANCE=true
@@ -95,18 +116,19 @@ while [[ $# -gt 0 ]]; do
       ;;
     --dock-only)
       DOCK_ONLY=true
+      APPLY_APPEARANCE=false
       shift
       ;;
     --with-magic-lamp)
-      WITH_MAGIC_LAMP=true
+      WITH_IDS+=("magic-lamp")
       shift
       ;;
     --with-wobbly)
-      WITH_WOBBLY=true
+      WITH_IDS+=("wobbly")
       shift
       ;;
     --with-cube)
-      WITH_CUBE=true
+      WITH_IDS+=("cube")
       shift
       ;;
     --cursors-only)
@@ -137,17 +159,22 @@ while [[ $# -gt 0 ]]; do
       echo "      --check            Run environment and GNOME compatibility checks"
       echo "      --check-update     Check official GitHub releases for newer version"
       echo "      --no-update-check  Disable automatic online release update checks"
-      echo "      --preset NAME      Select preset (minimal, balanced, full) [default: balanced]"
+      echo "      --profile NAME     Install profile [default: default]"
+      echo "      --with ID          Turn a component on (e.g. liquid-glass, wobbly, cube)"
+      echo "      --without ID       Turn a component off (e.g. dock, blur, control-center)"
+      echo "      --with-liquid-glass Same as --with liquid-glass"
+      echo "      --no-extensions    Skip GNOME extensions entirely"
+      echo "      --preset NAME      [deprecated] v1 presets; v2 always uses the profile"
       echo "      --appearance       Apply macOS appearance (color-scheme, window buttons, wallpapers)"
       echo "      --traffic-lights   Apply only macOS circular traffic light window controls"
       echo "      --mode [dark|light] Set appearance color mode [default: dark]"
       echo "      --wallpaper        Apply bundled 4K macOS Light & Dark wallpapers"
-      echo "      --extensions       Configure GNOME extensions corresponding to the preset"
-      echo "      --dock-only        Apply only macOS-inspired bottom centered dock styling"
-      echo "      --with-magic-lamp  Opt-in to Magic Lamp animation in Balanced/Full preset"
-      echo "      --with-wobbly      Opt-in to Compiz wobbly windows in Full preset"
-      echo "      --with-cube        Opt-in to experimental Desktop Cube in Full preset"
-      echo "      --cursors-only     Install only the WhiteSur cursor theme"
+      echo "      --extensions       Configure GNOME extensions (on by default in v2)"
+      echo "      --dock-only        Install and configure only the dock (GlideDock)"
+      echo "      --with-magic-lamp  [deprecated] Same as --with magic-lamp (on by default)"
+      echo "      --with-wobbly      [deprecated] Same as --with wobbly"
+      echo "      --with-cube        [deprecated] Same as --with cube"
+      echo "      --cursors-only     Install only the MacTahoe cursor theme"
       echo "      --backup           Create a timestamped backup before installation [default]"
       echo "      --no-backup        Skip automatic desktop backup before installation"
       echo "      --dry-run          Preview installation operations without modifying system"
@@ -192,13 +219,41 @@ echo "  GNOME Version:   $GNOME_VERSION"
 echo "  Session Type:    $SESSION_TYPE"
 echo ""
 
-# Handle Presets validation before making any modifications or backups
-PRESET_FILE="$REPO_ROOT/extensions/presets/$PRESET.json"
-if [ ! -f "$PRESET_FILE" ]; then
-  log_error "Preset '$PRESET' not found at $PRESET_FILE"
-  echo "Available presets: minimal, balanced, full"
+# Validate the profile and component choices before making any modifications or backups
+PROFILE_FILE="$REPO_ROOT/profiles/$PROFILE.json"
+if [ ! -f "$PROFILE_FILE" ]; then
+  log_error "Profile '$PROFILE' not found at $PROFILE_FILE"
   exit 1
 fi
+
+if [ -n "$PRESET" ]; then
+  case "$PRESET" in
+    minimal|balanced|full)
+      log_warn "--preset is deprecated: macKali v2 has one profile with everything on except Liquid Glass."
+      log_warn "Installing the '$PROFILE' profile. Use --with / --without to change components."
+      ;;
+    *)
+      log_error "Preset '$PRESET' not found (v1 presets were minimal, balanced, full)"
+      exit 1
+      ;;
+  esac
+fi
+
+for cid in "${WITH_IDS[@]}" "${WITHOUT_IDS[@]}"; do
+  if ! jq -e --arg c "$cid" '.components | map(.id) | index($c)' "$PROFILE_FILE" >/dev/null; then
+    log_error "Unknown component '$cid'. Components: $(jq -r '[.components[].id] | join(", ")' "$PROFILE_FILE")"
+    exit 1
+  fi
+done
+
+# Is a component on? Profile default, then --with, then --without (last word wins)
+component_on() {
+  local id="$1" state c
+  state="$(jq -r --arg c "$id" '.components[] | select(.id == $c) | .default' "$PROFILE_FILE")"
+  for c in "${WITH_IDS[@]}"; do [ "$c" = "$id" ] && state=true; done
+  for c in "${WITHOUT_IDS[@]}"; do [ "$c" = "$id" ] && state=false; done
+  [ "$state" = true ]
+}
 
 # Handle backup
 if [ "$DO_BACKUP" = true ]; then
@@ -213,33 +268,48 @@ if [ "$DO_BACKUP" = true ]; then
   fi
 fi
 
-log_step "Selected Preset: $(jq -r '.name' "$PRESET_FILE")"
-echo "  Description: $(jq -r '.description' "$PRESET_FILE")"
+log_step "Profile: $(jq -r '.name' "$PROFILE_FILE")"
+echo "  $(jq -r '.description' "$PROFILE_FILE")"
+echo ""
+echo "------------------------------------------------------------"
+echo "Components:"
+while IFS=$'\t' read -r cid csummary; do
+  if component_on "$cid"; then
+    echo "  [x] $cid: $csummary"
+  else
+    echo "  [ ] $cid: $csummary"
+  fi
+done < <(jq -r '.components[] | [.id, .summary] | @tsv' "$PROFILE_FILE")
+echo "------------------------------------------------------------"
 echo ""
 
-# Report Phase 3 Scope Clearly
-echo "------------------------------------------------------------"
-echo "Phase 3 Component Status:"
-echo "  [x] Cursors:      Ready & bundled (WhiteSur-cursors)"
-echo "  [x] Wallpapers:   Ready & bundled (4K macOS Light & Dark)"
-echo "  [x] Appearance:   Ready (Dark/Light mode, left traffic lights)"
-echo "  [x] Providers:    Ready (GTK & Icon user-space provider engines)"
-echo "  [x] Dock Layout:  Ready (macOS bottom centered layout via Dash to Dock)"
-echo "  [x] Extensions:   Ready (Modular Extension Manager & verified GNOME 50 EGO releases)"
-echo "------------------------------------------------------------"
-echo ""
+if [ "$CURSORS_ONLY" = true ]; then
+  APPLY_APPEARANCE=false
+  APPLY_EXTENSIONS=false
+fi
+component_on appearance || APPLY_APPEARANCE=false
 
 # 1. Install Cursors
-if [ "$TRAFFIC_LIGHTS_ONLY" != true ]; then
-  log_step "Installing WhiteSur Cursor Theme..."
-  if [ "$DRY_RUN" = true ]; then
-    log_info "[DRY-RUN] Would execute: $REPO_ROOT/themes/cursors/install.sh"
-  else
-    "$REPO_ROOT/themes/cursors/install.sh"
+if [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on cursors; then
+  log_step "Installing MacTahoe Cursor Theme..."
+  CUR_CMD=("$SCRIPT_DIR/providers/mactahoe-provider.sh" "--install" "--cursors")
+  [ "$DRY_RUN" = true ] && CUR_CMD+=("--dry-run")
+  if ! "${CUR_CMD[@]}"; then
+    log_warn "MacTahoe cursors failed; installing the bundled WhiteSur cursors instead."
+    [ "$DRY_RUN" = true ] || "$REPO_ROOT/themes/cursors/install.sh"
   fi
 fi
 
-# 2. Apply Wallpaper if requested
+# 2. Install Apple fonts, sounds and wallpapers locally (never redistributed)
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on apple-assets; then
+  echo ""
+  log_step "Installing Apple fonts, sounds and wallpapers for this user..."
+  AA_CMD=("$SCRIPT_DIR/providers/apple-assets-provider.sh" "--install")
+  [ "$DRY_RUN" = true ] && AA_CMD+=("--dry-run")
+  "${AA_CMD[@]}" || log_warn "Apple assets were skipped; macKali continues with open fallbacks."
+fi
+
+# 2b. Apply bundled wallpaper if requested
 if [ "$APPLY_WALLPAPER" = true ]; then
   echo ""
   log_step "Applying macOS 4K Wallpapers..."
@@ -263,8 +333,11 @@ if [ "$APPLY_APPEARANCE" = true ] && [ "$CURSORS_ONLY" != true ]; then
       "${TL_CMD[@]}" --yes
     fi
   else
-    PRESET_NAME="macos-dark"
-    [ "$APPEARANCE_MODE" = "light" ] && PRESET_NAME="macos-light"
+    PRESET_NAME="mactahoe-dark"
+    [ "$APPEARANCE_MODE" = "light" ] && PRESET_NAME="mactahoe-light"
+    MT_CMD=("$SCRIPT_DIR/providers/mactahoe-provider.sh" "--install" "--gtk" "--icons" "--overlay" "--firefox")
+    [ "$DRY_RUN" = true ] && MT_CMD+=("--dry-run")
+    "${MT_CMD[@]}" || log_warn "Some MacTahoe parts failed to install; the appearance step uses what is available."
     if [ "$DRY_RUN" = true ]; then
       "$SCRIPT_DIR/appearance.sh" --preset "$PRESET_NAME" --preview
     else
@@ -273,22 +346,57 @@ if [ "$APPLY_APPEARANCE" = true ] && [ "$CURSORS_ONLY" != true ]; then
   fi
 fi
 
-# 4. Apply Dock & Extensions if requested
-if [ "$DOCK_ONLY" = true ]; then
+# 3a. mackalid: keeps the MacTahoe themes and libadwaita CSS in step with light/dark
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && [ "$APPLY_APPEARANCE" = true ]; then
+  MD_CMD=("$SCRIPT_DIR/providers/mackalid-provider.sh" "--install")
+  [ "$DRY_RUN" = true ] && MD_CMD+=("--dry-run")
+  "${MD_CMD[@]}" || log_warn "mackalid skipped; switch light/dark themes from Control Center instead."
+fi
+
+# 3b. Menu-bar logo, derived locally from the Kali emblem installed on this machine
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on menubar; then
+  LOGO_CMD=("$SCRIPT_DIR/providers/logo-provider.sh" "--install")
+  [ "$DRY_RUN" = true ] && LOGO_CMD+=("--dry-run")
+  "${LOGO_CMD[@]}" || log_warn "Menu-bar logo skipped; the menu bar uses a generic icon."
+fi
+
+# 4. GNOME extensions from the profile (dock, blur, Control Center, corners, animations)
+if [ "$DOCK_ONLY" = true ] || [ "$APPLY_EXTENSIONS" = true ]; then
   echo ""
-  log_step "Applying macOS Dock Styling..."
-  DOCK_CMD=("$SCRIPT_DIR/extensions-manager.sh" "--dock-config")
-  [ "$DRY_RUN" = true ] && DOCK_CMD+=("--dry-run")
-  "${DOCK_CMD[@]}"
-elif [ "$APPLY_EXTENSIONS" = true ]; then
-  echo ""
-  log_step "Applying Preset Extensions ($PRESET)..."
-  EXT_CMD=("$SCRIPT_DIR/extensions-manager.sh" "--preset" "$PRESET")
+  log_step "Applying profile extensions ($PROFILE)..."
+  EXT_CMD=("$SCRIPT_DIR/extensions-manager.sh" "--profile" "$PROFILE")
   [ "$DRY_RUN" = true ] && EXT_CMD+=("--dry-run")
-  [ "$WITH_MAGIC_LAMP" = true ] && EXT_CMD+=("--with-magic-lamp")
-  [ "$WITH_WOBBLY" = true ] && EXT_CMD+=("--with-wobbly")
-  [ "$WITH_CUBE" = true ] && EXT_CMD+=("--with-cube")
+  if [ "$DOCK_ONLY" = true ]; then
+    while IFS= read -r cid; do
+      [ "$cid" = "dock" ] || EXT_CMD+=("--without" "$cid")
+    done < <(jq -r '.components[] | select(.kind == "extension" or .kind == "option") | .id' "$PROFILE_FILE")
+  else
+    for cid in "${WITH_IDS[@]}"; do EXT_CMD+=("--with" "$cid"); done
+    for cid in "${WITHOUT_IDS[@]}"; do EXT_CMD+=("--without" "$cid"); done
+  fi
   "${EXT_CMD[@]}"
+fi
+
+# 5. Quick Look: Files previews the selected file with Space when GNOME Sushi is installed.
+#    macKali stays rootless, so it only checks and tells you the one command if it is missing.
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on quick-look; then
+  echo ""
+  log_step "Checking Quick Look (GNOME Sushi)..."
+  # gnome-sushi installs /usr/bin/sushi (MACKALI_SUSHI_BIN lets the tests pretend it is missing)
+  if command -v "${MACKALI_SUSHI_BIN:-sushi}" >/dev/null 2>&1; then
+    log_success "Quick Look is ready: select a file in Files and press Space."
+  else
+    log_warn "Quick Look needs GNOME Sushi. Install it with: sudo apt install gnome-sushi"
+  fi
+fi
+
+# 6. Login screen (opt-in): built as this user, then one sudo copy with a backup of the original
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on gdm; then
+  echo ""
+  log_step "Installing the macKali login screen (asks for your password once)..."
+  GDM_CMD=("$SCRIPT_DIR/providers/gdm-provider.sh" "--install")
+  [ "$DRY_RUN" = true ] && GDM_CMD+=("--dry-run")
+  "${GDM_CMD[@]}" || log_warn "Login screen skipped; the rest of macKali is installed."
 fi
 
 echo ""
@@ -296,7 +404,7 @@ log_success "macKali installation tasks completed!"
 echo ""
 echo "Next Steps:"
 echo "  - Check extension status:  ./scripts/extensions-manager.sh --status"
-echo "  - Revert dock settings:    ./scripts/extensions-manager.sh --dock-revert"
+echo "  - Revert extensions:       ./scripts/extensions-manager.sh --restore"
 echo "  - Check appearance status: ./scripts/appearance.sh --status"
 echo "  - Revert appearance:       ./scripts/appearance.sh --revert"
 echo "  - Restore desktop anytime: ./scripts/restore.sh"

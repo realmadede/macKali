@@ -1,0 +1,11 @@
+[package]
+name = "mackali-settings"
+description = "macKali Settings app (GTK4 + libadwaita)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.10" }
+adw = { package = "libadwaita", version = "0.8", features = ["v1_6"] }

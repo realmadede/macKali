@@ -21,8 +21,40 @@ permissions:
   contents: write
 
 jobs:
+  build-rust:
+    name: Build x86_64 Rust Tools (mackalid & mackali-settings)
+    runs-on: ubuntu-latest
+    container:
+      image: kalilinux/kali-rolling
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust & GTK4/libadwaita build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            cargo rustc pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev ca-certificates
+
+      - name: Test and build release binaries
+        run: |
+          cd rust
+          cargo test --quiet
+          cargo build --release -p mackalid -p mackali-settings
+          ls -lh target/release/mackalid target/release/mackali-settings
+
+      - name: Upload built x86_64 Rust binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: mackali-rust-x86_64
+          path: |
+            rust/target/release/mackalid
+            rust/target/release/mackali-settings
+          retention-days: 1
+
   build-verify-release:
     name: Build, Verify & Package Release
+    needs: build-rust
     runs-on: ubuntu-latest
     env:
       RELEASE_VERSION: ""
@@ -43,7 +75,21 @@ jobs:
       - name: Install system testing tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dconf-cli libglib2.0-bin jq dbus-x11 gsettings-desktop-schemas
+          sudo apt-get install -y dconf-cli libglib2.0-bin jq dbus-x11 gsettings-desktop-schemas \
+            libglib2.0-dev pkg-config desktop-file-utils
+
+      - name: Download built x86_64 Rust binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: mackali-rust-x86_64
+          path: rust/target/release
+
+      - name: Restore executable permissions on Rust binaries
+        run: chmod +x rust/target/release/mackalid rust/target/release/mackali-settings
+
+      - name: Build and unit-test mackalid on test runner (warms offline crate cache)
+        if: hashFiles('rust/Cargo.toml') != ''
+        run: cd rust && cargo test --quiet -p mackalid
 
       - name: Validate version consistency
         id: version-check
@@ -91,6 +137,14 @@ jobs:
           echo "release_version=${AUTHORITATIVE_VER}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Check GNOME Shell extension syntax & schema
+        if: hashFiles('shell-extension/**/extension.js') != ''
+        run: |
+          find shell-extension -name '*.js' -print0 | while IFS= read -r -d '' f; do
+            node --input-type=module --check < "$f" || { echo "::error file=$f::syntax error"; exit 1; }
+          done
+          glib-compile-schemas --strict --dry-run shell-extension/*/schemas
 
       - name: Verify shell script permissions & syntax
         run: |
@@ -140,10 +194,42 @@ jobs:
             exit 1
           fi
 
+          echo "Extracting release notes from CHANGELOG.md for ${RELEASE_VERSION}..."
+          python3 - "${RELEASE_VERSION}" > release-notes.md <<'PYEOF'
+import re, sys
+ver = sys.argv[1]
+text = open("CHANGELOG.md", encoding="utf-8").read()
+m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, flags=re.M | re.S)
+if m:
+    print(m.group(1).strip())
+PYEOF
+
           echo "Creating GitHub Release $RELEASE_TAG linked to commit $GITHUB_SHA..."
-          gh release create "$RELEASE_TAG" dist/* \
-            --target "$GITHUB_SHA" \
-            --title "macKali $RELEASE_TAG" \
-            --generate-notes \
-            $DRAFT_FLAG \
-            $PRERELEASE_FLAG
+          if [ -s release-notes.md ]; then
+            cat >> release-notes.md <<EOF
+
+---
+
+### Download & Verify
+\`\`\`bash
+curl -sLO "https://github.com/realmadede/macKali/releases/download/${RELEASE_TAG}/macKali-${RELEASE_TAG}.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/${RELEASE_TAG}/SHA256SUMS"
+sha256sum -c SHA256SUMS
+tar -xzf "macKali-${RELEASE_TAG}.tar.gz" && cd "macKali-${RELEASE_TAG}"
+./install.sh --interactive
+\`\`\`
+EOF
+            gh release create "$RELEASE_TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "macKali $RELEASE_TAG" \
+              --notes-file release-notes.md \
+              $DRAFT_FLAG \
+              $PRERELEASE_FLAG
+          else
+            gh release create "$RELEASE_TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "macKali $RELEASE_TAG" \
+              --generate-notes \
+              $DRAFT_FLAG \
+              $PRERELEASE_FLAG
+          fi

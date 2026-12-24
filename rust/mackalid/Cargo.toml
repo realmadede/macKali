@@ -1,0 +1,11 @@
+[package]
+name = "mackalid"
+description = "macKali background helper: follows GNOME's light/dark setting for MacTahoe themes and libadwaita CSS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gio = "0.21"
+glib = "0.21"

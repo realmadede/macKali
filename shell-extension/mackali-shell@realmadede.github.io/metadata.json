@@ -1,0 +1,10 @@
+{
+  "uuid": "mackali-shell@realmadede.github.io",
+  "name": "macKali Shell",
+  "description": "macOS-style menu bar for Kali GNOME: logo menu, the focused app's name and menu, and the Dynamic Island.",
+  "shell-version": ["50"],
+  "url": "https://github.com/realmadede/macKali",
+  "settings-schema": "org.gnome.shell.extensions.mackali-shell",
+  "version": 1,
+  "version-name": "2.0.0"
+}

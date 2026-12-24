@@ -1,20 +1,27 @@
-# GNOME Extensions Documentation & Integration Architecture (Phase 3)
+# GNOME Extensions Documentation & Integration Architecture
 
-This document provides comprehensive technical documentation for the GNOME Shell extension and dock integration foundation implemented in **macKali Phase 3**.
+This document provides technical documentation for the GNOME Shell extension ecosystem integrated in **macKali v2**.
 
 ---
 
 ## 1. Supported Extensions & Upstream Metadata
 
-macKali integrates five optional, upstream-maintained GNOME Shell extensions to provide a high-polish macOS desktop experience while strictly preserving Kali Linux functionality.
+macKali v2 installs pinned, verified GNOME Shell extensions from [`profiles/default.json`](../profiles/default.json) while strictly preserving Kali Linux functionality and pinned apps.
 
-| Extension Name | UUID | Upstream Author | License | EGO PK | GNOME 50 Verified Release | Wayland Compatible |
-| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Dash to Dock** | `dash-to-dock@micxgx.gmail.com` | micheleg | GPL-2.0-or-later | 307 | v110 (tag 76105) | **Yes** |
-| **Blur My Shell** | `blur-my-shell@aunetx` | aunetx | GPL-3.0-or-later | 3193 | v75 (tag 76297) | **Yes** |
-| **Compiz Alike Magic Lamp Effect** | `compiz-alike-magic-lamp-effect@hermes83.github.com` | hermes83 | GPL-3.0-or-later | 3740 | v25 (tag 76122) | **Yes** |
-| **Compiz Windows Effect** | `compiz-windows-effect@hermes83.github.com` | hermes83 | GPL-3.0-or-later | 3210 | v33 (tag 76121) | **Yes** |
-| **Desktop Cube** | `desktop-cube@schneegans.github.com` | Simon Schneegans | GPL-3.0-or-later | 4648 | v35 (tag 76156) | **Yes** |
+| Extension Name | UUID | Source / Pin | License | Default in v2 | Wayland |
+| :--- | :--- | :--- | :--- | :---: | :---: |
+| **macKali Shell** (Menu Bar + Dynamic Island) | `mackali-shell@realmadede.github.io` | Bundled in repo | GPL-3.0 | **On** | **Yes** |
+| **GlideDock** | `glidedock@bquangthien25.github.io` | GitHub pinned commit | GPL-2.0+ | **On** | **Yes** |
+| **MacOs Control Center** | `macos-control-center@keyunge.dev` | GitHub pinned release zip (SHA-256) | GPL-3.0 | **On** | **Yes** |
+| **Blur My Shell** | `blur-my-shell@aunetx` | EGO #3193 | GPL-3.0-or-later | **On** | **Yes** |
+| **Rounded Window Corners Reborn** | `rounded-window-corners@fxgn` | EGO #7048 | GPL-3.0 | **On** | **Yes** |
+| **Compiz Alike Magic Lamp Effect** | `compiz-alike-magic-lamp-effect@hermes83.github.com` | EGO #3740 | GPL-3.0-or-later | **On** | **Yes** |
+| **Compiz Windows Effect** | `compiz-windows-effect@hermes83.github.com` | EGO #3210 | GPL-3.0-or-later | Opt-in (`--with wobbly`) | **Yes** |
+| **Desktop Cube** | `desktop-cube@schneegans.github.com` | EGO #4648 | GPL-3.0-or-later | Opt-in (`--with cube`) | **Yes** |
+| **Dash to Dock** *(v1 legacy)* | `dash-to-dock@micxgx.gmail.com` | EGO #307 | GPL-2.0-or-later | Replaced by GlideDock | **Yes** |
+
+> [!NOTE]
+> When `mackali-shell` is installed, Kali's `apps-menu`, `places-menu`, `system-monitor`, and `Vitals` extensions are recorded in `disabled_by_mackali` and cleanly re-enabled on uninstall.
 
 ---
 
@@ -56,36 +63,16 @@ When Kali Linux Rolling updates GNOME Shell:
 
 ---
 
-## 3. Presets & Opt-in Policy
+## 3. Single Profile & Opt-in Policy (v2)
 
-macKali implements three carefully gated presets:
-
-```
-+-------------------------------------------------------------------------+
-| macKali Presets Architecture                                           |
-+-------------------------------------------------------------------------+
-| [Minimal]                                                               |
-|   ├── WhiteSur Cursors + macOS Appearance Foundation (Themes/Wallpapers)|
-|   └── Dash to Dock: macOS bottom-centered dock layout                   |
-+-------------------------------------------------------------------------+
-| [Balanced] (Recommended)                                                |
-|   ├── All Minimal components                                            |
-|   ├── Blur My Shell: Frosted glass panel & overview blur                |
-|   └── Magic Lamp: Optional opt-in only (--with-magic-lamp)              |
-+-------------------------------------------------------------------------+
-| [Full]                                                                  |
-|   ├── All Balanced components                                           |
-|   ├── Compiz Windows Effect: Optional opt-in only (--with-wobbly)       |
-|   └── Desktop Cube: Experimental opt-in only (--with-cube)              |
-+-------------------------------------------------------------------------+
-```
-
-> [!IMPORTANT]
-> Extensions are never force-enabled simply because a user selects a higher preset tier. Experimental or GPU-heavy animations (Magic Lamp, Wobbly Windows, Desktop Cube) require explicit user opt-in flags.
+macKali v2 replaces the old `minimal` / `balanced` / `full` tiers with one profile (`profiles/default.json`):
+- **Enabled by default**: MacTahoe look & cursors, Apple fonts, `mackali-shell` (menu bar + Dynamic Island), GlideDock, MacOs Control Center, Blur My Shell, Rounded Window Corners, Quick Look check, and Magic Lamp minimize.
+- **Opt-in (`--with <id>` or macKali Settings)**: `liquid-glass`, `gdm` (login screen), `wobbly`, and `cube`.
+- Legacy `--preset minimal|balanced|full` flags print a deprecation notice and apply the default v2 profile.
 
 ---
 
-## 4. Dash to Dock macOS Layout
+## 4. Dock Layout (GlideDock in v2; Dash to Dock in v1)
 
 macKali provides an authentic macOS dock configuration applied via dconf:
 

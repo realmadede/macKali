@@ -7,6 +7,9 @@ website/dist/
 *.tar.gz
 SHA256SUMS
 
+# Apple assets imported for personal use only (never commit)
+/local-assets/
+
 # Python cache
 __pycache__/
 *.py[cod]
@@ -19,3 +22,9 @@ __pycache__/
 
 # Local GitHub Ruleset configuration file (do not track)
 /rulesets.json
+
+# Rust build output
+/rust/target/
+
+# Preview screenshots can show local Apple wallpapers: never commit them
+mackali-preview*.png

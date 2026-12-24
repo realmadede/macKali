@@ -2,7 +2,13 @@
 
 ## Overview
 
-**macKali** is a modular macOS-inspired customization framework designed for Kali Linux and GNOME desktop environments. Built upon the original WhiteSur cursor theme, macKali structures desktop customization into cohesive, maintainable layers: themes, extensions, configuration templates, automation scripts, and documentation.
+**macKali v2** transforms Kali Linux GNOME into a macOS Tahoe desktop using three clean, purpose-built layers:
+
+1. **Bash Engine (`install.sh`, `scripts/`)**: Rootless installation, TUI wizard, backups, scoped uninstall, compatibility checks, and asset providers — zero Rust toolchain needed for release-archive users.
+2. **GNOME Shell Extension (`shell-extension/`)**: Written in GJS (ES modules, required by GNOME Shell) for the top menu bar, logo menu, focused app menu, Dynamic Island, Control Center far-right placement, menu bar auto-hide, and standalone menu bar clipboard fallback.
+3. **Rust Tools (`rust/`)**:
+   - **`mackalid`**: Lightweight systemd user service watching `org.gnome.desktop.interface color-scheme` to keep MacTahoe GTK/shell themes, icon overlays, and `~/.config/gtk-4.0/gtk.css` libadwaita imports in sync.
+   - **`mackali-settings`**: Native GTK4 + libadwaita Settings application with live GSettings bindings and asynchronous maintenance actions.
 
 ---
 
@@ -10,100 +16,57 @@
 
 ```
 macKali/
-├── assets/                     # Screenshots, previews, and artwork
-│   ├── preview.png             # Master WhiteSur cursor preview
-│   └── README.md
-├── build.sh                    # Root build wrapper (delegates to themes/cursors/build.sh)
-├── install.sh                  # Root installer wrapper (backward-compatible)
-├── LICENSE                     # GNU General Public License v3.0
-├── README.md                   # Project overview, quickstart, and roadmap
-├── config/                     # GNOME settings templates (dconf / gsettings)
-│   ├── animations/             # Compiz windows, magic lamp, and desktop cube settings
-│   ├── dock/                   # Dash to Dock macOS-style configuration
-│   ├── gnome/                  # Interface, window manager button layout, fonts
-│   ├── keybindings/            # macOS-like keyboard navigation shortcuts
-│   └── README.md
-├── docs/                       # Project documentation
-│   ├── architecture.md         # Repository organization and architecture
-│   ├── installation.md         # Automated and manual installation workflows
-│   ├── manual-configuration.md # Step-by-step manual setup instructions
-│   ├── extensions.md           # GNOME extension manifests and compatibility
-│   ├── customization.md        # Customizing themes, dock, and presets
-│   └── troubleshooting.md      # Diagnostics and issue resolution
-├── extensions/                 # Extension manifests, schema, and presets
-│   ├── manifest-schema.json    # JSON Schema for extension verification
-│   ├── manifests/              # Verified metadata for target extensions
-│   │   ├── blur-my-shell.json
-│   │   ├── compiz-alike-magic-lamp-effect.json
-│   │   ├── compiz-windows-effect.json
-│   │   ├── dash-to-dock.json
-│   │   └── desktop-cube.json
-│   ├── presets/                # Modular installation presets
-│   │   ├── minimal.json
-│   │   ├── balanced.json
-│   │   └── full.json
-│   └── README.md
-├── scripts/                    # Automation and management scripts
-│   ├── appearance.sh           # Master appearance engine (themes, icons, wallpapers, light/dark)
-│   ├── backup.sh               # Timestamped dconf/gsettings backup utility
-│   ├── compat-check.sh         # Non-destructive environment and version checker
-│   ├── install.sh              # Central installer engine
-│   ├── restore.sh              # Rollback and backup restoration tool
-│   ├── uninstall.sh            # Asset removal and cleanup tool
-│   ├── README.md
-│   ├── lib/
-│   │   └── common.sh           # Shared shell helper functions and logging
-│   └── providers/              # Modular asset and provider drivers
-│       ├── gtk-provider.sh     # WhiteSur GTK & Shell user-space installer
-│       ├── icon-provider.sh    # WhiteSur Icon theme user-space installer
-│       └── wallpaper-provider.sh # 4K wallpaper installer and downloader
-└── themes/                     # Visual assets and theme packages
-    ├── cursors/                # WhiteSur cursor sources, build scripts, and compiled dist
-    │   ├── build.sh            # X11/SVG cursor build compiler
-    │   ├── install.sh          # Cursor installation utility
-    │   ├── preview.png
-    │   ├── dist/               # Compiled binary xcursors and scalable SVGs
-    │   ├── src/                # SVG vectors and hotspot definitions
-    │   └── README.md
-    ├── gtk/                    # GTK theme provider manifest and documentation
-    │   ├── theme-provider.json
-    │   └── README.md
-    ├── icons/                  # Icon theme provider manifest and documentation
-    │   ├── icon-provider.json
-    │   └── README.md
-    ├── shell/                  # GNOME Shell theme provider manifest and documentation
-    │   ├── theme-provider.json
-    │   └── README.md
-    └── wallpapers/             # Bundled 4K wallpapers and provider manifest
-        ├── macOS-macKali-Light.png
-        ├── macOS-macKali-Dark.png
-        ├── wallpaper-provider.json
-        └── README.md
+├── install.sh / build.sh               # Root entry points (v2 flags + legacy cursor build)
+├── VERSION                             # Single authoritative version source
+├── profiles/
+│   └── default.json                    # Single v2 profile and component defaults
+├── shell-extension/
+│   └── mackali-shell@realmadede.github.io/
+│       ├── extension.js                # Entry point: menu bar, island, clipboard fallback, topbar
+│       ├── menubar.js                  # Logo menu & focused app menu
+│       ├── topbar.js                   # Control Center far-right guard & menu bar auto-hide
+│       ├── island/                     # Dynamic Island (island.js, activities.js, tabs.js, extras.js)
+│       ├── schemas/                    # Compiled GSettings schema
+│       └── stylesheet.css              # Menu bar & Dynamic Island styling
+├── rust/
+│   ├── Cargo.toml                      # Cargo workspace
+│   ├── mackalid/                       # Light/dark follower daemon + unit tests
+│   └── mackali-settings/               # GTK4 + libadwaita Settings app (multi-window, 8 pages)
+├── scripts/
+│   ├── install.sh                      # Profile-driven installer engine
+│   ├── tui-installer.sh                # Whiptail / dialog / plain-ANSI interactive checklist
+│   ├── appearance.sh                   # Appearance, fonts, sounds, traffic lights & snapshots
+│   ├── extensions-manager.sh           # Pinned EGO/GitHub/git/bundled extension manager
+│   ├── compat-check.sh                 # 4-tier GNOME compatibility engine
+│   ├── backup.sh / restore.sh          # Timestamped dconf/gsettings snapshots
+│   ├── uninstall.sh                    # Scoped reversal, full restore, or nuclear purge
+│   ├── package-release.sh              # Reproducible tarball & SHA256SUMS packager
+│   ├── dev/gen-traffic-lights.py       # Single source generator for GTK3, GTK4 & Firefox CSS
+│   └── providers/                      # mactahoe, apple-assets, gdm, mackalid, logo, wallpaper, gtk, icon, qt
+├── extensions/
+│   ├── manifest-schema.json            # Manifest schema (EGO, GitHub zip, git commit, bundled)
+│   └── manifests/                      # Pinned manifests for GlideDock, CC, Blur, Corners, Shell, Compiz
+├── config/
+│   ├── gnome/                          # GTK3/GTK4 traffic lights CSS & base dconf templates
+│   ├── firefox/                        # Firefox circular traffic lights CSS
+│   ├── blur/                           # Blur My Shell & Liquid Glass dconf presets
+│   ├── dock/                           # GlideDock (v2) & Dash to Dock (legacy) dconf templates
+│   ├── control-center/                 # MacOs-CC-Gnome default pairing
+│   ├── rounded/                        # Rounded Window Corners config (including maximized windows)
+│   ├── shell/                          # MacTahoe 24px panel overrides
+│   ├── icons/                          # Optional local Golden Gate app icon map
+│   └── animations/                     # Magic Lamp, Wobbly Windows, Desktop Cube configs
+├── themes/                             # Bundled 4K day/night wallpapers & WhiteSur cursors
+├── docs/                               # User & architecture guides
+└── tests/                              # 89-test sandboxed test suite + headless GNOME preview helper
 ```
 
 ---
 
 ## Architectural Principles
 
-### 1. User-Level Preference
-System-wide modifications require root access and risk interfering with Kali Linux package updates. macKali defaults to user-level paths:
-- Icons & Cursors: `~/.local/share/icons/`
-- Themes: `~/.local/share/themes/`
-- Extensions: `~/.local/share/gnome-shell/extensions/`
-- Configuration: user `dconf` database via `gsettings`
-
-### 2. Backup Before Modification
-The script `scripts/backup.sh` captures current desktop and shell dconf dumps prior to applying configurations, guaranteeing one-command rollback via `scripts/restore.sh`.
-
-### 3. Preserved Cursor Heritage
-The foundational WhiteSur cursor build pipeline (`themes/cursors/src` -> `themes/cursors/dist`) is completely preserved. The build and installation scripts function autonomously within `themes/cursors/` while maintaining root-level wrappers (`./build.sh` and `./install.sh`).
-
-### 4. Explicit Compatibility & Verification
-Extension UUIDs and compatibility ranges are verified against upstream source repositories. Manifests use a formal schema (`extensions/manifest-schema.json`) where tested vs. declared versions are explicitly delineated.
-
-### 5. Dynamic Forward-Compatibility & Component Independence
-macKali does not treat desktop customization as one monolithic block tied to a single GNOME Shell version.
-- **Independent Component Hierarchy**: The 10 desktop components are divided into Universal Components (wallpapers, cursors, icons, GTK themes) that operate across all modern GNOME versions, and Shell-Coupled Components (extensions) that are evaluated dynamically against the running GNOME Shell major version.
-- **Four-Tier Classification**: Components are classified as `VERIFIED_COMPATIBLE`, `REPORTED_COMPATIBLE`, `UNSUPPORTED`, or `COMPATIBILITY_UNKNOWN`. Unknown compatibility is never treated as verified.
-- **Graceful Partial Installation**: If an extension is unverified or unsupported on a newer or older GNOME version, macKali skips the extension safely while continuing to apply all other compatible components.
-- **Rolling-Release Resilience**: Detects GNOME upgrades automatically, provides non-destructive compatibility re-checks, and never modifies system APT packages or downgrades GNOME.
+1. **Rootless by Default**: Themes, icons, fonts, sounds, extensions, and binaries install under `~/.local/` and `~/.config/`. Only the opt-in GDM login screen (`gdm-provider.sh`) builds the `.gresource` as your user and uses a single elevation step to back up and copy it.
+2. **Pinned & Verified Upstream Components**: Third-party archives and commits (MacTahoe, GlideDock, MacOs-CC-Gnome, EGO extensions) are pinned and SHA-256 verified before installation.
+3. **Zero Proprietary Redistribution**: Apple fonts, sounds, wallpapers, and icons are never committed to Git or bundled in releases. `apple-assets-provider.sh` fetches SF Pro/SF Mono directly from Apple onto the user's machine or imports user-supplied local assets.
+4. **Scoped Reversibility & Hardened Dry-Run**: Every modified setting records a pre-macKali baseline snapshot so `uninstall.sh` reverses only macKali's changes while keeping unrelated user tweaks intact. `--dry-run` is regression-tested to modify zero files and zero settings.
+5. **Forward-Compatible GNOME Detection**: Extensions are evaluated independently across four tiers (`VERIFIED_COMPATIBLE`, `REPORTED_COMPATIBLE`, `UNSUPPORTED`, `COMPATIBILITY_UNKNOWN`) so an incompatible extension on a future GNOME release never blocks the rest of the desktop setup.

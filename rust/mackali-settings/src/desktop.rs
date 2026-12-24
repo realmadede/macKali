@@ -1,0 +1,551 @@
+//! Desktop-wide helpers for macKali Settings: window buttons, wallpapers, theme family,
+//! GTK4/libadwaita toggle, fonts & sounds, GDM login screen status, and script runner.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use gtk::gio;
+use gtk::glib;
+use gtk::prelude::*;
+
+use crate::ext;
+
+// ---------------------------------------------------------------------------- window buttons
+
+/// macOS order on the left (macKali's default), or mirrored on the right.
+pub const LAYOUT_LEFT: &str = "close,minimize,maximize:";
+pub const LAYOUT_RIGHT: &str = ":minimize,maximize,close";
+
+/// True when the close button is on the left of the title.
+pub fn buttons_on_left(layout: &str) -> bool {
+    let left = layout.split(':').next().unwrap_or("");
+    left.split(',').any(|b| b.trim() == "close")
+}
+
+/// Set the side for GNOME (mutter + GTK via the portal) and in the GTK settings.ini files macKali
+/// wrote, so GTK3/GTK4 apps that read those files agree.
+pub fn set_buttons_side(wm: &gio::Settings, left: bool) {
+    let layout = if left { LAYOUT_LEFT } else { LAYOUT_RIGHT };
+    if wm.string("button-layout") != layout {
+        let _ = wm.set_string("button-layout", layout);
+    }
+    for version in ["gtk-3.0", "gtk-4.0"] {
+        let path = glib::user_config_dir().join(version).join("settings.ini");
+        let Ok(content) = std::fs::read_to_string(&path) else { continue };
+        if let Some(next) = rewrite_decoration_layout(&content, layout) {
+            write_atomic(&path, &next);
+        }
+    }
+}
+
+/// Replace an existing key=value line in an INI file; files without the key are left alone.
+pub fn rewrite_ini_key(content: &str, target_key: &str, value: &str) -> Option<String> {
+    let mut changed = false;
+    let lines: Vec<String> = content
+        .lines()
+        .map(|line| {
+            let key = line.split('=').next().unwrap_or("").trim();
+            if key == target_key {
+                let next = format!("{target_key}={value}");
+                if line.trim() != next {
+                    changed = true;
+                }
+                next
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    changed.then(|| {
+        let mut out = lines.join("\n");
+        if content.ends_with('\n') {
+            out.push('\n');
+        }
+        out
+    })
+}
+
+pub fn rewrite_decoration_layout(content: &str, layout: &str) -> Option<String> {
+    rewrite_ini_key(content, "gtk-decoration-layout", layout)
+}
+
+fn write_atomic(path: &Path, content: &str) -> bool {
+    let tmp = path.with_extension("mackali.tmp");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::write(&tmp, content).and_then(|_| std::fs::rename(&tmp, path)).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        eprintln!("mackali-settings: cannot update {}", path.display());
+        return false;
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------- GTK4 / libadwaita
+
+pub const LIBADWAITA_BEGIN: &str = "/* === BEGIN MACKALI LIBADWAITA === */";
+pub const LIBADWAITA_END: &str = "/* === END MACKALI LIBADWAITA === */";
+
+pub fn gtk4_css_path() -> PathBuf {
+    glib::user_config_dir().join("gtk-4.0/gtk.css")
+}
+
+/// True when the MacTahoe libadwaita CSS files exist on disk.
+pub fn libadwaita_assets_installed() -> bool {
+    let base = glib::user_config_dir().join("gtk-4.0/mackali");
+    base.join("Dark/gtk.css").is_file() || base.join("Light/gtk.css").is_file()
+}
+
+pub fn gtk4_libadwaita_enabled_in(content: &str) -> bool {
+    content.contains(LIBADWAITA_BEGIN) && content.contains(LIBADWAITA_END)
+}
+
+/// Add or remove ONLY macKali's libadwaita @import block while keeping traffic lights and user CSS.
+pub fn rewrite_libadwaita_block(content: &str, enable: bool, dark: bool) -> Option<String> {
+    let variant = if dark { "Dark" } else { "Light" };
+    let block = format!(
+        "{LIBADWAITA_BEGIN}\n@import url(\"mackali/{variant}/gtk.css\");\n{LIBADWAITA_END}\n"
+    );
+    let has_block = gtk4_libadwaita_enabled_in(content);
+    if !enable {
+        if !has_block {
+            return None;
+        }
+        let start = content.find(LIBADWAITA_BEGIN)?;
+        let end_marker = start + content[start..].find(LIBADWAITA_END)?;
+        let mut after = end_marker + LIBADWAITA_END.len();
+        if content[after..].starts_with('\n') {
+            after += 1;
+        }
+        let mut out = String::new();
+        out.push_str(&content[..start]);
+        out.push_str(&content[after..]);
+        Some(out.trim_start_matches('\n').to_string())
+    } else {
+        if has_block {
+            return None;
+        }
+        let rest = content.trim_start_matches('\n');
+        if rest.is_empty() {
+            Some(block)
+        } else {
+            Some(format!("{block}\n{rest}"))
+        }
+    }
+}
+
+pub fn gtk4_libadwaita_is_enabled() -> bool {
+    std::fs::read_to_string(gtk4_css_path())
+        .map(|c| gtk4_libadwaita_enabled_in(&c))
+        .unwrap_or(false)
+}
+
+pub fn set_gtk4_libadwaita_enabled(enable: bool, dark: bool) -> bool {
+    let path = gtk4_css_path();
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    let Some(next) = rewrite_libadwaita_block(&content, enable, dark) else {
+        return true;
+    };
+    write_atomic(&path, &next)
+}
+
+// ---------------------------------------------------------------------------- Theme family (MacTahoe / WhiteSur)
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThemeFamily {
+    MacTahoe,
+    WhiteSur,
+}
+
+impl ThemeFamily {
+    pub fn label(self) -> &'static str {
+        match self {
+            ThemeFamily::MacTahoe => "MacTahoe",
+            ThemeFamily::WhiteSur => "WhiteSur",
+        }
+    }
+
+    pub fn gtk_name(self, dark: bool) -> &'static str {
+        match (self, dark) {
+            (ThemeFamily::MacTahoe, true) => "MacTahoe-Dark",
+            (ThemeFamily::MacTahoe, false) => "MacTahoe-Light",
+            (ThemeFamily::WhiteSur, true) => "WhiteSur-Dark",
+            (ThemeFamily::WhiteSur, false) => "WhiteSur-Light",
+        }
+    }
+}
+
+fn theme_exists(name: &str) -> bool {
+    let user = glib::user_data_dir().join("themes").join(name);
+    if user.is_dir() {
+        return true;
+    }
+    glib::system_data_dirs().iter().any(|d| d.join("themes").join(name).is_dir())
+}
+
+pub fn installed_theme_families() -> Vec<ThemeFamily> {
+    let mut out = Vec::new();
+    for fam in [ThemeFamily::MacTahoe, ThemeFamily::WhiteSur] {
+        if theme_exists(fam.gtk_name(true)) || theme_exists(fam.gtk_name(false)) {
+            out.push(fam);
+        }
+    }
+    out
+}
+
+pub fn detect_theme_family(current_gtk: &str) -> Option<ThemeFamily> {
+    if current_gtk.starts_with("MacTahoe") {
+        Some(ThemeFamily::MacTahoe)
+    } else if current_gtk.starts_with("WhiteSur") {
+        Some(ThemeFamily::WhiteSur)
+    } else {
+        None
+    }
+}
+
+pub fn apply_theme_family(iface: &gio::Settings, family: ThemeFamily) {
+    let dark = iface.string("color-scheme") == "prefer-dark";
+    let theme = family.gtk_name(dark);
+    if iface.string("gtk-theme") != theme {
+        let _ = iface.set_string("gtk-theme", theme);
+    }
+    if let Some(ut) = ext::settings(
+        "user-theme@gnome-shell-extensions.gcampax.github.com",
+        "org.gnome.shell.extensions.user-theme",
+    ) {
+        if ut.string("name") != theme {
+            let _ = ut.set_string("name", theme);
+        }
+    }
+    if let Some(cc) = ext::settings(
+        "macos-control-center@keyunge.dev",
+        "org.gnome.shell.extensions.macos-control-center",
+    ) {
+        let _ = cc.set_string("light-gtk-theme", family.gtk_name(false));
+        let _ = cc.set_string("dark-gtk-theme", family.gtk_name(true));
+        let _ = cc.set_string("light-shell-theme", family.gtk_name(false));
+        let _ = cc.set_string("dark-shell-theme", family.gtk_name(true));
+    }
+    for version in ["gtk-3.0", "gtk-4.0"] {
+        let path = glib::user_config_dir().join(version).join("settings.ini");
+        let Ok(content) = std::fs::read_to_string(&path) else { continue };
+        if let Some(next) = rewrite_ini_key(&content, "gtk-theme-name", theme) {
+            write_atomic(&path, &next);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------- wallpapers
+
+pub struct WallpaperPair {
+    pub name: &'static str,
+    pub light: String,
+    pub dark: String,
+}
+
+fn backgrounds() -> PathBuf {
+    glib::user_data_dir().join("backgrounds/macKali")
+}
+
+fn first_existing(candidates: &[PathBuf]) -> Option<String> {
+    candidates.iter().find(|p| p.is_file()).map(|p| format!("file://{}", p.display()))
+}
+
+/// The pairs that are installed on this machine: macKali's own, and Apple's Tahoe
+/// (4K day/night when you added them, else the smaller copies).
+pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
+    let dir = backgrounds();
+    let apple = dir.join("apple");
+    let mut pairs = Vec::new();
+    if let (Some(light), Some(dark)) = (
+        first_existing(&[dir.join("macOS-macKali-Light.png")]),
+        first_existing(&[dir.join("macOS-macKali-Dark.png")]),
+    ) {
+        pairs.push(WallpaperPair { name: "macKali", light, dark });
+    }
+    if let (Some(light), Some(dark)) = (
+        first_existing(&[apple.join("tahoe-day.jpg"), apple.join("tahoe-claro.jpg")]),
+        first_existing(&[apple.join("tahoe-night.jpg"), apple.join("tahoe-escuro.jpg")]),
+    ) {
+        pairs.push(WallpaperPair { name: "Tahoe", light, dark });
+    }
+    pairs
+}
+
+/// Apply a pair. Control Center re-applies its own light/dark wallpaper keys on every switch, so
+/// they are set too, or it would put the previous wallpaper back.
+pub fn set_wallpaper(background: &gio::Settings, pair: &WallpaperPair) {
+    let set = |s: &gio::Settings, key: &str, value: &str| {
+        if s.string(key) != value {
+            let _ = s.set_string(key, value);
+        }
+    };
+    set(background, "picture-uri", &pair.light);
+    set(background, "picture-uri-dark", &pair.dark);
+    if let Some(cc) = ext::settings(
+        "macos-control-center@keyunge.dev",
+        "org.gnome.shell.extensions.macos-control-center",
+    ) {
+        set(&cc, "light-wallpaper", &pair.light);
+        set(&cc, "dark-wallpaper", &pair.dark);
+    }
+}
+
+// ---------------------------------------------------------------------------- Fonts & Sounds
+
+pub fn font_installed(family: &str) -> bool {
+    Command::new("fc-list")
+        .args([":", "family"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            let out = String::from_utf8_lossy(&o.stdout);
+            out.lines().any(|line| line.split(',').any(|p| p.trim().eq_ignore_ascii_case(family)))
+        })
+        .unwrap_or(false)
+}
+
+pub fn apply_font_preset(iface: &gio::Settings, wm: Option<&gio::Settings>, apple: bool) {
+    if apple {
+        let _ = iface.set_string("font-name", "SF Pro Text 11");
+        let _ = iface.set_string("document-font-name", "SF Pro Text 11");
+        if font_installed("SF Mono") {
+            let _ = iface.set_string("monospace-font-name", "SF Mono 11");
+        }
+        if let Some(wm) = wm {
+            let _ = wm.set_string("titlebar-font", "SF Pro Display Bold 11");
+        }
+    } else {
+        let ui = if font_installed("Inter") { "Inter 11" } else { "Cantarell 11" };
+        let title = if font_installed("Inter") { "Inter Bold 11" } else { "Cantarell Bold 11" };
+        let mono = if font_installed("JetBrains Mono") {
+            "JetBrains Mono 11"
+        } else {
+            "Monospace 11"
+        };
+        let _ = iface.set_string("font-name", ui);
+        let _ = iface.set_string("document-font-name", ui);
+        let _ = iface.set_string("monospace-font-name", mono);
+        if let Some(wm) = wm {
+            let _ = wm.set_string("titlebar-font", title);
+        }
+    }
+}
+
+pub fn available_sound_themes(current: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut dirs = vec![glib::user_data_dir().join("sounds")];
+    for d in glib::system_data_dirs() {
+        dirs.push(d.join("sounds"));
+    }
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.join("index.theme").is_file() {
+                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                    if !found.iter().any(|x| x == name) {
+                        found.push(name.to_string());
+                    }
+                }
+            }
+        }
+    }
+    if !current.is_empty() && !found.iter().any(|x| x == current) {
+        found.push(current.to_string());
+    }
+    found.sort_by(|a, b| {
+        let rank = |s: &str| match s {
+            "macOS" => 0,
+            "freedesktop" => 1,
+            _ => 2,
+        };
+        rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
+    });
+    found
+}
+
+// ---------------------------------------------------------------------------- Login Screen (GDM) & scripts
+
+const GDM_GRESOURCE: &str = "/usr/share/gnome-shell/gnome-shell-theme.gresource";
+const GDM_MARKER: &str = "/org/gnome/shell/theme/mackali-login.txt";
+
+pub fn gdm_present() -> bool {
+    glib::find_program_in_path("gdm3").is_some()
+        || glib::find_program_in_path("gdm").is_some()
+        || Path::new("/usr/sbin/gdm3").is_file()
+        || Path::new("/usr/sbin/gdm").is_file()
+}
+
+pub fn gdm_theme_installed() -> bool {
+    Command::new("gresource")
+        .args(["list", GDM_GRESOURCE])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim() == GDM_MARKER))
+        .unwrap_or(false)
+}
+
+pub fn mactahoe_shell_installed() -> bool {
+    glib::user_data_dir()
+        .join("themes/MacTahoe-Dark/gnome-shell/gnome-shell.css")
+        .is_file()
+}
+
+/// Locate the macKali checkout/release directory from ~/.config/macKali/install-root.
+pub fn install_root() -> Option<PathBuf> {
+    let marker = glib::user_config_dir().join("macKali/install-root");
+    if let Ok(raw) = std::fs::read_to_string(&marker) {
+        let p = PathBuf::from(raw.trim());
+        if p.join("scripts/install.sh").is_file() {
+            return Some(p);
+        }
+    }
+    // Fallback when running directly from cargo build inside the repo
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors() {
+            if ancestor.join("scripts/install.sh").is_file() {
+                return Some(ancestor.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
+pub fn find_script(rel: &str) -> Option<PathBuf> {
+    let p = install_root()?.join(rel);
+    p.is_file().then_some(p)
+}
+
+pub struct ScriptOutput {
+    pub success: bool,
+    pub text: String,
+}
+
+/// Strip ANSI escape codes from script output so it reads cleanly in a GTK dialog.
+pub fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for ch in chars.by_ref() {
+                if ('@'..='~').contains(&ch) {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Run a macKali Bash script in a background thread and return combined output via callback.
+pub fn run_script_async<F>(
+    script: PathBuf,
+    args: Vec<String>,
+    extra_env: Vec<(String, String)>,
+    on_done: F,
+) where
+    F: FnOnce(ScriptOutput) + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut cmd = Command::new(&script);
+        cmd.args(&args);
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        let result = match cmd.output() {
+            Ok(out) => {
+                let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
+                let err = String::from_utf8_lossy(&out.stderr);
+                if !err.is_empty() {
+                    if !combined.is_empty() && !combined.ends_with('\n') {
+                        combined.push('\n');
+                    }
+                    combined.push_str(&err);
+                }
+                let cleaned = strip_ansi(&combined).trim().to_string();
+                ScriptOutput {
+                    success: out.status.success(),
+                    text: if cleaned.is_empty() {
+                        if out.status.success() {
+                            "Completed successfully.".to_string()
+                        } else {
+                            format!("Command exited with status {}.", out.status)
+                        }
+                    } else {
+                        cleaned
+                    },
+                }
+            }
+            Err(e) => ScriptOutput {
+                success: false,
+                text: format!("Could not start {}: {e}", script.display()),
+            },
+        };
+        let _ = tx.send(result);
+    });
+
+    let mut on_done = Some(on_done);
+    glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
+        match rx.try_recv() {
+            Ok(res) => {
+                if let Some(cb) = on_done.take() {
+                    cb(res);
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn side_is_read_from_the_close_button() {
+        assert!(buttons_on_left(LAYOUT_LEFT));
+        assert!(!buttons_on_left(LAYOUT_RIGHT));
+        assert!(!buttons_on_left("appmenu:minimize,maximize,close"));
+        assert!(buttons_on_left("close:"));
+    }
+
+    #[test]
+    fn decoration_layout_line_is_rewritten_only_when_present() {
+        let ini = "[Settings]\ngtk-theme-name=MacTahoe-Dark\ngtk-decoration-layout=close,minimize,maximize:\n";
+        let out = rewrite_decoration_layout(ini, LAYOUT_RIGHT).unwrap();
+        assert!(out.contains("gtk-decoration-layout=:minimize,maximize,close\n"));
+        assert!(out.contains("gtk-theme-name=MacTahoe-Dark"));
+        assert_eq!(rewrite_decoration_layout(&out, LAYOUT_RIGHT), None);
+        assert_eq!(rewrite_decoration_layout("[Settings]\n", LAYOUT_RIGHT), None);
+    }
+
+    #[test]
+    fn libadwaita_block_toggles_cleanly_preserving_user_css() {
+        let user = "/* === BEGIN MACKALI TRAFFIC LIGHTS === */\nbutton {}\n/* === END MACKALI TRAFFIC LIGHTS === */\n";
+        let on = rewrite_libadwaita_block(user, true, true).unwrap();
+        assert!(gtk4_libadwaita_enabled_in(&on));
+        assert!(on.contains("mackali/Dark/gtk.css"));
+        assert!(on.contains("BEGIN MACKALI TRAFFIC LIGHTS"));
+        assert_eq!(rewrite_libadwaita_block(&on, true, true), None);
+
+        let off = rewrite_libadwaita_block(&on, false, true).unwrap();
+        assert!(!gtk4_libadwaita_enabled_in(&off));
+        assert!(off.contains("BEGIN MACKALI TRAFFIC LIGHTS"));
+        assert_eq!(rewrite_libadwaita_block(&off, false, true), None);
+    }
+
+    #[test]
+    fn ansi_codes_are_stripped() {
+        assert_eq!(strip_ansi("\x1b[32mOK\x1b[0m done"), "OK done");
+    }
+}

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.mackali-shell" path="/org/gnome/shell/extensions/mackali-shell/">
+    <key name="show-logo-menu" type="b">
+      <default>true</default>
+      <summary>Show the logo menu at the left of the menu bar</summary>
+    </key>
+    <key name="show-app-menu" type="b">
+      <default>true</default>
+      <summary>Show the focused app's name and menu next to the logo</summary>
+    </key>
+    <key name="hide-activities" type="b">
+      <default>true</default>
+      <summary>Hide GNOME's Activities button (Super and the hot corner still open the overview)</summary>
+    </key>
+    <key name="desktop-app-name" type="s">
+      <default>'Files'</default>
+      <summary>Name shown when no app is focused (the Finder role on macOS)</summary>
+    </key>
+    <key name="island-enabled" type="b">
+      <default>true</default>
+      <summary>Show the Dynamic Island in the centre of the menu bar</summary>
+    </key>
+    <key name="island-idle-pill" type="b">
+      <default>true</default>
+      <summary>Show a slim pill when nothing is happening (off: hide it until there is an activity)</summary>
+    </key>
+    <key name="island-media" type="b">
+      <default>true</default>
+      <summary>Show playing media (MPRIS) in the island</summary>
+    </key>
+    <key name="island-osd" type="b">
+      <default>true</default>
+      <summary>Show volume and brightness changes in the island instead of GNOME's on-screen popup</summary>
+    </key>
+    <key name="island-recording" type="b">
+      <default>true</default>
+      <summary>Show screen recording with a timer and a stop button</summary>
+    </key>
+    <key name="island-vpn" type="b">
+      <default>true</default>
+      <summary>Show VPN / tunnel connects and disconnects with the tunnel IP</summary>
+    </key>
+    <key name="island-system" type="b">
+      <default>true</default>
+      <summary>System tab in the island: CPU, memory, GPU, disk, network and busiest apps</summary>
+    </key>
+    <key name="island-clipboard" type="b">
+      <default>true</default>
+      <summary>Clipboard history in the island (kept in memory only, cleared on lock)</summary>
+    </key>
+    <key name="island-clipboard-size" type="i">
+      <range min="5" max="50"/>
+      <default>10</default>
+      <summary>How many copies the clipboard history keeps</summary>
+    </key>
+    <key name="island-clipboard-shortcut" type="as">
+      <default><![CDATA[['<Super><Shift>v']]]></default>
+      <summary>Open the clipboard history in the island</summary>
+    </key>
+    <key name="island-files" type="b">
+      <default>true</default>
+      <summary>Files tab in the island: recent files and the newest downloads</summary>
+    </key>
+    <key name="island-calendar" type="b">
+      <default>true</default>
+      <summary>Calendar tab and upcoming-event alerts in the island</summary>
+    </key>
+    <key name="island-focus" type="b">
+      <default>true</default>
+      <summary>Focus (Do Not Disturb) switch and on/off flash in the island</summary>
+    </key>
+    <key name="island-listeners" type="b">
+      <default>true</default>
+      <summary>Show when a netcat, socat, pwncat or Metasploit listener gets a connection</summary>
+    </key>
+    <key name="island-downloads" type="b">
+      <default>true</default>
+      <summary>Show Firefox and Chrome downloads in progress, and when they finish</summary>
+    </key>
+    <key name="island-screenshots" type="b">
+      <default>true</default>
+      <summary>Show a thumbnail when a screenshot is saved</summary>
+    </key>
+    <key name="island-keyboard" type="b">
+      <default>true</default>
+      <summary>Flash Caps Lock on/off and keyboard layout switches</summary>
+    </key>
+    <key name="island-devices" type="b">
+      <default>true</default>
+      <summary>Flash when headphones, speakers, mice or keyboards connect, with their battery</summary>
+    </key>
+    <key name="cc-icon-last" type="b">
+      <default>true</default>
+      <summary>Put the Control Center icon at the far right, after the clock</summary>
+    </key>
+    <key name="menu-bar-autohide" type="b">
+      <default>false</default>
+      <summary>Automatically hide and show the menu bar</summary>
+      <description>The menu bar slides away and comes back when the pointer touches the top of the screen, and in the overview.</description>
+    </key>
+    <key name="island-battery" type="b">
+      <default>true</default>
+      <summary>Show charging, unplugging and low battery in the island</summary>
+    </key>
+    <key name="island-timer" type="b">
+      <default>true</default>
+      <summary>Offer a countdown timer in the island card</summary>
+    </key>
+    <key name="island-notifications" type="b">
+      <default>false</default>
+      <summary>Show a short notification preview in the island (Control Center already shows macOS banners)</summary>
+    </key>
+  </schema>
+</schemalist>

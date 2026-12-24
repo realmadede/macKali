@@ -107,6 +107,33 @@ if [ -x "$REPO_ROOT/scripts/providers/qt-provider.sh" ]; then
   fi
 fi
 
+# 2.44 Stop and remove mackalid first, so it cannot switch themes while they are reverted
+if [ -x "$REPO_ROOT/scripts/providers/mackalid-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --uninstall || true
+fi
+
+# 2.45 Remove Apple fonts, sounds and wallpapers installed by the Apple assets provider
+if [ -x "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --uninstall || true
+fi
+
+# 2.455 Remove the locally built menu-bar logo
+if [ -x "$REPO_ROOT/scripts/providers/logo-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/logo-provider.sh" --uninstall || true
+fi
+
+# 2.46 Remove MacTahoe themes, icons, cursors, the icon overlay and the Firefox theme
+# (only what macKali installed; Firefox profiles get their own chrome folder back)
+if [ -x "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --uninstall || true
+fi
+
+# 2.47 Put the original login screen back, only if macKali's is installed (asks for sudo once)
+if [ -x "$REPO_ROOT/scripts/providers/gdm-provider.sh" ] && \
+   gresource list "${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}" 2>/dev/null | grep -qx /org/gnome/shell/theme/mackali-login.txt; then
+  "$REPO_ROOT/scripts/providers/gdm-provider.sh" --revert || log_warn "Login screen not reverted; run: ./scripts/providers/gdm-provider.sh --revert"
+fi
+
 # 2.5 Remove macKali wallpapers and tracked provider assets
 WALLPAPER_DIR="$HOME/.local/share/backgrounds/macKali"
 if [ -d "$WALLPAPER_DIR" ]; then

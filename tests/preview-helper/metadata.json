@@ -1,0 +1,6 @@
+{
+  "uuid": "mackali-preview-helper@realmadede.github.io",
+  "name": "macKali preview helper",
+  "description": "Test-only: hides the overview, takes a screenshot and quits a headless preview shell. Never installed on a real desktop.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"]
+}

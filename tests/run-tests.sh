@@ -31,7 +31,18 @@ run_test() {
   local name="$1"
   shift
   echo -e "${C_BOLD}Running Test:${C_RESET} $name"
-  if "$@"; then
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    # On GitHub, also report a failure (with the test's last output lines) as an annotation:
+    # annotations are public, the job log is not
+    local log="$SANDBOX/run-test-output.log"
+    if "$@" > >(tee "$log") 2>&1; then
+      pass "$name"
+    else
+      fail "$name"
+      sleep 0.2
+      echo "::error title=Test failed::$name: $(tail -n 5 "$log" 2>/dev/null | tr '\n' ' ' | sed 's/\x1b\[[0-9;]*m//g')"
+    fi
+  elif "$@"; then
     pass "$name"
   else
     fail "$name"
@@ -41,6 +52,9 @@ run_test() {
 
 # Temporary sandbox directory for isolated testing
 SANDBOX="$(mktemp -d /tmp/mackali-test-XXXXXX)"
+# Keep the suite offline: MacTahoe sources point nowhere unless a test provides fixtures
+export MACKALI_MACTAHOE_GTK_URL="file://$SANDBOX/offline-mactahoe-gtk"
+export MACKALI_MACTAHOE_ICON_URL="file://$SANDBOX/offline-mactahoe-icons"
 cleanup() {
   rm -rf "$SANDBOX"
   rm -rf /tmp/mackali-mock-gsettings-store* /tmp/mackali-mock-dconf-store* /tmp/mackali-mock-ext-store* 2>/dev/null || true
@@ -120,7 +134,16 @@ case "$1" in
     shift
     [ "${1:-}" = "-f" ] && shift
     key_file="$STORE_DIR/$(echo "${1:-root}" | tr '/' '_')"
-    rm -f "$key_file"
+    rm -f "$key_file" "$STORE_DIR/kv$(echo "${1:-root}" | tr '/' '_')"
+    exit 0
+    ;;
+  write)
+    printf '%s\n' "$3" > "$STORE_DIR/kv$(echo "$2" | tr '/' '_')"
+    exit 0
+    ;;
+  read)
+    kv="$STORE_DIR/kv$(echo "$2" | tr '/' '_')"
+    [ -f "$kv" ] && cat "$kv"
     exit 0
     ;;
   *)
@@ -163,9 +186,20 @@ EOF
 chmod +x "$MOCK_BIN/xrdb"
 
 export PATH="$MOCK_BIN:$PATH"
+# Rust's crate cache lives under the real home; keep it reachable for the offline unit tests
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"   # rustup (CI) looks up its toolchain here
 export HOME="$SANDBOX/default_home"
 export XDG_CONFIG_HOME="$SANDBOX/default_home/.config"
 export XDG_DATA_HOME="$SANDBOX/default_home/.local/share"
+# Never reach the real user systemd manager, and never build Rust during the suite
+export MACKALI_NO_SYSTEMD=1
+printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/mackalid-stub"
+chmod +x "$SANDBOX/mackalid-stub"
+export MACKALI_MACKALID_BIN="$SANDBOX/mackalid-stub"
+export MACKALI_SETTINGS_BIN="$SANDBOX/mackalid-stub"
+# Never inspect or touch the host's /usr/share/gnome-shell/gnome-shell-theme.gresource during uninstall tests
+export MACKALI_GDM_GRESOURCE="$SANDBOX/no-gdm-on-host"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 
 echo "============================================================"
@@ -193,6 +227,11 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/gtk-provider.sh"
     "$REPO_ROOT/scripts/providers/icon-provider.sh"
     "$REPO_ROOT/scripts/providers/qt-provider.sh"
+    "$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
+    "$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
+    "$REPO_ROOT/scripts/providers/logo-provider.sh"
+    "$REPO_ROOT/scripts/providers/mackalid-provider.sh"
+    "$REPO_ROOT/scripts/providers/gdm-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -207,7 +246,7 @@ test_shell_syntax() {
   done
   return 0
 }
-run_test "Shell scripts syntax check (bash -n across all 17 scripts)" test_shell_syntax
+run_test "Shell scripts syntax check (bash -n across all 21 scripts)" test_shell_syntax
 
 # Test 2: JSON Syntax Validation
 test_json_syntax() {
@@ -254,6 +293,10 @@ test_cli_help() {
   "$REPO_ROOT/scripts/providers/wallpaper-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/gtk-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/icon-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/logo-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --help >/dev/null
   "$REPO_ROOT/themes/cursors/install.sh" --help >/dev/null
 }
 run_test "CLI --help flags execution and zero exit codes" test_cli_help
@@ -272,6 +315,80 @@ test_dry_run() {
   "$REPO_ROOT/scripts/install.sh" --appearance --dry-run >/dev/null
 }
 run_test "Installer dry-run across all presets and appearance flags" test_dry_run
+
+# Quick Look: reported ready when Sushi is there; otherwise the apt command is shown, never run
+test_quick_look_check() {
+  local out
+  out="$(MACKALI_SUSHI_BIN=/bin/true "$REPO_ROOT/scripts/install.sh" --dry-run 2>&1)" || return 1
+  grep -q "Quick Look is ready" <<< "$out" || { echo "ready message missing"; return 1; }
+  out="$(MACKALI_SUSHI_BIN=/nonexistent/sushi "$REPO_ROOT/scripts/install.sh" --dry-run 2>&1)" || return 1
+  grep -q "sudo apt install gnome-sushi" <<< "$out" || { echo "install hint missing"; return 1; }
+  out="$(MACKALI_SUSHI_BIN=/nonexistent/sushi "$REPO_ROOT/scripts/install.sh" --dry-run --without quick-look 2>&1)" || return 1
+  ! grep -q "Quick Look" <<< "$(grep -v '^\s*\[' <<< "$out")" || { echo "check ran although turned off"; return 1; }
+  ! grep -rn "sudo apt" "$REPO_ROOT/scripts/install.sh" | grep -v "log_warn" || { echo "installer must not run sudo"; return 1; }
+  return 0
+}
+run_test "v2: Quick Look (Sushi) is checked, with an install hint, and never installed with sudo" test_quick_look_check
+
+# Login screen: built as the user, installed with one backup, reverted byte for byte; no package installs
+test_gdm_provider() {
+  local d="$SANDBOX/gdm" p="$REPO_ROOT/scripts/providers/gdm-provider.sh"
+  rm -rf "$d"; mkdir -p "$d/stock" "$d/MacTahoe-Dark/assets" "$d/sys"
+  local f
+  for f in gnome-shell-dark.css gnome-shell-light.css gnome-shell-high-contrast.css pad-osd.css; do
+    echo "/* stock $f */" > "$d/stock/$f"
+  done
+  printf '<svg/>' > "$d/stock/calendar-today.svg"
+  { echo '<?xml version="1.0" encoding="UTF-8"?><gresources><gresource prefix="/org/gnome/shell/theme">'
+    for f in gnome-shell-dark.css gnome-shell-light.css gnome-shell-high-contrast.css pad-osd.css calendar-today.svg; do
+      echo "<file>$f</file>"; done
+    echo '</gresource></gresources>'; } > "$d/stock.xml"
+  glib-compile-resources --sourcedir="$d/stock" --target="$d/sys/theme.gresource" "$d/stock.xml" || return 1
+  cp "$d/sys/theme.gresource" "$d/original.gresource"
+  printf '#lockDialogGroup { background-image: url("assets/background.png"); }\n' > "$d/MacTahoe-Dark/gnome-shell.css"
+  printf 'x' > "$d/MacTahoe-Dark/assets/background.png"
+  local rc=0
+  (
+    set -e
+    export MACKALI_GDM_GRESOURCE="$d/sys/theme.gresource" MACKALI_SUDO="" \
+           MACKALI_GDM_SHELL_DARK="$d/MacTahoe-Dark" MACKALI_GDM_SHELL_LIGHT="$d/none"
+    "$p" --check | grep -q "not installed"
+    "$p" --install --dry-run >/dev/null
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    [ ! -e "$d/sys/theme.gresource.mackali-orig" ]
+    "$p" --install >/dev/null
+    gresource list "$d/sys/theme.gresource" | grep -qx /org/gnome/shell/theme/mackali-login.txt
+    gresource list "$d/sys/theme.gresource" | grep -qx /org/gnome/shell/theme/pad-osd.css
+    gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/gnome-shell-dark.css \
+      | grep -q 'resource:///org/gnome/shell/theme/assets/background.png'
+    # the background is macKali's own wallpaper, not MacTahoe's placeholder
+    gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/assets/background.png \
+      | cmp -s - "$REPO_ROOT/themes/wallpapers/macOS-macKali-Dark.png"
+    cmp -s "$d/sys/theme.gresource.mackali-orig" "$d/original.gresource"
+    # installing again keeps the true original as the backup
+    "$p" --install >/dev/null
+    cmp -s "$d/sys/theme.gresource.mackali-orig" "$d/original.gresource"
+    "$p" --check | grep -q "installed"
+    "$p" --revert >/dev/null
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    [ ! -e "$d/sys/theme.gresource.mackali-orig" ]
+    # a package upgrade put the stock file back: revert only drops the stale backup
+    "$p" --install >/dev/null
+    cp "$d/original.gresource" "$d/sys/theme.gresource"
+    "$p" --revert >/dev/null
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    [ ! -e "$d/sys/theme.gresource.mackali-orig" ]
+    # without the MacTahoe shell theme nothing is touched
+    MACKALI_GDM_SHELL_DARK="$d/none" "$p" --install >/dev/null 2>&1 && exit 1
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    # root only copies files: no package manager, no upstream scripts
+    ! grep -nE 'apt(-get)? install -|tweaks\.sh|install_theme_deps|^\s*sudo ' "$p" | grep -v '^\s*#' | grep -v 'apt install --reinstall gnome-shell-common'
+    # off by default in the profile
+    [ "$(jq -r '.components[] | select(.id=="gdm") | .default' "$REPO_ROOT/profiles/default.json")" = "false" ]
+  ) || rc=1
+  return $rc
+}
+run_test "v2: login screen provider builds as the user, backs up once, reverts byte for byte" test_gdm_provider
 
 # Test 7: Appearance status and preview modes
 test_appearance_preview() {
@@ -301,6 +418,622 @@ test_providers_check() {
   "$REPO_ROOT/scripts/providers/qt-provider.sh" --install --dry-run >/dev/null
 }
 run_test "GTK, Icon, and Qt providers non-destructive checks and dry-runs" test_providers_check
+
+# v2: Apple assets provider lifecycle (fixture assets only; never touches real Apple files)
+test_apple_assets_provider() {
+  local fake_home="$SANDBOX/apple_home" src="$SANDBOX/apple_src" p="$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
+  local data="$fake_home/.local/share"
+  mkdir -p "$fake_home" "$src/fonts" "$src/sounds" "$src/wallpapers"
+  : > "$src/fonts/SF-Pro-Text-Regular.otf"
+  : > "$src/fonts/SF-Mono-Regular.otf"
+  : > "$src/sounds/Tink.wav"
+  : > "$src/sounds/Basso.wav"
+  : > "$src/wallpapers/tahoe-claro.jpg"
+
+  # Dry-run changes nothing
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --install --from "$src" --no-download --dry-run >/dev/null || return 1
+  [ ! -e "$data/fonts/macKali" ] || return 1
+
+  # Install
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --install --from "$src" --no-download >/dev/null || return 1
+  [ -f "$data/fonts/macKali/SF-Pro-Text-Regular.otf" ] || return 1
+  [ -f "$data/sounds/macOS/index.theme" ] || return 1
+  [ -f "$data/sounds/macOS/stereo/bell.wav" ] || return 1
+  [ -f "$data/sounds/macOS/stereo/dialog-error.wav" ] || return 1
+  [ -f "$data/backgrounds/macKali/apple/tahoe-claro.jpg" ] || return 1
+  jq -e --arg d "$data/fonts/macKali" 'index($d) != null' "$fake_home/.config/macKali/file-manifest.json" >/dev/null || return 1
+
+  # Status works
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --check --from "$src" >/dev/null || return 1
+
+  # Missing source with downloads disabled skips safely
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --install --from "$SANDBOX/no_such_dir" --no-download >/dev/null || return 1
+
+  # Uninstall removes everything it installed and untracks it
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$data/fonts/macKali" ] || return 1
+  [ ! -e "$data/sounds/macOS" ] || return 1
+  [ ! -e "$data/backgrounds/macKali/apple" ] || return 1
+  jq -e 'length == 0' "$fake_home/.config/macKali/file-manifest.json" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Apple assets provider install, status and uninstall lifecycle" test_apple_assets_provider
+
+test_mactahoe_provider() {
+  local fake_home="$SANDBOX/mt_home" fx="$SANDBOX/mt_fixture" p="$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
+  local data="$fake_home/.local/share" cfg="$fake_home/.config"
+  mkdir -p "$fake_home" "$fx/rel" "$fx/build"
+
+  # Fixture GTK release archives in the upstream layout
+  local v
+  for v in Light Dark; do
+    mkdir -p "$fx/build/MacTahoe-$v/gtk-4.0/assets" "$fx/build/MacTahoe-$v/gnome-shell"
+    echo "[Desktop Entry]" > "$fx/build/MacTahoe-$v/index.theme"
+    echo "window { color: red; }" > "$fx/build/MacTahoe-$v/gtk-4.0/gtk.css"
+    echo "#panel { height: 40px; }" > "$fx/build/MacTahoe-$v/gnome-shell/gnome-shell.css"
+    tar -cJf "$fx/rel/MacTahoe-$v.tar.xz" -C "$fx/build" "MacTahoe-$v"
+  done
+  local sha_l sha_d
+  sha_l="$(sha256sum "$fx/rel/MacTahoe-Light.tar.xz" | cut -d' ' -f1)"
+  sha_d="$(sha256sum "$fx/rel/MacTahoe-Dark.tar.xz" | cut -d' ' -f1)"
+
+  # Fixture icon repo with its own installer and cursors
+  mkdir -p "$fx/icons/cursors/dist" "$fx/icons/cursors/dist-dark"
+  cat > "$fx/icons/install.sh" <<'EOS'
+#!/usr/bin/env bash
+dest="$2"; for t in MacTahoe MacTahoe-light MacTahoe-dark; do mkdir -p "$dest/$t"; echo "[Icon Theme]" > "$dest/$t/index.theme"; done
+EOS
+  echo "[Icon Theme]" > "$fx/icons/cursors/dist/index.theme"
+  echo "[Icon Theme]" > "$fx/icons/cursors/dist-dark/index.theme"
+  git -C "$fx/icons" init -q && git -C "$fx/icons" add -A && \
+    git -C "$fx/icons" -c user.email=t@t -c user.name=t commit -qm fixture || return 1
+  local icommit
+  icommit="$(git -C "$fx/icons" rev-parse HEAD)"
+
+  # Local Apple icons for the overlay
+  mkdir -p "$fx/apple/icons/goldengate"
+  : > "$fx/apple/icons/goldengate/Finder.png"
+
+  local envs=(HOME="$fake_home" XDG_DATA_HOME="$data" XDG_CONFIG_HOME="$cfg"
+    MACKALI_MACTAHOE_GTK_URL="file://$fx/rel" MACKALI_MACTAHOE_SHA256_LIGHT="$sha_l" MACKALI_MACTAHOE_SHA256_DARK="$sha_d"
+    MACKALI_MACTAHOE_ICON_URL="file://$fx/icons" MACKALI_MACTAHOE_ICON_COMMIT="$icommit" MACKALI_APPLE_ASSETS="$fx/apple")
+
+  # Dry-run changes nothing
+  env "${envs[@]}" "$p" --install --dry-run >/dev/null || return 1
+  [ ! -e "$data/themes" ] || return 1
+
+  # A cursor theme the user installed themselves is never replaced or removed
+  mkdir -p "$data/icons/MacTahoe-dark-cursors"
+  echo mine > "$data/icons/MacTahoe-dark-cursors/marker"
+
+  # A tampered archive is rejected and installs nothing
+  env "${envs[@]}" MACKALI_MACTAHOE_SHA256_DARK="$(printf '0%.0s' {1..64})" "$p" --install --gtk >/dev/null 2>&1 && return 1
+  [ ! -e "$data/themes/MacTahoe-Dark" ] || return 1
+
+  # Full install
+  env "${envs[@]}" "$p" --install >/dev/null || return 1
+  [ -f "$data/themes/MacTahoe-Dark/index.theme" ] || return 1
+  [ -f "$data/themes/MacTahoe-Light/index.theme" ] || return 1
+  grep -q "BEGIN MACKALI SHELL OVERRIDES" "$data/themes/MacTahoe-Dark/gnome-shell/gnome-shell.css" || return 1
+  [ -f "$cfg/gtk-4.0/mackali/Dark/gtk.css" ] || return 1
+  [ -f "$cfg/gtk-4.0/mackali/Light/gtk.css" ] || return 1
+  [ -d "$data/icons/MacTahoe-dark" ] || return 1
+  [ -f "$data/icons/MacTahoe-cursors/index.theme" ] || return 1
+  [ -f "$data/icons/MacTahoe-dark-cursors/marker" ] || return 1
+  [ -f "$data/icons/macKali-Dark/apps/512/org.gnome.Nautilus.png" ] || return 1
+  grep -q "Inherits=MacTahoe-light" "$data/icons/macKali-Light/index.theme" || return 1
+
+  jq -e --arg d "$data/themes/MacTahoe-Dark" 'index($d) != null' "$fake_home/.config/macKali/file-manifest.json" >/dev/null || return 1
+
+  # A wrong icon commit is rejected
+  env "${envs[@]}" MACKALI_MACTAHOE_ICON_COMMIT="$(printf 'a%.0s' {1..40})" "$p" --install --icons >/dev/null 2>&1 && return 1
+
+  # Uninstall removes only what it installed
+  env "${envs[@]}" "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$data/themes/MacTahoe-Dark" ] || return 1
+  [ ! -e "$cfg/gtk-4.0/mackali" ] || return 1
+  [ ! -e "$data/icons/macKali-Dark" ] || return 1
+  [ ! -e "$data/icons/MacTahoe-cursors" ] || return 1
+  [ -f "$data/icons/MacTahoe-dark-cursors/marker" ] || return 1
+  return 0
+}
+run_test "v2: MacTahoe provider pinned install, tamper rejection and uninstall" test_mactahoe_provider
+
+test_mactahoe_firefox_profiles() {
+  local fake_home="$SANDBOX/ff_home" fx="$SANDBOX/ff_fixture" p="$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
+  local ff="$fake_home/.mozilla/firefox" prof="$fake_home/.mozilla/firefox/abc.default-esr"
+  mkdir -p "$fx/gtk/other/firefox/MacTahoe" "$prof/chrome"
+  echo "/* theme */" > "$fx/gtk/other/firefox/MacTahoe/theme.css"
+  for f in customChrome.css userChrome.css userContent.css; do echo "/* $f */" > "$fx/gtk/other/firefox/$f"; done
+  git -C "$fx/gtk" init -q && git -C "$fx/gtk" add -A && \
+    git -C "$fx/gtk" -c user.email=t@t -c user.name=t commit -qm fixture || return 1
+  printf '[Profile0]\nName=default-esr\nIsRelative=1\nPath=abc.default-esr\n\n[General]\nVersion=2\n' > "$ff/profiles.ini"
+  echo "/* my chrome */" > "$prof/chrome/userChrome.css"
+  echo 'user_pref("my.own.pref", 1);' > "$prof/user.js"
+
+  local envs=(HOME="$fake_home" XDG_CONFIG_HOME="$fake_home/.config" XDG_DATA_HOME="$fake_home/.local/share"
+    MACKALI_MACTAHOE_GTK_REPO_URL="file://$fx/gtk" MACKALI_MACTAHOE_GTK_COMMIT="$(git -C "$fx/gtk" rev-parse HEAD)")
+
+  env "${envs[@]}" "$p" --install --firefox >/dev/null || return 1
+  [ -L "$prof/chrome" ] || return 1
+  [ -f "$prof/chrome/MacTahoe/theme.css" ] || return 1
+  grep -q "my chrome" "$prof/chrome.pre-mackali/userChrome.css" || return 1
+  grep -q "my.own.pref" "$prof/user.js" || return 1
+  grep -q "toolkit.legacyUserProfileCustomizations.stylesheets" "$prof/user.js" || return 1
+  # Re-install keeps a single block and the original backup
+  env "${envs[@]}" "$p" --install --firefox >/dev/null || return 1
+  [ "$(grep -c 'BEGIN MACKALI FIREFOX' "$prof/user.js")" = "1" ] || return 1
+  grep -q "my chrome" "$prof/chrome.pre-mackali/userChrome.css" || return 1
+
+  # A wrong commit is rejected
+  env "${envs[@]}" MACKALI_MACTAHOE_GTK_COMMIT="$(printf 'b%.0s' {1..40})" "$p" --install --firefox >/dev/null 2>&1 && return 1
+
+  # Uninstall restores the user's chrome folder and user.js lines
+  env "${envs[@]}" "$p" --uninstall >/dev/null || return 1
+  [ ! -L "$prof/chrome" ] || return 1
+  grep -q "my chrome" "$prof/chrome/userChrome.css" || return 1
+  grep -q "my.own.pref" "$prof/user.js" || return 1
+  ! grep -q "MACKALI FIREFOX" "$prof/user.js" || return 1
+  [ ! -e "$fake_home/.config/macKali/firefox-chrome" ] || return 1
+  return 0
+}
+run_test "v2: Firefox theme keeps and restores the user's chrome folder and user.js" test_mactahoe_firefox_profiles
+
+test_appearance_libadwaita_fonts_revert() {
+  local fake_home="$SANDBOX/adw_home" cfg="$SANDBOX/adw_home/.config"
+  mkdir -p "$cfg/gtk-4.0/mackali/Dark"
+  echo "window {}" > "$cfg/gtk-4.0/mackali/Dark/gtk.css"
+  printf '/* my own rule */\nlabel { color: blue; }\n' > "$cfg/gtk-4.0/gtk.css"
+
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --libadwaita dark --traffic-lights --yes >/dev/null 2>&1 || return 1
+  # Import first, the user's rule kept, traffic lights after it
+  head -2 "$cfg/gtk-4.0/gtk.css" | grep -q '@import url("mackali/Dark/gtk.css");' || return 1
+  grep -q "my own rule" "$cfg/gtk-4.0/gtk.css" || return 1
+  grep -q "BEGIN MACKALI TRAFFIC LIGHTS" "$cfg/gtk-4.0/gtk.css" || return 1
+  # Re-applying does not duplicate the import
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --libadwaita dark --yes >/dev/null 2>&1 || return 1
+  [ "$(grep -c '@import' "$cfg/gtk-4.0/gtk.css")" = "1" ] || return 1
+
+  # Revert of traffic lights + libadwaita leaves only the user's own CSS
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --revert-traffic-lights >/dev/null 2>&1 || return 1
+  grep -q "my own rule" "$cfg/gtk-4.0/gtk.css" || return 1
+  ! grep -q "MACKALI TRAFFIC LIGHTS" "$cfg/gtk-4.0/gtk.css" || return 1
+  grep -q "MACKALI LIBADWAITA" "$cfg/gtk-4.0/gtk.css" || return 1
+
+  # Reset to defaults removes the libadwaita import too, still keeping the user's rule
+  HOME="$fake_home" XDG_CONFIG_HOME="$cfg" "$REPO_ROOT/scripts/appearance.sh" --reset-defaults >/dev/null 2>&1 || return 1
+  ! grep -q "MACKALI LIBADWAITA" "$cfg/gtk-4.0/gtk.css" || return 1
+  grep -q "my own rule" "$cfg/gtk-4.0/gtk.css" || return 1
+  return 0
+}
+run_test "v2: libadwaita import is placed first, idempotent and keeps user CSS" test_appearance_libadwaita_fonts_revert
+
+# ---------------------------------------------------------------------------
+# v2: extension manager profile, pinned installs, baselines (fixtures only, offline)
+# ---------------------------------------------------------------------------
+V2_BIN="$SANDBOX/v2bin"
+mkdir -p "$V2_BIN"
+cat <<'EOF' > "$V2_BIN/gnome-shell"
+#!/usr/bin/env bash
+echo "GNOME Shell 50.0"
+EOF
+chmod +x "$V2_BIN/gnome-shell"
+
+v2_fixture_manifest() {
+  # $1 file, $2 uuid, $3 method, $4 source json, $5 dconf path
+  jq -n --arg u "$2" --arg m "$3" --argjson src "$4" --arg d "$5" '{
+    name: ("Fixture " + $u), uuid: $u, uuid_verified: true,
+    official_source: {repository: "https://example.invalid/fixture", gnome_extensions_url: null},
+    supported_gnome_versions: ["50"], versions_verified: true, installation_method: $m,
+    source: $src, enabled_presets: ["default"], known_conflicts: [], installation_status: "installed",
+    dconf_path: $d, min_gnome_version: "45", tested_gnome_versions: ["50"], unverified_fields: []
+  }' > "$1"
+}
+
+test_v2_profile_selection() {
+  local home="$SANDBOX/v2_profile_home" out
+  mkdir -p "$home"
+  out="$(HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --dry-run 2>&1)" || return 1
+  echo "$out" | grep -q "\[x\] dock:" || return 1
+  echo "$out" | grep -q "\[ \] liquid-glass:" || return 1
+  echo "$out" | grep -q "\[ \] cube:" || return 1
+  echo "$out" | grep -q "Installing GlideDock" || return 1
+  echo "$out" | grep -q "Installing Desktop Cube" && return 1
+  out="$(HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --with liquid-glass --without dock --dry-run 2>&1)" || return 1
+  echo "$out" | grep -q "\[x\] liquid-glass:" || return 1
+  echo "$out" | grep -q "Installing GlideDock" && return 1
+  echo "$out" | grep -q "Would apply option liquid-glass" || return 1
+  # Unknown components are rejected by both the manager and the installer
+  HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --with nope --dry-run >/dev/null 2>&1 && return 1
+  HOME="$home" "$REPO_ROOT/scripts/install.sh" --dry-run --no-update-check --without nope >/dev/null 2>&1 && return 1
+  # Every profile extension has a manifest
+  local uuid
+  for uuid in $(jq -r '.components[] | select(.kind == "extension") | .uuid' "$REPO_ROOT/profiles/default.json"); do
+    grep -lq "\"uuid\": \"$uuid\"" "$REPO_ROOT"/extensions/manifests/*.json || { echo "No manifest for $uuid"; return 1; }
+  done
+  return 0
+}
+run_test "v2: Profile component selection (--with / --without) and manifest coverage" test_v2_profile_selection
+
+test_v2_zip_release_install() {
+  local home="$SANDBOX/v2_zip_home" fx="$SANDBOX/v2_zip_fx" mdir="$SANDBOX/v2_zip_manifests"
+  local uuid="fixture-zip@mackali.test"
+  mkdir -p "$home" "$fx/src" "$mdir"
+  echo "{\"uuid\": \"$uuid\", \"name\": \"Fixture\", \"shell-version\": [\"50\"]}" > "$fx/src/metadata.json"
+  echo "export default class {}" > "$fx/src/extension.js"
+  python3 -c "
+import zipfile, sys
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.write(sys.argv[2] + '/metadata.json', 'metadata.json')
+    z.write(sys.argv[2] + '/extension.js', 'extension.js')
+" "$fx/ext.zip" "$fx/src"
+  local sha
+  sha="$(sha256sum "$fx/ext.zip" | cut -d' ' -f1)"
+
+  # Wrong checksum: refused, nothing installed
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" zip_release "{\"type\":\"zip\",\"url\":\"file://$fx/ext.zip\",\"sha256\":\"$(printf '0%.0s' {1..64})\",\"release\":\"t1\"}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 && return 1
+  [ ! -e "$home/.local/share/gnome-shell/extensions/$uuid" ] || return 1
+
+  # Correct checksum: installed and tracked
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" zip_release "{\"type\":\"zip\",\"url\":\"file://$fx/ext.zip\",\"sha256\":\"$sha\",\"release\":\"t1\"}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 || return 1
+  [ -f "$home/.local/share/gnome-shell/extensions/$uuid/extension.js" ] || return 1
+  jq -e --arg u "$uuid" '.[$u].installed_by_mackali == true and .[$u].installed_version == "t1"' "$home/.config/macKali/extensions-state.json" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Pinned zip release install verifies SHA-256 and metadata UUID" test_v2_zip_release_install
+
+test_v2_git_build_install() {
+  command -v git >/dev/null 2>&1 || { echo "git not available; skipping"; return 0; }
+  local home="$SANDBOX/v2_git_home" repo="$SANDBOX/v2_git_repo" mdir="$SANDBOX/v2_git_manifests"
+  local uuid="fixture-git@mackali.test"
+  mkdir -p "$home" "$repo/schemas" "$repo/lib" "$mdir"
+  echo "{\"uuid\": \"$uuid\", \"name\": \"Fixture\", \"shell-version\": [\"50\"]}" > "$repo/metadata.json"
+  echo "export default class {}" > "$repo/extension.js"
+  echo "export const x = 1;" > "$repo/lib/a.js"
+  echo "not part of the extension" > "$repo/README.md"
+  git -C "$repo" init -q
+  git -C "$repo" config uploadpack.allowAnySHA1InWant true
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm fixture
+  local commit
+  commit="$(git -C "$repo" rev-parse HEAD)"
+
+  # Commit that does not exist: refused
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" git_build "{\"type\":\"git\",\"repository\":\"file://$repo\",\"commit\":\"$(printf 'a%.0s' {1..40})\",\"include\":[\"metadata.json\",\"extension.js\",\"lib\"]}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 && return 1
+  [ ! -e "$home/.local/share/gnome-shell/extensions/$uuid" ] || return 1
+
+  # Pinned commit: only the listed files are installed
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" git_build "{\"type\":\"git\",\"repository\":\"file://$repo\",\"commit\":\"$commit\",\"include\":[\"metadata.json\",\"extension.js\",\"lib\"]}" "/fixture/"
+  HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" "$REPO_ROOT/scripts/extensions-manager.sh" --install "$uuid" >/dev/null 2>&1 || return 1
+  local dest="$home/.local/share/gnome-shell/extensions/$uuid"
+  [ -f "$dest/extension.js" ] && [ -f "$dest/lib/a.js" ] || return 1
+  [ ! -e "$dest/README.md" ] || return 1
+  jq -e --arg u "$uuid" --arg c "${commit:0:12}" '.[$u].installed_version == $c' "$home/.config/macKali/extensions-state.json" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Pinned git commit install verifies the commit and copies listed files only" test_v2_git_build_install
+
+test_v2_lazy_baseline() {
+  # A v1 state file knows nothing about GlideDock; the user already has it enabled.
+  local home="$SANDBOX/v2_baseline_home" store="$SANDBOX/v2_baseline_ext_store"
+  mkdir -p "$home/.config/macKali"
+  echo '{"dash-to-dock@micxgx.gmail.com": {"pre_existing": true, "pre_existing_enabled": true, "installed_by_mackali": false}, "_environment": {"gnome_version": "50.0", "gnome_major": "50"}}' > "$home/.config/macKali/extensions-state.json"
+  echo "glidedock@bquangthien25.github.io" > "$store"
+  HOME="$home" PATH="$V2_BIN:$PATH" GNOME_EXT_MOCK_STORE="$store" "$REPO_ROOT/scripts/extensions-manager.sh" --status >/dev/null 2>&1 || return 1
+  local st="$home/.config/macKali/extensions-state.json"
+  jq -e '."glidedock@bquangthien25.github.io".pre_existing_enabled == true' "$st" >/dev/null || return 1
+  jq -e '."macos-control-center@keyunge.dev".pre_existing_enabled == false' "$st" >/dev/null || return 1
+  # The v1 entry is kept untouched
+  jq -e '."dash-to-dock@micxgx.gmail.com".pre_existing_enabled == true' "$st" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Baselines recorded for extensions new to a v1 install before any change" test_v2_lazy_baseline
+
+test_v2_profile_config_apply_restore() {
+  local home="$SANDBOX/v2_cfg_home" fx="$SANDBOX/v2_cfg_fx" mdir="$SANDBOX/v2_cfg_manifests" pdir="$SANDBOX/v2_cfg_profiles"
+  local uuid="fixture-cfg@mackali.test"
+  mkdir -p "$home" "$fx/src" "$mdir" "$pdir"
+  echo "{\"uuid\": \"$uuid\", \"name\": \"Fixture\", \"shell-version\": [\"50\"]}" > "$fx/src/metadata.json"
+  python3 -c "
+import zipfile, sys
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.write(sys.argv[2] + '/metadata.json', 'metadata.json')
+" "$fx/ext.zip" "$fx/src"
+  v2_fixture_manifest "$mdir/fixture.json" "$uuid" zip_release "{\"type\":\"zip\",\"url\":\"file://$fx/ext.zip\",\"sha256\":\"$(sha256sum "$fx/ext.zip" | cut -d' ' -f1)\",\"release\":\"t1\"}" "/org/gnome/shell/extensions/fixture-cfg/"
+  printf '[org/gnome/shell/extensions/fixture-cfg]\nsetting=true\n' > "$fx/fixture.dconf"
+  jq -n --arg u "$uuid" --arg c "$fx/fixture.dconf" '{id:"default", name:"Fixture", components:[{id:"fx", kind:"extension", uuid:$u, default:true, config:$c, summary:"fixture"}]}' > "$pdir/default.json"
+
+  local env=(HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" MACKALI_PROFILES_DIR="$pdir" DCONF_MOCK_DIR="$SANDBOX/v2_cfg_dconf" GNOME_EXT_MOCK_STORE="$SANDBOX/v2_cfg_ext")
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || return 1
+  local st="$home/.config/macKali/extensions-state.json"
+  jq -e --arg u "$uuid" '.[$u].config_applied == true and .[$u].installed_by_mackali == true' "$st" >/dev/null || return 1
+  [ -f "$home/.config/macKali/backups/${uuid}-pre-mackali.dconf" ] || return 1
+
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --restore >/dev/null 2>&1 || return 1
+  jq -e --arg u "$uuid" '.[$u].config_applied == false and .[$u].installed_by_mackali == false' "$st" >/dev/null || return 1
+  [ ! -e "$home/.local/share/gnome-shell/extensions/$uuid" ] || return 1
+  return 0
+}
+run_test "v2: Profile applies extension settings with backup and restore reverts them" test_v2_profile_config_apply_restore
+
+test_v2_menubar_bundled_and_conflicts() {
+  local home="$SANDBOX/v2_mb_home" mdir="$SANDBOX/v2_mb_manifests" pdir="$SANDBOX/v2_mb_profiles"
+  local uuid="mackali-shell@realmadede.github.io" store="$SANDBOX/v2_mb_ext"
+  mkdir -p "$home" "$mdir" "$pdir"
+  cp "$REPO_ROOT/extensions/manifests/mackali-shell.json" "$mdir/"
+  jq -n --arg u "$uuid" '{id:"default", name:"Fixture", components:[{id:"menubar", kind:"extension", uuid:$u, default:true, summary:"menu bar"}]}' > "$pdir/default.json"
+  printf '%s\n' "apps-menu@gnome-shell-extensions.gcampax.github.com" "Vitals@CoreCoding.com" > "$store"
+
+  local env=(HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" MACKALI_PROFILES_DIR="$pdir"
+    DCONF_MOCK_DIR="$SANDBOX/v2_mb_dconf" GNOME_EXT_MOCK_STORE="$store")
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || { echo "check 1 failed"; return 1; }
+  local ext="$home/.local/share/gnome-shell/extensions/$uuid" st="$home/.config/macKali/extensions-state.json"
+  [ -f "$ext/extension.js" ] || { echo "check 2 failed"; return 1; }
+  [ -f "$ext/schemas/gschemas.compiled" ] || { echo "check 3 failed"; return 1; }
+  grep -qx "$uuid" "$store" || { echo "check 4 failed"; return 1; }
+  # Kali's Applications menu and Vitals (CPU and network speeds) are turned off to make room
+  ! grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || { echo "check 5 failed"; return 1; }
+  ! grep -qx "Vitals@CoreCoding.com" "$store" || { echo "check 6 failed"; return 1; }
+  jq -e '.["apps-menu@gnome-shell-extensions.gcampax.github.com"].disabled_by_mackali == true' "$st" >/dev/null || { echo "check 7 failed"; return 1; }
+  jq -e '.["Vitals@CoreCoding.com"].disabled_by_mackali == true' "$st" >/dev/null || { echo "check 8 failed"; return 1; }
+
+  # A second run refreshes macKali's own copy from the checkout
+  echo "stale" > "$ext/extension.js"
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || { echo "check 9 failed"; return 1; }
+  cmp -s "$ext/extension.js" "$REPO_ROOT/shell-extension/$uuid/extension.js" || { echo "check 10 failed"; return 1; }
+  # ...even when the state file does not know it (copied home, lost state)
+  echo "stale" > "$ext/extension.js"
+  jq --arg u "$uuid" 'del(.[$u])' "$st" > "$st.tmp" && mv "$st.tmp" "$st"
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || { echo "check 11 failed"; return 1; }
+  cmp -s "$ext/extension.js" "$REPO_ROOT/shell-extension/$uuid/extension.js" || { echo "stale copy not refreshed"; return 1; }
+
+  # Restore removes the extension and turns the Applications menu back on
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --restore >/dev/null 2>&1 || { echo "check 12 failed"; return 1; }
+  [ ! -e "$ext" ] || { echo "check 13 failed"; return 1; }
+  grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || { echo "check 14 failed"; return 1; }
+  grep -qx "Vitals@CoreCoding.com" "$store" || { echo "Vitals not turned back on"; return 1; }
+  ! grep -qx "$uuid" "$store" || { echo "check 15 failed"; return 1; }
+  return 0
+}
+run_test "v2: Bundled menu bar extension installs, refreshes, disables Kali menus and Vitals and restores them" test_v2_menubar_bundled_and_conflicts
+
+test_logo_provider() {
+  local home="$SANDBOX/logo_home" src="$SANDBOX/logo_src.svg" p="$REPO_ROOT/scripts/providers/logo-provider.sh"
+  local target="$SANDBOX/logo_home/.local/share/icons/hicolor/scalable/apps/mackali-logo-symbolic.svg"
+  mkdir -p "$home"
+  printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><circle r="9" fill="url(#a)"/><g transform="scale(.5)" fill="#fff"><path d="M0 0h10v10z"/></g></svg>\n' > "$src"
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" MACKALI_KALI_EMBLEM="$src" "$p" --install --dry-run >/dev/null || return 1
+  [ ! -e "$target" ] || return 1
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" MACKALI_KALI_EMBLEM="$src" "$p" --install >/dev/null || return 1
+  grep -q 'fill="#bebebe"' "$target" || return 1
+  ! grep -q 'url(#a)' "$target" || return 1
+  # Missing emblem is skipped, not an error
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" MACKALI_KALI_EMBLEM="$SANDBOX/none.svg" "$p" --install >/dev/null || return 1
+  HOME="$home" XDG_DATA_HOME="$home/.local/share" "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$target" ] || return 1
+  return 0
+}
+run_test "v2: Menu-bar logo is derived locally from the Kali emblem and removed on uninstall" test_logo_provider
+
+test_wallpaper_register() {
+  local home="$SANDBOX/wpreg_home" gs="$SANDBOX/wpreg_gs" p="$REPO_ROOT/scripts/providers/wallpaper-provider.sh"
+  rm -rf "$home" "$gs"; mkdir -p "$home"
+  local env=(HOME="$home" XDG_DATA_HOME="$home/.local/share" GSETTINGS_MOCK_STORE="$gs")
+  local xml="$home/.local/share/gnome-background-properties/mackali-wallpapers.xml" apple="$home/.local/share/backgrounds/macKali/apple"
+  env "${env[@]}" gsettings set org.gnome.desktop.background picture-uri "'file:///mine.jpg'"
+  # No Apple wallpapers: only macKali's own pair
+  env "${env[@]}" "$p" --register >/dev/null || return 1
+  [ "$(grep -c '<wallpaper ' "$xml")" = "1" ] || return 1
+  [ -f "$home/.local/share/backgrounds/macKali/macOS-macKali-Dark.png" ] || return 1
+  # Small Tahoe copies only
+  mkdir -p "$apple"; : > "$apple/tahoe-claro.jpg"; : > "$apple/tahoe-escuro.jpg"
+  env "${env[@]}" "$p" --register >/dev/null || return 1
+  grep -q "<filename>$apple/tahoe-claro.jpg</filename>" "$xml" || return 1
+  # 4K day/night win when present
+  : > "$apple/tahoe-day.jpg"; : > "$apple/tahoe-night.jpg"
+  env "${env[@]}" "$p" --register >/dev/null || return 1
+  [ "$(grep -c '<wallpaper ' "$xml")" = "2" ] || return 1
+  grep -q "<filename>$apple/tahoe-day.jpg</filename>" "$xml" && grep -q "<filename-dark>$apple/tahoe-night.jpg</filename-dark>" "$xml" || return 1
+  if command -v xmllint >/dev/null; then xmllint --noout "$xml" || return 1; fi
+  # Registering never changes the wallpaper you have now
+  [ "$(env "${env[@]}" gsettings get org.gnome.desktop.background picture-uri)" = "'file:///mine.jpg'" ] || return 1
+  jq -e --arg x "$xml" 'index($x) != null' "$home/.config/macKali/file-manifest.json" >/dev/null || return 1
+  return 0
+}
+run_test "v2: macKali and Tahoe wallpaper pairs listed in GNOME's picker (4K Tahoe preferred)" test_wallpaper_register
+
+# Snapshot of everything a run could touch: every file in the home (path, size, mtime) and the
+# mocked gsettings / dconf / extension stores
+dry_run_snapshot() {
+  local home="$1"; shift
+  (cd "$home" && find . -printf '%p %s %T@\n' | sort)
+  local store
+  for store in "$@"; do
+    if [ -d "$store" ]; then
+      (cd "$store" && find . -type f -exec md5sum {} + | sort)
+    elif [ -f "$store" ]; then
+      md5sum < "$store"
+    else
+      echo "absent $store"
+    fi
+  done
+}
+
+test_dry_run_writes_nothing() {
+  local home="$SANDBOX/dry_home" gs="$SANDBOX/dry_gs" dc="$SANDBOX/dry_dc" ext="$SANDBOX/dry_ext" cmd
+  rm -rf "$home" "$gs" "$dc" "$ext"
+  mkdir -p "$home/.config/gtk-4.0" "$home/.config/macKali" "$home/.local/share/icons" "$home/.mozilla/firefox/abc.default"
+  echo "label { color: blue; }" > "$home/.config/gtk-4.0/gtk.css"
+  # Existing state that used to trigger writes: a v1 Qt state file and a Firefox profile
+  echo '{}' > "$home/.config/macKali/qt-state.json"
+  printf '[Profile0]\nName=default\nIsRelative=1\nPath=abc.default\nDefault=1\n' > "$home/.mozilla/firefox/profiles.ini"
+  local env=(HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share"
+    GSETTINGS_MOCK_STORE="$gs" DCONF_MOCK_DIR="$dc" GNOME_EXT_MOCK_STORE="$ext" MACKALI_APPLE_ASSETS="$SANDBOX/no-apple-assets")
+  : > "$ext"   # the mock creates its store on first read; that is not a real write
+  env "${env[@]}" gsettings set org.gnome.desktop.interface gtk-theme "'Kali-Dark'"
+  env "${env[@]}" dconf write /org/gnome/desktop/interface/color-scheme "'prefer-dark'"
+
+  local before after
+  before="$(dry_run_snapshot "$home" "$gs" "$dc" "$ext")"
+  for cmd in "$REPO_ROOT/install.sh --dry-run --no-update-check --with liquid-glass" \
+             "$REPO_ROOT/scripts/install.sh --dry-run --no-update-check" \
+             "$REPO_ROOT/scripts/install.sh --dry-run --no-update-check --with liquid-glass --with wobbly --mode light" \
+             "$REPO_ROOT/scripts/tui-installer.sh --plain --non-interactive --dry-run --no-update-check"; do
+    # shellcheck disable=SC2086
+    env "${env[@]}" $cmd > "$SANDBOX/dry_run.log" 2>&1 || { echo "failed: $cmd"; tail -5 "$SANDBOX/dry_run.log"; return 1; }
+    after="$(dry_run_snapshot "$home" "$gs" "$dc" "$ext")"
+    if [ "$before" != "$after" ]; then
+      echo "dry run changed something: $cmd"
+      diff <(echo "$before") <(echo "$after") | head -20
+      return 1
+    fi
+  done
+  return 0
+}
+run_test "v2: --dry-run (installer and TUI) changes no file and no setting" test_dry_run_writes_nothing
+
+test_shell_extension_static() {
+  local dir="$REPO_ROOT/shell-extension/mackali-shell@realmadede.github.io" f
+  [ "$(jq -r .uuid "$dir/metadata.json")" = "mackali-shell@realmadede.github.io" ] || return 1
+  jq -e '."shell-version" | index("50")' "$dir/metadata.json" >/dev/null || return 1
+  [ -f "$dir/stylesheet.css" ] || return 1
+  if command -v glib-compile-schemas >/dev/null; then
+    glib-compile-schemas --strict --dry-run "$dir/schemas" || return 1
+  fi
+  # Every module parses as an ES module (GNOME Shell 45+ extensions are ESM)
+  if command -v node >/dev/null; then
+    while IFS= read -r f; do
+      node --input-type=module --check < "$f" 2>/dev/null || { echo "syntax error in $f"; return 1; }
+    done < <(find "$dir" -name '*.js')
+  fi
+  # NetworkManager objects shadow GObject's disconnect(); signal ids must go through GObject
+  ! grep -nE '(_client|\[d, id\]\) => d)\.disconnect\(' "$dir/island/activities.js" || return 1
+  # No settings key is read that the schema does not define
+  local key
+  while IFS= read -r key; do
+    case "$key" in show-banners) continue ;; esac  # GNOME's own keys (org.gnome.desktop.notifications)
+    grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
+  done < <(grep -rhoE "'(show|hide|island|desktop|cc|menu)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
+  # GNOME 50 rejects any chrome parameter other than these two (it took the whole extension down once)
+  ! grep -n "affectsInputRegion" "$dir"/*.js || { echo "affectsInputRegion is not a GNOME 50 chrome parameter"; return 1; }
+  # Island clipboard history stays in memory: tabs.js never writes files, and skips password managers
+  ! grep -nE "replace_contents|file_set_contents|create_readwrite|\.create\(|append_to" "$dir/island/tabs.js" || { echo "island tabs must not write to disk"; return 1; }
+  grep -q "x-kde-passwordManagerHint" "$dir/island/tabs.js" || { echo "clipboard must skip password-manager copies"; return 1; }
+  grep -q "isLocked" "$dir/island/tabs.js" || { echo "clipboard must clear on lock"; return 1; }
+  # Every island activity and tab is registered
+  local cls
+  for cls in SystemTab ClipboardActivity FilesTab CalendarActivity FocusActivity \
+             ListenerActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity; do
+    grep -q "new $cls()" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
+  done
+  # Optional top bar extras are guarded so they cannot break the menu bar
+  grep -q "MenuBarAutohide.restorePanel()" "$dir/extension.js" || return 1
+  # Clipboard fallback in menu bar when the island is disabled, hover-leave close, and CC right-edge guard
+  grep -q "new ClipboardMenuButton" "$dir/extension.js" || return 1
+  grep -q "_pointerInZone" "$dir/island/island.js" || return 1
+  grep -q "notify::allocation" "$dir/topbar.js" || return 1
+  return 0
+}
+
+test_traffic_lights_everywhere() {
+  local gen="$REPO_ROOT/scripts/dev/gen-traffic-lights.py" tmp="$SANDBOX/tl_gen"
+  rm -rf "$tmp"; mkdir -p "$tmp/scripts/dev" "$tmp/config/gnome"
+  cp "$gen" "$tmp/scripts/dev/"
+  python3 -I "$tmp/scripts/dev/gen-traffic-lights.py" >/dev/null || return 1
+  # The committed files are what the generator makes
+  for f in config/gnome/traffic-lights-gtk3.css config/gnome/traffic-lights-gtk4.css config/firefox/mackali-traffic-lights.css; do
+    cmp -s "$tmp/$f" "$REPO_ROOT/$f" || { echo "$f is out of date: run scripts/dev/gen-traffic-lights.py"; return 1; }
+  done
+  # GTK3: exact 20x20 centred gradient plus high-specificity rules for Terminal and maximized windows
+  grep -q "background-size: 20px 20px;" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
+  grep -q "headerbar.default-decoration button.titlebutton.close" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
+  grep -q ".maximized headerbar button.titlebutton.maximize" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
+  # GTK4: beats MacTahoe's 'headerbar windowcontrols button.close' (same provider, so specificity decides)
+  grep -q "headerbar windowcontrols button.close" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
+  # No symbols inside, in GTK and in Firefox; Firefox beats MacTahoe's #nav-bar/#titlebar ID rules
+  grep -q "\-gtk-icon-source: none\|opacity: 0" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
+  grep -q "#nav-bar .titlebar-close" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
+  grep -q "max-height: 14px !important;" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
+  grep -q "toolbarbutton-icon" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
+  # Firefox draws its own (round) buttons only with tabs in the titlebar; 133+ reads inTitlebar
+  grep -q '"browser.tabs.inTitlebar", "1"' "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" || return 1
+  grep -q '>> "$FIREFOX_THEME_DIR/customChrome.css"' "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" || return 1
+  return 0
+}
+test_mackalid_provider() {
+  local home="$SANDBOX/mackalid_home" p="$REPO_ROOT/scripts/providers/mackalid-provider.sh" fake="$SANDBOX/fake-mackalid"
+  rm -rf "$home"; mkdir -p "$home"
+  printf '#!/bin/sh\necho "$@" >> "%s/ran"\n' "$home" > "$fake"; chmod +x "$fake"
+  # No binary source at all: skipped, nothing written
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 PATH="/usr/bin:/bin" \
+    MACKALI_MACKALID_BIN="$SANDBOX/missing" MACKALI_SETTINGS_BIN="$SANDBOX/missing" "$p" --install >/dev/null 2>&1 || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.local/bin/mackali-settings" ] || return 1
+  # Dry run writes nothing
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" "$p" --install --dry-run >/dev/null || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" MACKALI_SETTINGS_BIN="$fake" "$p" --install >/dev/null || return 1
+  [ -x "$home/.local/bin/mackalid" ] || return 1
+  local desktop="$home/.local/share/applications/io.github.realmadede.macKali.Settings.desktop"
+  [ -x "$home/.local/bin/mackali-settings" ] && grep -qx "Exec=$home/.local/bin/mackali-settings" "$desktop" || { echo "settings app not installed"; return 1; }
+  grep -qx "Actions=new-window;" "$desktop" && grep -qx "Exec=$home/.local/bin/mackali-settings --new-window" "$desktop" || { echo "New Window desktop action missing"; return 1; }
+  [ -f "$home/.config/macKali/install-root" ] || { echo "install-root not recorded"; return 1; }
+  if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop" || return 1; fi
+  grep -q "^ExecStart=$home/.local/bin/mackalid$" "$home/.config/systemd/user/mackalid.service" || return 1
+  grep -qx -- "--once" "$home/ran" || { echo "not applied once on install"; return 1; }
+  jq -e --arg b "$home/.local/bin/mackalid" 'index($b) != null' "$home/.config/macKali/file-manifest.json" >/dev/null || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --check | grep -q "installed" || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.config/systemd/user/mackalid.service" ] || return 1
+  [ ! -e "$home/.local/bin/mackali-settings" ] && [ ! -e "$desktop" ] && [ ! -e "$home/.config/macKali/install-root" ] || return 1
+  [ "$(jq length "$home/.config/macKali/file-manifest.json")" = "0" ] || return 1
+  return 0
+}
+test_cc_appearance_pair() {
+  local home="$SANDBOX/ccpair_home" dc="$SANDBOX/ccpair_dconf" gs="$SANDBOX/ccpair_gsettings" a="$REPO_ROOT/scripts/appearance.sh"
+  local cc="/org/gnome/shell/extensions/macos-control-center"
+  rm -rf "$home" "$dc" "$gs"; mkdir -p "$home/.local/share/icons/macKali-Dark"
+  # No local Apple icons, so no overlay gets built: the light side must fall back to MacTahoe
+  local env=(HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" DCONF_MOCK_DIR="$dc" GSETTINGS_MOCK_STORE="$gs" MACKALI_APPLE_ASSETS="$SANDBOX/no-apple-assets")
+  # The user already had their own dark GTK theme in Control Center
+  env "${env[@]}" dconf write "$cc/dark-gtk-theme" "'Custom-Dark'"
+  env "${env[@]}" "$a" --preset mactahoe-dark --yes >/dev/null 2>&1 || return 1
+  [ "$(env "${env[@]}" dconf read "$cc/light-gtk-theme")" = "'MacTahoe-Light'" ] || { echo "light gtk not paired"; return 1; }
+  [ "$(env "${env[@]}" dconf read "$cc/dark-shell-theme")" = "'MacTahoe-Dark'" ] || return 1
+  # Overlay icons only where they exist
+  [ "$(env "${env[@]}" dconf read "$cc/dark-icon-theme")" = "'macKali-Dark'" ] || return 1
+  [ "$(env "${env[@]}" dconf read "$cc/light-icon-theme")" = "'MacTahoe-light'" ] || { echo "light icon fallback wrong"; return 1; }
+  # Full revert puts the user's own value back and clears the keys they never set
+  env "${env[@]}" "$a" --revert >/dev/null 2>&1 || return 1
+  [ "$(env "${env[@]}" dconf read "$cc/dark-gtk-theme")" = "'Custom-Dark'" ] || { echo "user value not restored"; return 1; }
+  [ -z "$(env "${env[@]}" dconf read "$cc/light-gtk-theme")" ] || return 1
+  # Reset to defaults clears every pair key
+  env "${env[@]}" "$a" --preset mactahoe-light --yes >/dev/null 2>&1 || return 1
+  env "${env[@]}" "$a" --reset-defaults >/dev/null 2>&1 || return 1
+  [ -z "$(env "${env[@]}" dconf read "$cc/dark-gtk-theme")" ] || return 1
+  return 0
+}
+run_test "v2: MacTahoe preset gives Control Center the light/dark pair; revert restores the user's values" test_cc_appearance_pair
+
+run_test "v2: Rust tools provider installs mackalid (user service, applied once) and macKali Settings, and uninstalls both" test_mackalid_provider
+
+test_mackalid_rust_unit_tests() {
+  if ! command -v cargo >/dev/null || [ ! -d "$REPO_ROOT/rust/target" ]; then
+    echo "skipped: no cargo or no previous build (offline crates)"
+    return 0
+  fi
+  local crates=(-p mackalid)
+  # The Settings app needs libadwaita 1.6 (Kali has it; older distributions and CI runners may not)
+  if pkg-config --exists gtk4 && pkg-config --atleast-version=1.6 libadwaita-1 2>/dev/null; then crates+=(-p mackali-settings); fi
+  local out
+  out="$(cd "$REPO_ROOT/rust" && cargo test --quiet --offline "${crates[@]}" 2>&1)" || { tail -n 8 <<< "$out"; return 1; }
+}
+run_test "v2: Rust unit tests (light/dark rules, CSS rewrite, window-button side)" test_mackalid_rust_unit_tests
+
+run_test "v2: macKali Shell extension metadata, schema, ES module syntax and settings keys" test_shell_extension_static
+run_test "v2: macKali traffic lights (round, no symbols) in GTK3, GTK4 and Firefox" test_traffic_lights_everywhere
 
 # Test 10: Isolated Backup and Restore
 test_backup_restore() {
@@ -483,76 +1216,74 @@ run_test "Phase 4A: TUI script syntax and executable permissions" test_tui_synta
 
 # Test 24: Backend selection and plain-terminal fallback
 test_tui_backend_selection() {
-  # 1. Force plain mode
-  local out_plain
-  out_plain="$(TUI_BACKEND=plain "$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run 2>&1)"
-  echo "$out_plain" | grep -q "UI Backend:  plain" || return 1
-
-  # 2. Test missing backend graceful fallback (e.g. invalid or non-installed backend)
-  local out_fallback
-  out_fallback="$(TUI_BACKEND=dialog "$REPO_ROOT/scripts/tui-installer.sh" --non-interactive --dry-run 2>&1 || true)"
-  echo "$out_fallback" | grep -q "plain-terminal mode" || echo "$out_fallback" | grep -q "UI Backend:" || return 1
+  local out
+  out="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "=== Confirm ===" || return 1
+  out="$(TUI_BACKEND=bogus "$REPO_ROOT/scripts/tui-installer.sh" --non-interactive --dry-run --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "Falling back to plain-terminal mode" || return 1
   return 0
 }
 run_test "Phase 4A: Backend selection and plain-terminal fallback" test_tui_backend_selection
 
-# Test 25: Preset selection and option forwarding (Dry-run execution)
-test_tui_preset_forwarding() {
-  # Test minimal preset forwarding
-  local out_min
-  out_min="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --preset minimal --dry-run 2>&1)"
-  echo "$out_min" | grep -q "Preset Tier:       minimal" || return 1
-  echo "$out_min" | grep -q "macKali Minimal" || return 1
-
-  # Test full preset forwarding
-  local out_full
-  out_full="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --preset full --dry-run 2>&1)"
-  echo "$out_full" | grep -q "Preset Tier:       full" || return 1
-  echo "$out_full" | grep -q "macKali Full" || return 1
+# Test 25: Components from the profile are forwarded to the installer as --with/--without
+test_tui_component_forwarding() {
+  local out
+  out="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run --no-update-check \
+    --with liquid-glass --without dock --mode light 2>&1)" || return 1
+  echo "$out" | grep -q "Running: scripts/install.sh --profile default --mode light --without dock --with liquid-glass" || { echo "$out" | grep Running; return 1; }
+  echo "$out" | grep -q "+ liquid-glass" || return 1
+  echo "$out" | grep -q "Left out: .*dock" || return 1
+  # v1 tiers are accepted but ignored
+  out="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run --no-update-check --preset minimal 2>&1)" || return 1
+  echo "$out" | grep -q "ignored in v2" || return 1
+  # Unknown components are refused before anything runs
+  ! "$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run --no-update-check --with nope >/dev/null 2>&1 || return 1
+  # Toggling by number: liquid-glass is the 6th component in the profile
+  [ "$(jq -r '.components[5].id' "$REPO_ROOT/profiles/default.json")" = "liquid-glass" ] || return 1
+  out="$(printf '6\n\n\ny\n' | "$REPO_ROOT/scripts/tui-installer.sh" --plain --dry-run --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "Running: .* --with liquid-glass" || return 1
   return 0
 }
-run_test "Phase 4A: Preset selection and option forwarding (minimal & full dry-runs)" test_tui_preset_forwarding
+run_test "Phase 4A: Profile components forwarded as --with/--without (flags and toggles)" test_tui_component_forwarding
 
 # Test 26: User cancellation before modifications
 test_tui_cancellation() {
-  # 1. Cancellation at welcome step
-  local out_cancel_welcome
-  out_cancel_welcome="$(printf "n\n" | "$REPO_ROOT/scripts/tui-installer.sh" --plain 2>&1)"
-  echo "$out_cancel_welcome" | grep -q "cancelled by user" || return 1
-
-  # 2. Cancellation at confirmation step
-  local out_cancel_confirm
-  out_cancel_confirm="$(printf "y\n2\n1\ny\nn\n" | "$REPO_ROOT/scripts/tui-installer.sh" --plain 2>&1)"
-  echo "$out_cancel_confirm" | grep -q "cancelled by user" || return 1
+  local out
+  # At the component list
+  out="$(printf 'q\n' | "$REPO_ROOT/scripts/tui-installer.sh" --plain --dry-run --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "Cancelled. Nothing was changed." || return 1
+  ! echo "$out" | grep -q "Running:" || return 1
+  # At the confirmation
+  out="$(printf '\n\nn\n' | "$REPO_ROOT/scripts/tui-installer.sh" --plain --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "Cancelled. Nothing was changed." || return 1
+  ! echo "$out" | grep -q "Running:" || return 1
   return 0
 }
 run_test "Phase 4A: Clean user cancellation before desktop modifications" test_tui_cancellation
 
-# Test 27: Backup default and confirmation handling
+# Test 27: Backup default and --no-backup override
 test_tui_backup_handling() {
-  # Verify backup is enabled by default
-  local out_def
-  out_def="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run 2>&1)"
-  echo "$out_def" | grep -q "Safety Backup:     Yes" || return 1
-
-  # Verify --no-backup disables backup in plan
-  local out_nobackup
-  out_nobackup="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --no-backup --dry-run 2>&1)"
-  echo "$out_nobackup" | grep -q "Safety Backup:     No" || return 1
+  local out
+  out="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "Backup first: yes" || return 1
+  ! echo "$out" | grep -q "Running: .*--no-backup" || return 1
+  out="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --no-backup --dry-run --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "Backup first: no" || return 1
+  echo "$out" | grep -q "Running: .*--no-backup" || return 1
   return 0
 }
 run_test "Phase 4A: Backup default (Enabled) and --no-backup override" test_tui_backup_handling
 
-# Test 28: Correct display & handling of extension compatibility
-test_tui_compat_display() {
-  local output
-  output="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run 2>&1)"
-  echo "$output" | grep -q "Universal Components" || return 1
-  echo "$output" | grep -q "Shell & Extension Components Status" || return 1
-  echo "$output" | grep -q "macKali Safety Guarantees" || return 1
+# Test 28: Dry run hands off to the installer and reports that nothing changed
+test_tui_dry_run_report() {
+  local out
+  out="$("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run --no-update-check 2>&1)" || return 1
+  echo "$out" | grep -q "DRY RUN" || return 1
+  echo "$out" | grep -q "Profile: macKali v2" || return 1
+  echo "$out" | grep -q "=== Dry run finished ===" || return 1
   return 0
 }
-run_test "Phase 4A: Compatibility and safety report display in wizard" test_tui_compat_display
+run_test "Phase 4A: TUI dry run hands off to the installer and reports no changes" test_tui_dry_run_report
 
 # Test 29: Preservation of existing CLI interface
 test_existing_cli_preserved() {
@@ -570,9 +1301,9 @@ run_test "Phase 4A: Preservation of existing non-interactive CLI interfaces" tes
 # Test 30: Root interactive entry point (./install.sh --interactive)
 test_root_interactive_entry() {
   local output
-  output="$("$REPO_ROOT/install.sh" --interactive --plain --non-interactive --preset balanced --dry-run 2>&1)"
-  echo "$output" | grep -q "Welcome to the macKali Desktop Customization Wizard" || return 1
-  echo "$output" | grep -q "macKali Customization Completed Successfully" || return 1
+  output="$("$REPO_ROOT/install.sh" --interactive --plain --non-interactive --dry-run --no-update-check 2>&1)" || return 1
+  echo "$output" | grep -q "=== macKali v" || return 1
+  echo "$output" | grep -q "=== Dry run finished ===" || return 1
   return 0
 }
 run_test "Phase 4A: Root interactive entry point (./install.sh --interactive)" test_root_interactive_entry
@@ -670,7 +1401,7 @@ test_packaging_script() {
   rm -rf "$test_dist"
   bash "$REPO_ROOT/scripts/package-release.sh" --output-dir "$test_dist" --no-check >/dev/null || return 1
   [ -d "$test_dist" ] || return 1
-  [ -f "$test_dist/macKali-v1.0.0.tar.gz" ] || return 1
+  [ -f "$test_dist/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]").tar.gz" ] || return 1
   [ -f "$test_dist/SHA256SUMS" ] || return 1
   return 0
 }
@@ -694,9 +1425,9 @@ test_archive_contents() {
   local extract_dir="$SANDBOX/extract_test"
   rm -rf "$extract_dir"
   mkdir -p "$extract_dir"
-  tar -xzf "$test_dist/macKali-v1.0.0.tar.gz" -C "$extract_dir" || return 1
+  tar -xzf "$test_dist/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]").tar.gz" -C "$extract_dir" || return 1
 
-  local payload="$extract_dir/macKali-v1.0.0"
+  local payload="$extract_dir/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]")"
   [ -d "$payload" ] || return 1
 
   local required=(
@@ -717,6 +1448,22 @@ test_archive_contents() {
     "scripts/providers/gtk-provider.sh"
     "scripts/providers/icon-provider.sh"
     "scripts/providers/qt-provider.sh"
+    "scripts/providers/apple-assets-provider.sh"
+    "scripts/providers/mactahoe-provider.sh"
+    "config/shell/mactahoe-overrides.css"
+    "config/icons/golden-gate-map.tsv"
+    "scripts/providers/logo-provider.sh"
+    "scripts/providers/mackalid-provider.sh"
+    "shell-extension/mackali-shell@realmadede.github.io/extension.js"
+    "extensions/manifests/mackali-shell.json"
+    "profiles/default.json"
+    "extensions/manifests/glidedock.json"
+    "extensions/manifests/macos-control-center.json"
+    "extensions/manifests/rounded-window-corners.json"
+    "config/dock/glidedock.dconf"
+    "config/blur/blur-my-shell.dconf"
+    "config/blur/liquid-glass.dconf"
+    "config/control-center/macos-control-center.dconf"
     "themes/wallpapers/macOS-macKali-Light.png"
     "themes/wallpapers/macOS-macKali-Dark.png"
     "themes/cursors/install.sh"
@@ -752,7 +1499,7 @@ run_test "Phase 5: Release archive content completeness and file permissions" te
 
 # Test 38: Phase 5: Release archive exclusion of development and temporary artifacts
 test_archive_exclusions() {
-  local payload="$SANDBOX/extract_test/macKali-v1.0.0"
+  local payload="$SANDBOX/extract_test/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]")"
   [ -d "$payload" ] || return 1
 
   local forbidden=(
@@ -763,6 +1510,7 @@ test_archive_exclusions() {
     "dist"
     "build"
     ".cache"
+    "local-assets"
   )
   for item in "${forbidden[@]}"; do
     if [ -e "$payload/$item" ]; then
@@ -776,7 +1524,7 @@ run_test "Phase 5: Release archive exclusion of development artifacts" test_arch
 
 # Test 39: Phase 5: Standalone execution of root entry points outside Git repository
 test_standalone_execution() {
-  local payload="$SANDBOX/extract_test/macKali-v1.0.0"
+  local payload="$SANDBOX/extract_test/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]")"
   [ -d "$payload" ] || return 1
   [ ! -e "$payload/.git" ] || return 1
 
@@ -819,21 +1567,23 @@ test_in_app_update_checker() {
   is_version_newer "1.0.0" "1.0.1" || return 1
   ! is_version_newer "1.0.1" "1.0.0" || return 1
   ! is_version_newer "1.0.0" "1.0.0" || return 1
+  is_version_newer "2.0.0-beta.1" "2.0.0" || return 1
+  ! is_version_newer "2.0.0-beta.1" "1.0.1" || return 1
 
   # 2. Test mock newer release notification via install.sh --check-update
   local out_update
-  out_update="$(MOCK_LATEST_RELEASE="v1.0.1" "$REPO_ROOT/install.sh" --check-update 2>&1)"
+  out_update="$(MOCK_LATEST_RELEASE="v9.9.0" "$REPO_ROOT/install.sh" --check-update 2>&1)"
   echo "$out_update" | grep -q "macKali Update Available!" || return 1
-  echo "$out_update" | grep -q "v1.0.1" || return 1
+  echo "$out_update" | grep -q "v9.9.0" || return 1
 
   # 3. Test mock current release (up to date)
   local out_current
-  out_current="$(MOCK_LATEST_RELEASE="v1.0.0" "$REPO_ROOT/install.sh" --check-update 2>&1)"
+  out_current="$(MOCK_LATEST_RELEASE="$(head -n1 "$REPO_ROOT/VERSION" | tr -d '[:space:]')" "$REPO_ROOT/install.sh" --check-update 2>&1)"
   echo "$out_current" | grep -q "is up to date" || return 1
 
   # 4. Test --no-update-check suppression
   local out_suppressed
-  out_suppressed="$(MOCK_LATEST_RELEASE="v1.0.1" "$REPO_ROOT/scripts/install.sh" --preset minimal --dry-run --no-update-check 2>&1)"
+  out_suppressed="$(MOCK_LATEST_RELEASE="v9.0.0" "$REPO_ROOT/scripts/install.sh" --dry-run --no-update-check 2>&1)"
   if echo "$out_suppressed" | grep -q "macKali Update Available!"; then
     echo "--no-update-check failed to suppress update banner"
     return 1
@@ -897,13 +1647,13 @@ def validate_css_file(path, required_selectors, required_tokens):
 validate_css_file(
     'config/gnome/traffic-lights-gtk4.css',
     ['windowcontrols', 'windowcontrols button', 'button.close', 'button.minimize', 'button.maximize'],
-    ['#ff5f56', '#ffbd2e', '#27c93f', '11px']
+    ['#ff5f57', '#febc2e', '#28c840', 'radial-gradient(circle 10px at center']
 )
 
 validate_css_file(
     'config/gnome/traffic-lights-gtk3.css',
     ['headerbar', 'button.titlebutton.close', 'button.titlebutton.minimize', 'button.titlebutton.maximize'],
-    ['#ff5f56', '#ffbd2e', '#27c93f', '11px']
+    ['#ff5f57', '#febc2e', '#28c840', 'radial-gradient(circle 10px at center']
 )
 PYEOF
 
@@ -1156,11 +1906,13 @@ for f in svg_files:
                 sys.exit(f"{f}: Invalid circle radius {r}")
 PYEOF
 
-  # Check that stylesheets use transparent border, centered background and 14px size
-  grep -q "background-size: 14px 14px" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
-  grep -q "background-size: 14px 14px" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
-  grep -q "background-position: center" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
-  grep -q "background-position: center" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
+  # v2: stylesheets paint centred 14px circles (radius 7px gradient) on transparent buttons
+  local css
+  for css in "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css"; do
+    grep -q "radial-gradient(circle 10px at center" "$css" || return 1
+    grep -q "background-color: transparent;" "$css" || return 1
+    grep -q "border: none;" "$css" || return 1
+  done
 
   return 0
 }
@@ -1296,12 +2048,12 @@ run_test "Safe targeted restoration leaves unrelated appearance settings untouch
 
 # Test 58: Release archive inclusion of required traffic light assets (Requirement 14)
 test_release_archive_assets_inclusion() {
-  local payload="$SANDBOX/extract_test/macKali-v1.0.0"
+  local payload="$SANDBOX/extract_test/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]")"
   if [ ! -d "$payload" ]; then
     local test_dist="$SANDBOX/dist"
     mkdir -p "$SANDBOX/extract_test"
-    if [ -f "$test_dist/macKali-v1.0.0.tar.gz" ]; then
-      tar -xzf "$test_dist/macKali-v1.0.0.tar.gz" -C "$SANDBOX/extract_test"
+    if [ -f "$test_dist/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]").tar.gz" ]; then
+      tar -xzf "$test_dist/macKali-$(head -n1 "$REPO_ROOT/VERSION" | tr -d "[:space:]").tar.gz" -C "$SANDBOX/extract_test"
     fi
   fi
   [ -d "$payload" ] || return 1
@@ -1321,15 +2073,16 @@ test_traffic_lights_isolated_hover_and_square_geometry() {
   local gtk4_file="$REPO_ROOT/config/gnome/traffic-lights-gtk4.css"
   local gtk3_file="$REPO_ROOT/config/gnome/traffic-lights-gtk3.css"
 
-  # Verify 1:1 circular geometry constraints (prevents pill elongation)
-  grep -q "min-width: 11px;" "$gtk4_file" || return 1
-  grep -q "min-height: 11px;" "$gtk4_file" || return 1
-  grep -q "margin: 8px 3px;" "$gtk4_file" || return 1
-  grep -q "border-radius: 9999px;" "$gtk4_file" || return 1
-  grep -q "min-width: 11px;" "$gtk3_file" || return 1
-  grep -q "min-height: 11px;" "$gtk3_file" || return 1
-  grep -q "margin: 8px 3px;" "$gtk3_file" || return 1
-  grep -q "border-radius: 9999px;" "$gtk3_file" || return 1
+  # Verify 1:1 circular geometry: square 20px boxes, 1px margins (8px gaps between 14px circles)
+  # and circles painted by a centred gradient, so headerbar height cannot stretch them into pills
+  local f
+  for f in "$gtk4_file" "$gtk3_file"; do
+    grep -q "min-width: 20px;" "$f" || return 1
+    grep -q "min-height: 20px;" "$f" || return 1
+    grep -q "margin: 0 1px;" "$f" || return 1
+    grep -q "border-radius: 9999px;" "$f" || return 1
+  done
+  grep -q "border-spacing: 0;" "$gtk4_file" || return 1
 
   # Verify child widget visual suppression without icon-lookup assertions
   grep -q "opacity: 0;" "$gtk4_file" || return 1
@@ -1411,7 +2164,9 @@ test_noninteractive_backup_opt_out() {
   local fake_home="$SANDBOX/backup_optout_home"
   mkdir -p "$fake_home"
 
-  HOME="$fake_home" "$REPO_ROOT/scripts/install.sh" --cursors-only --no-backup --no-update-check >/dev/null || return 1
+  # MacTahoe cursors unreachable -> installer falls back to the bundled WhiteSur cursors (offline)
+  HOME="$fake_home" MACKALI_MACTAHOE_ICON_URL="file://$SANDBOX/no-such-repo" \
+    "$REPO_ROOT/scripts/install.sh" --cursors-only --no-backup --no-update-check >/dev/null 2>&1 || return 1
   [ ! -d "$fake_home/.config/macKali/backups" ] || return 1
   [ -d "$fake_home/.local/share/icons/WhiteSur-cursors" ] || return 1
 

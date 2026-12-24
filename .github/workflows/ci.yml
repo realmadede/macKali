@@ -2,9 +2,9 @@ name: macKali CI
 
 "on":
   push:
-    branches: [ main ]
+    branches: [ main, v2.0.0 ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, v2.0.0 ]
 
 permissions:
   contents: read
@@ -26,7 +26,22 @@ jobs:
       - name: Install system testing tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dconf-cli libglib2.0-bin jq dbus-x11 gsettings-desktop-schemas
+          sudo apt-get install -y dconf-cli libglib2.0-bin jq dbus-x11 gsettings-desktop-schemas \
+            libglib2.0-dev pkg-config desktop-file-utils
+
+      - name: Build and unit-test the Rust tools (v2)
+        if: hashFiles('rust/Cargo.toml') != ''
+        run: |
+          # mackalid needs only GLib; macKali Settings needs libadwaita 1.6, newer than this runner's
+          cd rust && cargo test --quiet -p mackalid
+
+      - name: Check GNOME Shell extension JavaScript syntax (v2)
+        if: hashFiles('shell-extension/**/extension.js') != ''
+        run: |
+          find shell-extension -name '*.js' -print0 | while IFS= read -r -d '' f; do
+            node --input-type=module --check < "$f" || { echo "::error file=$f::syntax error"; exit 1; }
+          done
+          glib-compile-schemas --strict --dry-run shell-extension/*/schemas
 
       - name: Verify shell script permissions & syntax
         run: |

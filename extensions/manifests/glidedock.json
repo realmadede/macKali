@@ -1,0 +1,36 @@
+{
+  "name": "GlideDock",
+  "uuid": "glidedock@bquangthien25.github.io",
+  "uuid_verified": true,
+  "official_source": {
+    "repository": "https://github.com/bquangthien25-hub/GlideDock",
+    "gnome_extensions_url": null,
+    "author": "bquangthien25-hub"
+  },
+  "supported_gnome_versions": ["45", "46", "47", "48", "49", "50", "51"],
+  "versions_verified": true,
+  "installation_method": "git_build",
+  "source": {
+    "type": "git",
+    "repository": "https://github.com/bquangthien25-hub/GlideDock.git",
+    "commit": "d313eece780ba8f15cec3ca279d86d3dc188b63a",
+    "include": ["metadata.json", "extension.js", "prefs.js", "stylesheet.css", "schemas", "lib", "helper", "icons", "LICENSE"],
+    "podir": "po"
+  },
+  "enabled_presets": ["default"],
+  "settings_schema": "org.gnome.shell.extensions.glidedock",
+  "known_conflicts": [
+    "dash-to-dock@micxgx.gmail.com",
+    "ubuntu-dock@ubuntu.com",
+    "dash-to-panel@jderose9.github.com"
+  ],
+  "installation_status": "installed",
+  "license": "GPL-2.0-or-later",
+  "wayland_compatible": true,
+  "dconf_path": "/org/gnome/shell/extensions/glidedock/",
+  "config_template": "config/dock/glidedock.dconf",
+  "min_gnome_version": "45",
+  "tested_gnome_versions": ["50"],
+  "notes": "macOS-style dock with magnification, bounce and minimize-into-icon. Replaces Dash to Dock in v2. Not published on extensions.gnome.org, so macKali installs a pinned commit. Drop-to-install stays off because it runs pkexec apt.",
+  "unverified_fields": []
+}

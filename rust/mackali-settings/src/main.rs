@@ -1,0 +1,173 @@
+//! mackali-settings: the macKali Settings app (GTK4 + libadwaita).
+//!
+//! A small "System Settings" style window for the parts macKali adds: light/dark, theme family,
+//! GTK4 theming, Liquid Glass, menu bar, Dynamic Island, dock, animations, fonts & sounds,
+//! login screen, and maintenance. Switches write the GSettings keys directly so changes apply live.
+
+mod desktop;
+mod ext;
+mod pages;
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+
+const APP_ID: &str = "io.github.realmadede.macKali.Settings";
+
+fn main() -> glib::ExitCode {
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+
+    // App-level New Window action (Ctrl+N and dock / desktop action)
+    let new_win = gio::SimpleAction::new("new-window", None);
+    {
+        let app_weak = app.downgrade();
+        new_win.connect_activate(move |_, _| {
+            if let Some(app) = app_weak.upgrade() {
+                build_ui(&app, None);
+            }
+        });
+    }
+    app.add_action(&new_win);
+    app.set_accels_for_action("app.new-window", &["<Primary>n"]);
+
+    app.connect_activate(|app| {
+        if let Some(window) = app.active_window() {
+            window.present();
+        } else {
+            build_ui(app, None);
+        }
+    });
+
+    app.connect_command_line(|app, cmdline| {
+        let args = cmdline.arguments();
+        let mut new_window = false;
+        let mut page: Option<String> = None;
+        let mut i = 1;
+        while i < args.len() {
+            let arg = args[i].to_string_lossy();
+            if arg == "--new-window" || arg == "-n" {
+                new_window = true;
+            } else if arg == "--page" {
+                if let Some(next) = args.get(i + 1) {
+                    page = Some(next.to_string_lossy().into_owned());
+                    i += 1;
+                }
+            }
+            i += 1;
+        }
+
+        if new_window || app.active_window().is_none() {
+            build_ui(app, page.as_deref());
+        } else if let Some(window) = app.active_window() {
+            if let Some(ref name) = page {
+                select_page_in_window(&window, name);
+            }
+            window.present();
+        }
+        0.into()
+    });
+
+    app.run()
+}
+
+fn select_page_in_window(window: &gtk::Window, name: &str) {
+    // Find the navigation-sidebar ListBox if present and select the matching page
+    if let Some(split) = window.child().and_downcast::<adw::NavigationSplitView>() {
+        if let Some(sidebar_page) = split.sidebar() {
+            if let Some(tv) = sidebar_page.child().and_downcast::<adw::ToolbarView>() {
+                if let Some(scroll) = tv.content().and_downcast::<gtk::ScrolledWindow>() {
+                    if let Some(vp) = scroll.child().and_downcast::<gtk::Viewport>() {
+                        if let Some(sidebar) = vp.child().and_downcast::<gtk::ListBox>() {
+                            let mut i = 0;
+                            while let Some(row) = sidebar.row_at_index(i) {
+                                if row.widget_name().eq_ignore_ascii_case(name) {
+                                    sidebar.select_row(Some(&row));
+                                    break;
+                                }
+                                i += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
+    let pages = pages::all();
+    let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+    let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
+
+    for page in &pages {
+        stack.add_named(&page.widget, Some(page.title));
+        let row_box = gtk::Box::builder().spacing(12).margin_top(6).margin_bottom(6).margin_start(6).build();
+        row_box.append(&gtk::Image::from_icon_name(page.icon));
+        row_box.append(&gtk::Label::builder().label(page.title).xalign(0.0).build());
+        let row = gtk::ListBoxRow::builder().child(&row_box).name(page.title).build();
+        sidebar.append(&row);
+    }
+
+    let sidebar_view = adw::ToolbarView::new();
+    sidebar_view.add_top_bar(&adw::HeaderBar::new());
+    sidebar_view.set_content(Some(&gtk::ScrolledWindow::builder().child(&sidebar).vexpand(true).build()));
+    let sidebar_page = adw::NavigationPage::new(&sidebar_view, "macKali");
+
+    let content_view = adw::ToolbarView::new();
+    content_view.add_top_bar(&adw::HeaderBar::new());
+    content_view.set_content(Some(&stack));
+    let content_page = adw::NavigationPage::new(&content_view, pages[0].title);
+
+    let split = adw::NavigationSplitView::builder()
+        .sidebar(&sidebar_page)
+        .content(&content_page)
+        .min_sidebar_width(200.0)
+        .build();
+
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("macKali Settings")
+        .default_width(880)
+        .default_height(660)
+        .width_request(360)
+        .height_request(300)
+        .content(&split)
+        .build();
+
+    // Narrow windows show one pane at a time, like the phone layout of GNOME Settings
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        600.0,
+        adw::LengthUnit::Sp,
+    ));
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(narrow);
+
+    {
+        let stack = stack.clone();
+        let content_page = content_page.clone();
+        let split = split.clone();
+        sidebar.connect_row_selected(move |_, row| {
+            let Some(row) = row else { return };
+            let name = row.widget_name();
+            stack.set_visible_child_name(&name);
+            content_page.set_title(&name);
+            split.set_show_content(true);
+        });
+    }
+    sidebar.select_row(sidebar.row_at_index(0).as_ref());
+
+    if let Some(name) = requested_page {
+        let mut i = 0;
+        while let Some(row) = sidebar.row_at_index(i) {
+            if row.widget_name().eq_ignore_ascii_case(name) {
+                sidebar.select_row(Some(&row));
+            }
+            i += 1;
+        }
+    }
+
+    window.present();
+}

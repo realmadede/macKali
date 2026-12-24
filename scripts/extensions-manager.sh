@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# macKali GNOME Extension & Dock Integration Manager (Phase 3)
-# Manages verified extensions, macOS dock layout, and safe preset orchestration.
+# macKali GNOME Extension & Dock Integration Manager
+# Manages verified extensions, dock layout, the v2 install profile, and v1 preset orchestration.
 
 set -e
 
@@ -13,8 +13,11 @@ source "$SCRIPT_DIR/lib/common.sh"
 STATE_DIR="${MACKALI_STATE_DIR:-$HOME/.config/macKali}"
 STATE_FILE="$STATE_DIR/extensions-state.json"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
-MANIFESTS_DIR="$REPO_ROOT/extensions/manifests"
+MANIFESTS_DIR="${MACKALI_MANIFESTS_DIR:-$REPO_ROOT/extensions/manifests}"
 PRESETS_DIR="$REPO_ROOT/extensions/presets"
+PROFILES_DIR="${MACKALI_PROFILES_DIR:-$REPO_ROOT/profiles}"
+PROFILE_WITH=()
+PROFILE_WITHOUT=()
 
 DRY_RUN=false
 ASSUME_YES=false
@@ -23,70 +26,46 @@ WITH_WOBBLY=false
 WITH_CUBE=false
 FORCE_OVERWRITE=false
 
-# Supported UUIDs
-SUPPORTED_UUIDS=(
-  "dash-to-dock@micxgx.gmail.com"
-  "blur-my-shell@aunetx"
-  "compiz-alike-magic-lamp-effect@hermes83.github.com"
-  "compiz-windows-effect@hermes83.github.com"
-  "desktop-cube@schneegans.github.com"
-)
+# Supported UUIDs: every extension with a manifest in extensions/manifests/
+SUPPORTED_UUIDS=()
+if has_cmd jq; then
+  mapfile -t SUPPORTED_UUIDS < <(jq -r '.uuid' "$MANIFESTS_DIR"/*.json 2>/dev/null)
+fi
+if [ "${#SUPPORTED_UUIDS[@]}" -eq 0 ]; then
+  SUPPORTED_UUIDS=(
+    "dash-to-dock@micxgx.gmail.com"
+    "blur-my-shell@aunetx"
+    "compiz-alike-magic-lamp-effect@hermes83.github.com"
+    "compiz-windows-effect@hermes83.github.com"
+    "desktop-cube@schneegans.github.com"
+  )
+fi
 
 # Initialize and scan baseline state before macKali modifies anything
-init_state_tracking() {
-  mkdir -p "$STATE_DIR"
-  mkdir -p "$STATE_DIR/backups"
+# Describe how an extension looked before macKali touched it (JSON object)
+baseline_entry() {
+  local uuid="$1"
+  local is_installed=false install_path="" version="null" is_enabled=false
 
-  # Initialize file manifest if missing
-  if [ ! -f "$MANIFEST_FILE" ]; then
-    echo "[]" > "$MANIFEST_FILE"
+  if [ -d "/usr/share/gnome-shell/extensions/$uuid" ]; then
+    is_installed=true
+    install_path="/usr/share/gnome-shell/extensions/$uuid"
+  elif [ -d "$HOME/.local/share/gnome-shell/extensions/$uuid" ]; then
+    is_installed=true
+    install_path="$HOME/.local/share/gnome-shell/extensions/$uuid"
   fi
 
-  # If state file exists, preserve it
-  if [ -f "$STATE_FILE" ]; then
-    if has_cmd jq && [ "$(jq -r '._environment // empty' "$STATE_FILE" 2>/dev/null)" = "" ]; then
-      local tmp
-      tmp="$(mktemp)"
-      jq --arg gv "$GNOME_VERSION" --arg gm "$GNOME_MAJOR_VERSION" '._environment = { "gnome_version": $gv, "gnome_major": $gm, "created_at": (now | todateiso8601) }' "$STATE_FILE" > "$tmp" && mv "$tmp" "$STATE_FILE"
-    fi
-    return 0
+  if [ "$is_installed" = true ] && [ -f "$install_path/metadata.json" ] && has_cmd jq; then
+    local raw_v
+    raw_v="$(jq -r '.version // empty' "$install_path/metadata.json" 2>/dev/null || true)"
+    [ -n "$raw_v" ] && version="\"$raw_v\""
   fi
 
-  # Build initial baseline snapshot
-  local initial_state="{}"
-  for uuid in "${SUPPORTED_UUIDS[@]}"; do
-    local is_installed=false
-    local install_path=""
-    local version="null"
-    local is_enabled=false
+  if has_cmd gnome-extensions && gnome-extensions list --enabled 2>/dev/null | grep -qx "$uuid"; then
+    is_enabled=true
+  fi
 
-    # Check system vs user path
-    if [ -d "/usr/share/gnome-shell/extensions/$uuid" ]; then
-      is_installed=true
-      install_path="/usr/share/gnome-shell/extensions/$uuid"
-    elif [ -d "$HOME/.local/share/gnome-shell/extensions/$uuid" ]; then
-      is_installed=true
-      install_path="$HOME/.local/share/gnome-shell/extensions/$uuid"
-    fi
-
-    # Read installed version if present
-    if [ "$is_installed" = true ]; then
-      if [ -f "$install_path/metadata.json" ] && has_cmd jq; then
-        local raw_v
-        raw_v="$(jq -r '.version // empty' "$install_path/metadata.json" 2>/dev/null || true)"
-        [ -n "$raw_v" ] && version="\"$raw_v\""
-      fi
-    fi
-
-    # Check if currently enabled
-    if has_cmd gnome-extensions; then
-      if gnome-extensions list --enabled 2>/dev/null | grep -qx "$uuid"; then
-        is_enabled=true
-      fi
-    fi
-
-    local entry
-    entry=$(cat <<EOF
+  cat <<EOF
 {
   "pre_existing": $is_installed,
   "pre_existing_path": "$install_path",
@@ -95,21 +74,91 @@ init_state_tracking() {
   "installed_by_mackali": false,
   "installed_version": null,
   "dock_config_applied": false,
-  "dock_backup_file": null
+  "dock_backup_file": null,
+  "config_applied": false,
+  "config_backup_file": null
 }
 EOF
-)
-    initial_state=$(echo "$initial_state" | jq --arg u "$uuid" --argjson e "$entry" '.[$u] = $e')
+}
+
+# Initialize and scan baseline state before macKali modifies anything.
+# Extensions added in later macKali versions get their baseline recorded the first
+# time they are seen, before any change, so restore puts them back as they were.
+init_state_tracking() {
+  # A dry run never writes anything, not even macKali's own state
+  [ "$DRY_RUN" = true ] && return 0
+
+  mkdir -p "$STATE_DIR"
+  mkdir -p "$STATE_DIR/backups"
+
+  # Initialize file manifest if missing
+  if [ ! -f "$MANIFEST_FILE" ]; then
+    echo "[]" > "$MANIFEST_FILE"
+  fi
+
+  has_cmd jq || return 0
+
+  local state="{}"
+  [ -f "$STATE_FILE" ] && state="$(cat "$STATE_FILE")"
+
+  local changed=false uuid
+  for uuid in "${SUPPORTED_UUIDS[@]}"; do
+    if [ "$(echo "$state" | jq --arg u "$uuid" 'has($u)')" != "true" ]; then
+      state="$(echo "$state" | jq --arg u "$uuid" --argjson e "$(baseline_entry "$uuid")" '.[$u] = $e')"
+      changed=true
+    fi
   done
 
-  # Record baseline environment metadata
-  initial_state=$(echo "$initial_state" | jq --arg gv "$GNOME_VERSION" --arg gm "$GNOME_MAJOR_VERSION" '._environment = { "gnome_version": $gv, "gnome_major": $gm, "created_at": (now | todateiso8601) }')
+  if [ "$(echo "$state" | jq -r '._environment // empty')" = "" ]; then
+    state="$(echo "$state" | jq --arg gv "$GNOME_VERSION" --arg gm "$GNOME_MAJOR_VERSION" '._environment = { "gnome_version": $gv, "gnome_major": $gm, "created_at": (now | todateiso8601) }')"
+    changed=true
+  fi
 
-  echo "$initial_state" > "$STATE_FILE"
-  chmod 600 "$STATE_FILE" 2>/dev/null || true
+  if [ "$changed" = true ] || [ ! -f "$STATE_FILE" ]; then
+    echo "$state" > "$STATE_FILE"
+    chmod 600 "$STATE_FILE" 2>/dev/null || true
+  fi
 }
 
 # Update a single state field
+# GNOME's enabled-extensions list, one uuid per line (works without a running shell)
+gsettings_enabled_extensions() {
+  has_cmd gsettings && has_cmd python3 || return 0
+  gsettings get org.gnome.shell enabled-extensions 2>/dev/null | python3 -I -c '
+import ast, sys
+cur = sys.stdin.read().strip()
+if cur.startswith("@as "): cur = cur[4:]
+for u in (ast.literal_eval(cur) if cur else []): print(u)' 2>/dev/null || true
+}
+
+gsettings_remove_enabled_extension() {
+  has_cmd gsettings && has_cmd python3 || return 0
+  python3 -I - "$1" <<'PYEOF' 2>/dev/null || true
+import ast, subprocess, sys
+uuid = sys.argv[1]
+cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
+if cur.startswith('@as '): cur = cur[4:]
+arr = ast.literal_eval(cur) if cur else []
+if uuid in arr:
+    arr.remove(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
+PYEOF
+}
+
+gsettings_add_enabled_extension() {
+  has_cmd gsettings && has_cmd python3 || return 0
+  python3 -I - "$1" <<'PYEOF' 2>/dev/null || true
+import ast, subprocess, sys
+uuid = sys.argv[1]
+cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
+if cur.startswith('@as '): cur = cur[4:]
+arr = ast.literal_eval(cur) if cur else []
+if uuid not in arr:
+    arr.append(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
+PYEOF
+}
+
 update_state() {
   local uuid="$1"
   local key="$2"
@@ -137,15 +186,15 @@ track_file() {
 
 # Get manifest file for a given UUID
 get_manifest_path() {
-  local uuid="$1"
-  case "$uuid" in
-    "dash-to-dock@micxgx.gmail.com") echo "$MANIFESTS_DIR/dash-to-dock.json" ;;
-    "blur-my-shell@aunetx") echo "$MANIFESTS_DIR/blur-my-shell.json" ;;
-    "compiz-alike-magic-lamp-effect@hermes83.github.com") echo "$MANIFESTS_DIR/compiz-alike-magic-lamp-effect.json" ;;
-    "compiz-windows-effect@hermes83.github.com") echo "$MANIFESTS_DIR/compiz-windows-effect.json" ;;
-    "desktop-cube@schneegans.github.com") echo "$MANIFESTS_DIR/desktop-cube.json" ;;
-    *) echo "" ;;
-  esac
+  local uuid="$1" mf
+  has_cmd jq || { echo ""; return 0; }
+  for mf in "$MANIFESTS_DIR"/*.json; do
+    if [ "$(jq -r '.uuid // empty' "$mf" 2>/dev/null)" = "$uuid" ]; then
+      echo "$mf"
+      return 0
+    fi
+  done
+  echo ""
 }
 
 # Print CLI Banner
@@ -170,13 +219,16 @@ show_help() {
   echo "  --disable UUID              Disable specified extension"
   echo "  --dock-config               Apply macOS-inspired dock layout to Dash to Dock"
   echo "  --dock-revert               Revert Dash to Dock settings to original user backup"
-  echo "  --preset PRESET             Apply preset (minimal, balanced, full)"
+  echo "  --profile NAME              Apply the v2 install profile [default]"
+  echo "  --preset PRESET             Apply a v1 preset (minimal, balanced, full) [deprecated]"
+  echo "  --revert-config UUID        Put one extension's settings back as they were before macKali"
   echo "  --restore                   Restore all extensions & dock settings to pre-macKali state"
   echo ""
   echo "Options:"
   echo "  --dry-run                   Preview operations without downloading or modifying state"
   echo "  -y, --yes                   Assume Yes to interactive confirmations"
   echo "  -f, --force                 Allow overwriting existing user-space extension"
+  echo "  --with ID / --without ID    Turn a profile component on or off (e.g. --with liquid-glass)"
   echo "  --with-magic-lamp           Opt-in to Genie lamp animations in Balanced/Full presets"
   echo "  --with-wobbly               Opt-in to Compiz wobbly windows effect in Full preset"
   echo "  --with-cube                 Opt-in to experimental Desktop Cube in Full preset"
@@ -389,16 +441,20 @@ cmd_install() {
     return 1
   fi
 
+  local method
+  method="$(jq -r '.installation_method // "gnome_extensions_cli"' "$mf")"
+
   local ego_tag="${COMPAT_EGO_TAG}"
   local ego_ver="${COMPAT_EGO_VER}"
-  if [ -z "$ego_tag" ]; then
-    ego_tag="$(jq -r '.ego_download_tag // empty' "$mf")"
-    ego_ver="$(jq -r '.ego_version // empty' "$mf")"
-  fi
-
-  if [ -z "$ego_tag" ]; then
-    log_error "No verified EGO download tag registered or found online for $uuid on GNOME $GNOME_MAJOR_VERSION"
-    return 1
+  if [ "$method" = "gnome_extensions_cli" ]; then
+    if [ -z "$ego_tag" ]; then
+      ego_tag="$(jq -r '.ego_download_tag // empty' "$mf")"
+      ego_ver="$(jq -r '.ego_version // empty' "$mf")"
+    fi
+    if [ -z "$ego_tag" ]; then
+      log_error "No verified EGO download tag registered or found online for $uuid on GNOME $GNOME_MAJOR_VERSION"
+      return 1
+    fi
   fi
 
   log_step "Installing $name ($uuid)..."
@@ -410,6 +466,18 @@ cmd_install() {
   if [ -d "$sys_ext_dir" ]; then
     log_info "Extension is already installed system-wide at $sys_ext_dir (version: $(jq -r '.version // "unknown"' "$sys_ext_dir/metadata.json" 2>/dev/null || echo "unknown"))."
     log_info "macKali preserves pre-existing system extensions without overwriting."
+    return 0
+  fi
+
+  # macKali's own bundled extension (its UUID is macKali's) is always refreshed from this
+  # checkout, even when the state file does not know it (copied home, lost state, older install)
+  if [ "$method" = "bundled" ] && [ -d "$user_ext_dir" ]; then
+    install_from_bundled "$uuid" "$mf" "$user_ext_dir" || return 1
+    [ "$DRY_RUN" = true ] && return 0
+    # Only macKali ever installs this UUID, so restore must always remove and disable it
+    update_state "$uuid" "pre_existing" "false"
+    update_state "$uuid" "pre_existing_enabled" "false"
+    log_success "Extension $name ($uuid) updated in $user_ext_dir"
     return 0
   fi
 
@@ -428,6 +496,65 @@ cmd_install() {
     fi
   fi
 
+  case "$method" in
+    gnome_extensions_cli)
+      install_from_ego "$uuid" "$ego_tag" "$ego_ver" "$user_ext_dir" || return 1
+      ;;
+    zip_release)
+      install_from_zip_release "$uuid" "$mf" "$user_ext_dir" || return 1
+      ;;
+    git_build)
+      install_from_git "$uuid" "$mf" "$user_ext_dir" || return 1
+      ;;
+    bundled)
+      install_from_bundled "$uuid" "$mf" "$user_ext_dir" || return 1
+      ;;
+    *)
+      log_error "Installation method '$method' for $uuid is not supported by this macKali version."
+      return 1
+      ;;
+  esac
+
+  [ "$DRY_RUN" = true ] && return 0
+  log_success "Extension $name ($uuid) installed successfully to $user_ext_dir!"
+}
+
+# Check a downloaded extension zip and unpack it into the user extension folder
+install_verified_zip() {
+  local uuid="$1" zip="$2" user_ext_dir="$3" version="$4"
+
+  if ! unzip -t "$zip" >/dev/null 2>&1; then
+    log_error "Downloaded artifact is corrupted or not a valid zip archive."
+    return 1
+  fi
+
+  local zip_uuid
+  zip_uuid="$(unzip -p "$zip" metadata.json 2>/dev/null | jq -r '.uuid // empty')"
+  if [ "$zip_uuid" != "$uuid" ]; then
+    log_error "Security check failed: Bundle metadata UUID '$zip_uuid' does not match target UUID '$uuid'!"
+    return 1
+  fi
+
+  rm -rf "$user_ext_dir"
+  mkdir -p "$user_ext_dir"
+  unzip -qo "$zip" -d "$user_ext_dir"
+  finish_extension_install "$uuid" "$user_ext_dir" "$version"
+}
+
+# Compile schemas and record the install in macKali state
+finish_extension_install() {
+  local uuid="$1" user_ext_dir="$2" version="$3"
+  if [ -d "$user_ext_dir/schemas" ] && has_cmd glib-compile-schemas; then
+    glib-compile-schemas "$user_ext_dir/schemas" 2>/dev/null || true
+  fi
+  track_file "$user_ext_dir"
+  update_state "$uuid" "installed_by_mackali" "true"
+  update_state "$uuid" "installed_version" "$(jq -n --arg v "$version" '$v')"
+}
+
+# Method gnome_extensions_cli: official release bundle from extensions.gnome.org
+install_from_ego() {
+  local uuid="$1" ego_tag="$2" ego_ver="$3" user_ext_dir="$4"
   local dl_url="https://extensions.gnome.org/download-extension/${uuid}.shell-extension.zip?version_tag=${ego_tag}"
 
   if [ "$DRY_RUN" = true ]; then
@@ -439,50 +566,285 @@ cmd_install() {
     return 0
   fi
 
-  # Download and verify bundle
-  local tmp_zip
+  local tmp_zip rc=0
   tmp_zip="$(mktemp --suffix=.zip)"
   log_info "Downloading official release artifact (v$ego_ver)..."
   if ! curl -fsSL "$dl_url" -o "$tmp_zip"; then
     log_error "Failed to download extension bundle from $dl_url"
     rm -f "$tmp_zip"
-    exit 1
+    return 1
   fi
-
-  # Verify zip integrity
-  if ! unzip -t "$tmp_zip" >/dev/null 2>&1; then
-    log_error "Downloaded artifact is corrupted or not a valid zip archive."
-    rm -f "$tmp_zip"
-    exit 1
-  fi
-
-  # Validate metadata.json inside zip
-  local zip_uuid
-  zip_uuid="$(unzip -p "$tmp_zip" metadata.json 2>/dev/null | jq -r '.uuid // empty')"
-  if [ "$zip_uuid" != "$uuid" ]; then
-    log_error "Security check failed: Bundle metadata UUID '$zip_uuid' does not match target UUID '$uuid'!"
-    rm -f "$tmp_zip"
-    exit 1
-  fi
-
-  # Install into user extensions directory
-  mkdir -p "$user_ext_dir"
-  unzip -qo "$tmp_zip" -d "$user_ext_dir"
+  install_verified_zip "$uuid" "$tmp_zip" "$user_ext_dir" "$ego_ver" || rc=1
   rm -f "$tmp_zip"
+  return $rc
+}
 
-  # Compile schemas if present
-  if [ -d "$user_ext_dir/schemas" ]; then
-    if has_cmd glib-compile-schemas; then
-      glib-compile-schemas "$user_ext_dir/schemas" 2>/dev/null || true
+# Method zip_release: pinned upstream release asset, checked against its SHA-256
+install_from_zip_release() {
+  local uuid="$1" mf="$2" user_ext_dir="$3"
+  local url sha release
+  url="$(jq -r '.source.url // empty' "$mf")"
+  sha="$(jq -r '.source.sha256 // empty' "$mf")"
+  release="$(jq -r '.source.release // "release"' "$mf")"
+  if [ -z "$url" ] || [ -z "$sha" ]; then
+    log_error "Manifest for $uuid is missing source.url or source.sha256."
+    return 1
+  fi
+
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would download pinned release $release: $url"
+    log_info "[DRY-RUN] Would require SHA-256 $sha"
+    log_info "[DRY-RUN] Would validate metadata UUID and unpack to $user_ext_dir"
+    return 0
+  fi
+
+  local tmp_zip rc=0 got
+  tmp_zip="$(mktemp --suffix=.zip)"
+  log_info "Downloading pinned release $release..."
+  if ! curl -fsSL "$url" -o "$tmp_zip"; then
+    log_error "Failed to download $url"
+    rm -f "$tmp_zip"
+    return 1
+  fi
+  got="$(sha256sum "$tmp_zip" | cut -d' ' -f1)"
+  if [ "$got" != "$sha" ]; then
+    log_error "Security check failed: SHA-256 of $uuid release does not match the pinned value."
+    log_error "  expected $sha"
+    log_error "  received $got"
+    rm -f "$tmp_zip"
+    return 1
+  fi
+  install_verified_zip "$uuid" "$tmp_zip" "$user_ext_dir" "$release" || rc=1
+  rm -f "$tmp_zip"
+  return $rc
+}
+
+# Method git_build: fetch an exact upstream commit (git verifies its content by hash),
+# copy the extension files and compile translations
+# macKali's own extension ships in this repository (source.path); schemas are compiled here
+install_from_bundled() {
+  local uuid="$1" mf="$2" user_ext_dir="$3"
+  local rel src
+  rel="$(jq -r '.source.path // empty' "$mf")"
+  src="$REPO_ROOT/$rel"
+  if [ -z "$rel" ] || [ ! -f "$src/metadata.json" ]; then
+    log_error "Bundled extension $uuid not found at $src"
+    return 1
+  fi
+  if [ "$(jq -r '.uuid // empty' "$src/metadata.json")" != "$uuid" ]; then
+    log_error "Bundled metadata.json UUID does not match $uuid."
+    return 1
+  fi
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would copy bundled extension $rel to $user_ext_dir"
+    return 0
+  fi
+  local stage
+  stage="$(mktemp -d)"
+  cp -r "$src/." "$stage/"
+  if [ -d "$stage/schemas" ] && has_cmd glib-compile-schemas; then
+    glib-compile-schemas "$stage/schemas" 2>/dev/null || log_warn "Could not compile schemas for $uuid"
+  fi
+  rm -rf "$user_ext_dir"
+  mkdir -p "$(dirname "$user_ext_dir")"
+  cp -r "$stage" "$user_ext_dir"
+  rm -rf "$stage"
+  finish_extension_install "$uuid" "$user_ext_dir" "$(jq -r '."version-name" // .version // "bundled"' "$src/metadata.json")"
+}
+
+install_from_git() {
+  local uuid="$1" mf="$2" user_ext_dir="$3"
+  local repo commit podir
+  repo="$(jq -r '.source.repository // empty' "$mf")"
+  commit="$(jq -r '.source.commit // empty' "$mf")"
+  podir="$(jq -r '.source.podir // empty' "$mf")"
+  if [ -z "$repo" ] || [ -z "$commit" ]; then
+    log_error "Manifest for $uuid is missing source.repository or source.commit."
+    return 1
+  fi
+
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would fetch $repo at commit ${commit:0:12} and verify the commit hash"
+    log_info "[DRY-RUN] Would validate metadata UUID and copy extension files to $user_ext_dir"
+    return 0
+  fi
+
+  has_cmd git || { log_error "git is required to install $uuid."; return 1; }
+
+  local work
+  work="$(mktemp -d)"
+  log_info "Fetching $repo at commit ${commit:0:12}..."
+  if ! (cd "$work" && git init -q src && cd src && git fetch -q --depth 1 "$repo" "$commit" && git -c advice.detachedHead=false checkout -q FETCH_HEAD); then
+    log_error "Failed to fetch commit $commit from $repo"
+    rm -rf "$work"
+    return 1
+  fi
+  local src="$work/src"
+  if [ "$(git -C "$src" rev-parse HEAD)" != "$commit" ]; then
+    log_error "Security check failed: fetched commit does not match the pinned commit $commit."
+    rm -rf "$work"
+    return 1
+  fi
+  if [ "$(jq -r '.uuid // empty' "$src/metadata.json" 2>/dev/null)" != "$uuid" ]; then
+    log_error "Security check failed: metadata.json UUID does not match $uuid."
+    rm -rf "$work"
+    return 1
+  fi
+
+  local stage="$work/stage" item
+  mkdir -p "$stage"
+  while IFS= read -r item; do
+    if [ -e "$src/$item" ]; then
+      cp -r "$src/$item" "$stage/"
+    else
+      log_warn "Expected file '$item' is missing from $uuid at ${commit:0:12}."
+    fi
+  done < <(jq -r '.source.include[]?' "$mf")
+
+  if [ -n "$podir" ] && [ -d "$src/$podir" ] && has_cmd msgfmt; then
+    local domain po lang
+    domain="$(jq -r '."gettext-domain" // empty' "$src/metadata.json")"
+    if [ -n "$domain" ]; then
+      for po in "$src/$podir"/*.po; do
+        [ -f "$po" ] || continue
+        lang="$(basename "$po" .po)"
+        mkdir -p "$stage/locale/$lang/LC_MESSAGES"
+        msgfmt -o "$stage/locale/$lang/LC_MESSAGES/$domain.mo" "$po" 2>/dev/null || true
+      done
     fi
   fi
 
-  # Track in macKali state
-  track_file "$user_ext_dir"
-  update_state "$uuid" "installed_by_mackali" "true"
-  update_state "$uuid" "installed_version" "\"$ego_ver\""
+  rm -rf "$user_ext_dir"
+  mkdir -p "$(dirname "$user_ext_dir")"
+  cp -r "$stage" "$user_ext_dir"
+  rm -rf "$work"
+  finish_extension_install "$uuid" "$user_ext_dir" "${commit:0:12}"
+}
 
-  log_success "Extension $name ($uuid) installed successfully to $user_ext_dir!"
+# Apply an extension's macKali dconf template, keeping a one-time backup of the user's settings
+apply_extension_config() {
+  local uuid="$1" template="$2"
+  [ -n "$template" ] || return 0
+  local tpl="$template"
+  [[ "$tpl" = /* ]] || tpl="$REPO_ROOT/$template"
+  if [ ! -f "$tpl" ]; then
+    log_warn "Config template $template not found; skipping."
+    return 0
+  fi
+  local mf dpath
+  mf="$(get_manifest_path "$uuid")"
+  dpath="$(jq -r '.dconf_path // empty' "$mf" 2>/dev/null)"
+  local backup_file="$STATE_DIR/backups/${uuid}-pre-mackali.dconf"
+
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would back up ${dpath:-its settings} once and load $template"
+    return 0
+  fi
+  has_cmd dconf || { log_warn "dconf not found; cannot apply $template"; return 0; }
+
+  if [ -n "$dpath" ] && [ ! -f "$backup_file" ]; then
+    dconf dump "$dpath" > "$backup_file" 2>/dev/null || true
+  fi
+  dconf load / < "$tpl"
+  update_state "$uuid" "config_applied" "true"
+  [ -n "$dpath" ] && update_state "$uuid" "config_backup_file" "$(jq -n --arg f "$backup_file" '$f')"
+  log_success "Applied macKali settings for $uuid ($template)"
+}
+
+# Put an extension's settings back the way they were before macKali
+revert_extension_config() {
+  local uuid="$1" mf dpath backup_file
+  [ -f "$STATE_FILE" ] || return 0
+  [ "$(jq -r --arg u "$uuid" '.[$u].config_applied // false' "$STATE_FILE")" = true ] || return 0
+  mf="$(get_manifest_path "$uuid")"
+  dpath="$(jq -r '.dconf_path // empty' "$mf" 2>/dev/null)"
+  backup_file="$(jq -r --arg u "$uuid" '.[$u].config_backup_file // empty' "$STATE_FILE")"
+  [ -n "$dpath" ] && has_cmd dconf || return 0
+
+  dconf reset -f "$dpath" 2>/dev/null || true
+  if [ -n "$backup_file" ] && [ -s "$backup_file" ]; then
+    dconf load "$dpath" < "$backup_file"
+    log_success "Restored previous settings for $uuid"
+  else
+    log_info "Reset $uuid settings to defaults (no previous custom settings existed)"
+  fi
+  update_state "$uuid" "config_applied" "false"
+}
+
+# Action: apply the v2 install profile (profiles/<name>.json)
+cmd_profile() {
+  local profile="${1:-default}"
+  local pf="$PROFILES_DIR/$profile.json"
+  if [ ! -f "$pf" ]; then
+    log_error "Profile '$profile' not found at $pf"
+    return 1
+  fi
+  init_state_tracking
+  print_banner
+  detect_gnome_version
+  log_step "Applying $(jq -r '.name' "$pf") profile (extensions)"
+
+  # Decide which components are on: profile default, then --with / --without
+  local -A selected=()
+  local id def
+  while IFS=$'\t' read -r id def; do
+    selected[$id]="$def"
+  done < <(jq -r '.components[] | [.id, (.default|tostring)] | @tsv' "$pf")
+  for id in "${PROFILE_WITH[@]}"; do
+    [ -n "${selected[$id]+x}" ] || { log_error "Unknown component for --with: $id"; return 1; }
+    selected[$id]=true
+  done
+  for id in "${PROFILE_WITHOUT[@]}"; do
+    [ -n "${selected[$id]+x}" ] || { log_error "Unknown component for --without: $id"; return 1; }
+    selected[$id]=false
+  done
+
+  echo "Components:"
+  local kind summary
+  while IFS=$'\t' read -r id kind summary; do
+    [ "$kind" = "extension" ] || [ "$kind" = "option" ] || continue
+    if [ "${selected[$id]}" = true ]; then
+      echo "  [x] $id: $summary"
+    else
+      echo "  [ ] $id: $summary (turn on with --with $id)"
+    fi
+  done < <(jq -r '.components[] | [.id, .kind, .summary] | @tsv' "$pf")
+  echo ""
+
+  local failed=0 uuid config
+  while IFS=$'\t' read -r id kind uuid config; do
+    [ "$kind" = "extension" ] || continue
+    [ "${selected[$id]}" = true ] || continue
+    [ "$config" = "null" ] && config=""
+    if cmd_install "$uuid" && cmd_enable "$uuid"; then
+      apply_extension_config "$uuid" "$config"
+    else
+      log_warn "Skipping $id ($uuid) on GNOME $GNOME_MAJOR_VERSION; the rest of macKali continues."
+      failed=$((failed + 1))
+    fi
+  done < <(jq -r '.components[] | [.id, .kind, (.uuid // "-"), (.config // "null")] | @tsv' "$pf")
+
+  # Options layered on top of an extension (for example Liquid Glass on Blur my Shell)
+  local requires
+  while IFS=$'\t' read -r id requires config; do
+    [ "${selected[$id]}" = true ] || continue
+    if [ "${selected[$requires]}" != true ]; then
+      log_warn "$id needs $requires, which is turned off; skipping $id."
+      continue
+    fi
+    if [ "$DRY_RUN" = true ]; then
+      log_info "[DRY-RUN] Would apply option $id ($config)"
+    elif has_cmd dconf; then
+      [[ "$config" = /* ]] || config="$REPO_ROOT/$config"
+      [ -f "$config" ] && dconf load / < "$config"
+      log_success "Turned on $id"
+    fi
+  done < <(jq -r '.components[] | select(.kind == "option") | [.id, .requires, .config] | @tsv' "$pf")
+
+  if [ "$failed" -gt 0 ]; then
+    log_warn "$failed extension(s) were skipped. Run '$0 --status' for details."
+  fi
+  log_success "Profile extensions applied. Log out and back in on Wayland to load new extensions."
 }
 
 # Action: Enable an installed extension
@@ -514,9 +876,10 @@ cmd_enable() {
   if [ -f "$mf" ] && has_cmd jq; then
     # Check known conflicts
     mapfile -t CONFLICTS < <(jq -r '.known_conflicts[]' "$mf" 2>/dev/null || true)
-    if has_cmd gnome-extensions; then
+    if has_cmd gnome-extensions || has_cmd gsettings; then
       local active_exts
-      active_exts="$(gnome-extensions list --enabled 2>/dev/null || true)"
+      # The shell's answer when it runs; GNOME's enabled-extensions setting otherwise
+      active_exts="$( { gnome-extensions list --enabled 2>/dev/null || true; gsettings_enabled_extensions; } | sort -u)"
       for conflict in "${CONFLICTS[@]}"; do
         if echo "$active_exts" | grep -qx "$conflict"; then
           log_warn "Conflict detected: Conflicting extension '$conflict' is currently enabled."
@@ -524,7 +887,10 @@ cmd_enable() {
           if [ "$DRY_RUN" = true ]; then
             log_info "[DRY-RUN] Would disable conflicting extension: $conflict"
           else
-            gnome-extensions disable "$conflict" || true
+            # Remember it so restore turns it back on
+            update_state "$conflict" "disabled_by_mackali" "true"
+            gnome-extensions disable "$conflict" 2>/dev/null || true
+            gsettings_remove_enabled_extension "$conflict"
           fi
         fi
       done
@@ -860,8 +1226,12 @@ cmd_restore() {
     return 0
   fi
 
-  # 1. Revert dock settings if macKali altered them
+  # 1. Revert dock settings and every extension's macKali settings
   cmd_dock_revert
+  local cfg_uuid
+  for cfg_uuid in "${SUPPORTED_UUIDS[@]}"; do
+    revert_extension_config "$cfg_uuid"
+  done
 
   # 2. Reconcile enabled states
   if [ -f "$STATE_FILE" ] && has_cmd jq && has_cmd gnome-extensions; then
@@ -894,6 +1264,17 @@ cmd_restore() {
         update_state "$uuid" "installed_by_mackali" "false"
       fi
     done
+  fi
+
+  # 3. Re-enable extensions macKali turned off because they conflicted (e.g. Kali's apps-menu)
+  if [ -f "$STATE_FILE" ] && has_cmd jq; then
+    local off_uuid
+    while IFS= read -r off_uuid; do
+      [ -n "$off_uuid" ] || continue
+      log_info "Re-enabling extension macKali had disabled: $off_uuid"
+      gnome-extensions enable "$off_uuid" 2>/dev/null || gsettings_add_enabled_extension "$off_uuid"
+      update_state "$off_uuid" "disabled_by_mackali" "false"
+    done < <(jq -r 'to_entries[] | select(.value.disabled_by_mackali == true) | .key' "$STATE_FILE")
   fi
 
   log_success "Extension restoration completed successfully!"
@@ -946,6 +1327,24 @@ while [[ $# -gt 0 ]]; do
       ;;
     --preset)
       ACTION="preset"
+      ARG="$2"
+      shift 2
+      ;;
+    --profile)
+      ACTION="profile"
+      ARG="${2:-default}"
+      shift 2
+      ;;
+    --with)
+      PROFILE_WITH+=("$2")
+      shift 2
+      ;;
+    --without)
+      PROFILE_WITHOUT+=("$2")
+      shift 2
+      ;;
+    --revert-config)
+      ACTION="revert-config"
       ARG="$2"
       shift 2
       ;;
@@ -1025,6 +1424,17 @@ case "$ACTION" in
     ;;
   preset)
     cmd_preset "$ARG"
+    ;;
+  profile)
+    cmd_profile "$ARG"
+    ;;
+  revert-config)
+    init_state_tracking
+    if [ "$DRY_RUN" = true ]; then
+      log_info "[DRY-RUN] Would restore the settings $ARG had before macKali"
+    else
+      revert_extension_config "$ARG"
+    fi
     ;;
   restore)
     cmd_restore

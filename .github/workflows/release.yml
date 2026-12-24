@@ -21,8 +21,40 @@ permissions:
   contents: write
 
 jobs:
+  build-rust:
+    name: Build x86_64 Rust Tools (mackalid & mackali-settings)
+    runs-on: ubuntu-latest
+    container:
+      image: kalilinux/kali-rolling
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust & GTK4/libadwaita build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            cargo rustc pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev ca-certificates
+
+      - name: Test and build release binaries
+        run: |
+          cd rust
+          cargo test --quiet
+          cargo build --release -p mackalid -p mackali-settings
+          ls -lh target/release/mackalid target/release/mackali-settings
+
+      - name: Upload built x86_64 Rust binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: mackali-rust-x86_64
+          path: |
+            rust/target/release/mackalid
+            rust/target/release/mackali-settings
+          retention-days: 1
+
   build-verify-release:
     name: Build, Verify & Package Release
+    needs: build-rust
     runs-on: ubuntu-latest
     env:
       RELEASE_VERSION: ""
@@ -43,7 +75,17 @@ jobs:
       - name: Install system testing tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dconf-cli libglib2.0-bin jq dbus-x11 gsettings-desktop-schemas
+          sudo apt-get install -y dconf-cli libglib2.0-bin jq dbus-x11 gsettings-desktop-schemas \
+            libglib2.0-dev pkg-config desktop-file-utils
+
+      - name: Download built x86_64 Rust binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: mackali-rust-x86_64
+          path: rust/target/release
+
+      - name: Restore executable permissions on Rust binaries
+        run: chmod +x rust/target/release/mackalid rust/target/release/mackali-settings
 
       - name: Validate version consistency
         id: version-check
@@ -91,6 +133,14 @@ jobs:
           echo "release_version=${AUTHORITATIVE_VER}" >> "$GITHUB_OUTPUT"
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Check GNOME Shell extension syntax & schema
+        if: hashFiles('shell-extension/**/extension.js') != ''
+        run: |
+          find shell-extension -name '*.js' -print0 | while IFS= read -r -d '' f; do
+            node --input-type=module --check < "$f" || { echo "::error file=$f::syntax error"; exit 1; }
+          done
+          glib-compile-schemas --strict --dry-run shell-extension/*/schemas
 
       - name: Verify shell script permissions & syntax
         run: |

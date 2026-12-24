@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# macKali login screen (GDM) provider (v2, opt-in)
+# Gives the GDM login screen the MacTahoe look with the macKali night wallpaper.
+#
+# Everything is built as your user, from files already on this machine:
+#   - the stock GNOME Shell theme resource (/usr/share/gnome-shell/gnome-shell-theme.gresource)
+#   - the MacTahoe shell theme installed by mactahoe-provider.sh (~/.local/share/themes)
+#   - macKali's own night wallpaper (themes/wallpapers/macOS-macKali-Dark.png)
+# Root (sudo) is used for exactly two things: copying the original resource to a backup next to it,
+# and installing the new one. --revert copies the backup back. Nothing upstream runs as root,
+# and no package is installed.
+# A gnome-shell package upgrade replaces the file with the stock one, which simply turns the
+# macKali login screen off; --revert then only removes the stale backup.
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+# shellcheck disable=SC1091
+source "$REPO_ROOT/scripts/lib/common.sh"
+
+TARGET="${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}"
+BACKUP="$TARGET.mackali-orig"
+PREFIX="/org/gnome/shell/theme"
+MARKER="mackali-login.txt"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+SHELL_THEME_DARK="${MACKALI_GDM_SHELL_DARK:-$DATA_HOME/themes/MacTahoe-Dark/gnome-shell}"
+SHELL_THEME_LIGHT="${MACKALI_GDM_SHELL_LIGHT:-$DATA_HOME/themes/MacTahoe-Light/gnome-shell}"
+WALLPAPER="${MACKALI_GDM_WALLPAPER:-$REPO_ROOT/themes/wallpapers/macOS-macKali-Dark.png}"
+# The tests set MACKALI_SUDO="" to work on a sandbox file
+SUDO="${MACKALI_SUDO-sudo}"
+
+ACTION="check"
+DRY_RUN=false
+BUILD_OUT=""
+
+usage() {
+  echo "Usage: $0 [--check | --build FILE | --install | --revert] [--dry-run]"
+  echo ""
+  echo "  --check        Show whether the macKali login screen is installed (default, read-only)"
+  echo "  --build FILE   Build the login theme resource into FILE as your user (no sudo)"
+  echo "  --install      Build it, back up the original and install it (asks for sudo once)"
+  echo "  --revert       Put the original login screen back (asks for sudo once)"
+  echo "  --dry-run      Show what would happen; change nothing"
+  echo ""
+  echo "The change shows the next time the login screen starts (log out, or reboot)."
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check) ACTION="check" ;;
+    --build) ACTION="build"; BUILD_OUT="${2:-}"; [ -n "$BUILD_OUT" ] || { usage; exit 1; }; shift ;;
+    --install) ACTION="install" ;;
+    --revert|--uninstall) ACTION="revert" ;;
+    --dry-run) DRY_RUN=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) log_error "Unknown option: $1"; usage; exit 1 ;;
+  esac
+  shift
+done
+
+is_mackali_resource() {
+  [ -f "$1" ] && gresource list "$1" 2>/dev/null | grep -qx "$PREFIX/$MARKER"
+}
+
+# The stock resource to start from: the backup when macKali's is installed
+stock_resource() {
+  if is_mackali_resource "$TARGET"; then
+    [ -f "$BACKUP" ] && ! is_mackali_resource "$BACKUP" && { echo "$BACKUP"; return 0; }
+    return 1
+  fi
+  [ -f "$TARGET" ] && { echo "$TARGET"; return 0; }
+  return 1
+}
+
+require_tools() {
+  local t
+  for t in gresource glib-compile-resources; do
+    has_cmd "$t" || { log_error "'$t' is missing (package libglib2.0-bin / libglib2.0-dev-bin)."; return 1; }
+  done
+}
+
+gdm_present() {
+  has_cmd gdm3 || has_cmd gdm || [ -x /usr/sbin/gdm3 ] || [ -x /usr/sbin/gdm ] || [ -n "${MACKALI_GDM_GRESOURCE:-}" ]
+}
+
+# Copy a MacTahoe shell theme into DIR as gnome-shell-<variant>.css, with its files on the resource path
+add_shell_theme() {
+  local src="$1" dir="$2" variant="$3"
+  [ -f "$src/gnome-shell.css" ] || return 1
+  local f
+  for f in "$src"/*; do
+    [ "$(basename "$f")" = "gnome-shell.css" ] && continue
+    cp -r "$f" "$dir/"
+  done
+  sed -e "s|url(\"assets/|url(\"resource://$PREFIX/assets/|g" \
+      -e "s|url('assets/|url('resource://$PREFIX/assets/|g" \
+      -e "s|url(assets/|url(resource://$PREFIX/assets/|g" \
+      "$src/gnome-shell.css" > "$dir/gnome-shell-$variant.css"
+}
+
+build_resource() {
+  local out="$1" stock work tmp
+  require_tools || return 1
+  stock="$(stock_resource)" || { log_error "The original login theme resource was not found ($TARGET)."; return 1; }
+  if [ ! -f "$SHELL_THEME_DARK/gnome-shell.css" ]; then
+    log_error "The MacTahoe shell theme is not installed. Run: ./scripts/providers/mactahoe-provider.sh --install"
+    return 1
+  fi
+  [ -f "$WALLPAPER" ] || { log_error "Wallpaper not found: $WALLPAPER"; return 1; }
+
+  tmp="$(mktemp -d)"
+  work="$tmp/theme"
+  mkdir -p "$work"
+  # 1. Everything GNOME Shell ships (icons, OSK, pad OSD, high contrast...), so nothing goes missing
+  local r rel
+  while IFS= read -r r; do
+    rel="${r#"$PREFIX"/}"
+    [ "$rel" = "$r" ] && continue
+    mkdir -p "$work/$(dirname "$rel")"
+    gresource extract "$stock" "$r" > "$work/$rel"
+  done < <(gresource list "$stock")
+  [ -f "$work/gnome-shell-dark.css" ] || { log_error "Unexpected theme resource layout in $stock."; rm -rf "$tmp"; return 1; }
+
+  # 2. MacTahoe on top: dark always; light too when installed, otherwise dark for both
+  add_shell_theme "$SHELL_THEME_DARK" "$work" dark
+  if ! add_shell_theme "$SHELL_THEME_LIGHT" "$work" light; then
+    cp "$work/gnome-shell-dark.css" "$work/gnome-shell-light.css"
+  fi
+  # 3. The login background: macKali's own night wallpaper (MacTahoe ships a 1x1 placeholder)
+  mkdir -p "$work/assets"
+  cp "$WALLPAPER" "$work/assets/background.png"
+  echo "macKali login screen, built $(date -u +%Y-%m-%dT%H:%M:%SZ) from $(basename "$stock")" > "$work/$MARKER"
+
+  # 4. Compile
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<gresources>'
+    echo "  <gresource prefix=\"$PREFIX\">"
+    (cd "$work" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) | while IFS= read -r rel; do
+      printf '    <file>%s</file>\n' "$rel"
+    done
+    echo '  </gresource>'
+    echo '</gresources>'
+  } > "$tmp/theme.gresource.xml"
+  glib-compile-resources --sourcedir="$work" --target="$tmp/out.gresource" "$tmp/theme.gresource.xml"
+
+  # 5. Check before anything uses it: the CSS GNOME Shell loads and the marker must be inside
+  local need
+  for need in gnome-shell-dark.css gnome-shell-light.css gnome-shell-high-contrast.css assets/background.png "$MARKER"; do
+    gresource list "$tmp/out.gresource" | grep -qx "$PREFIX/$need" || {
+      log_error "Built resource is missing $need; nothing was installed."; rm -rf "$tmp"; return 1; }
+  done
+  mkdir -p "$(dirname "$out")"
+  mv "$tmp/out.gresource" "$out"
+  rm -rf "$tmp"
+}
+
+do_check() {
+  if ! gdm_present; then
+    log_info "GDM is not installed; there is no login screen to theme."
+    return 0
+  fi
+  if is_mackali_resource "$TARGET"; then
+    log_success "macKali login screen: installed ($TARGET)"
+    [ -f "$BACKUP" ] && log_info "Original kept at $BACKUP (./scripts/providers/gdm-provider.sh --revert)"
+  else
+    log_info "macKali login screen: not installed (opt-in: ./scripts/providers/gdm-provider.sh --install)"
+    [ -f "$BACKUP" ] && log_info "A stale backup from an earlier install exists: $BACKUP (--revert removes it)"
+  fi
+  [ -f "$SHELL_THEME_DARK/gnome-shell.css" ] || log_warn "MacTahoe shell theme not installed yet; --install needs it."
+  return 0
+}
+
+do_install() {
+  gdm_present || { log_error "GDM is not installed; there is no login screen to theme."; return 1; }
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[dry-run] Would build the login theme from $(stock_resource 2>/dev/null || echo "$TARGET") + MacTahoe + macKali night wallpaper"
+    is_mackali_resource "$TARGET" || log_info "[dry-run] Would back up $TARGET to $BACKUP (sudo)"
+    log_info "[dry-run] Would install the new resource at $TARGET (sudo)"
+    return 0
+  fi
+  local built
+  built="$(mktemp -d)/gnome-shell-theme.gresource"
+  build_resource "$built" || return 1
+  log_info "Built $(du -h "$built" | cut -f1) login theme. Installing it needs administrator rights once."
+  if ! is_mackali_resource "$TARGET"; then
+    $SUDO sh -c 'cp -p "$1" "$2" && install -m 0644 "$3" "$1"' _ "$TARGET" "$BACKUP" "$built"
+  else
+    $SUDO install -m 0644 "$built" "$TARGET"
+  fi
+  rm -rf "$(dirname "$built")"
+  log_success "macKali login screen installed. It shows the next time the login screen starts."
+  log_info "Undo any time: ./scripts/providers/gdm-provider.sh --revert"
+}
+
+do_revert() {
+  if ! is_mackali_resource "$TARGET"; then
+    if [ -f "$BACKUP" ]; then
+      if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would remove the stale backup $BACKUP (sudo)"; return 0; fi
+      $SUDO rm -f "$BACKUP"
+      log_info "The login screen was already the original (likely restored by a package upgrade); removed the stale backup."
+    else
+      log_info "The macKali login screen is not installed; nothing to revert."
+    fi
+    return 0
+  fi
+  if [ ! -f "$BACKUP" ] || is_mackali_resource "$BACKUP"; then
+    log_error "No original backup at $BACKUP. Restore it with: sudo apt install --reinstall gnome-shell-common"
+    return 1
+  fi
+  if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would restore $BACKUP to $TARGET (sudo)"; return 0; fi
+  $SUDO sh -c 'install -m 0644 "$1" "$2" && rm -f "$1"' _ "$BACKUP" "$TARGET"
+  log_success "Original login screen restored. It shows the next time the login screen starts."
+}
+
+case "$ACTION" in
+  check) do_check ;;
+  build)
+    if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would build the login theme into $BUILD_OUT"; exit 0; fi
+    build_resource "$BUILD_OUT" && log_success "Built $BUILD_OUT"
+    ;;
+  install) do_install ;;
+  revert) do_revert ;;
+esac

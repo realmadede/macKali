@@ -19,7 +19,7 @@ case "$1" in
     check_for_updates 6 "check" "$@"
     exit 0
     ;;
-  --check|--preset|--dry-run|--backup|--no-backup|--appearance|--no-appearance|--traffic-lights|--no-traffic-lights|--wallpaper|--mode|--extensions|--dock-only|--with-magic-lamp|--with-wobbly|--with-cube|--no-update-check)
+  --check|--profile|--with|--without|--with-liquid-glass|--no-extensions|--cursors-only|--preset|--dry-run|--backup|--no-backup|--appearance|--no-appearance|--traffic-lights|--no-traffic-lights|--wallpaper|--mode|--extensions|--dock-only|--with-magic-lamp|--with-wobbly|--with-cube|--no-update-check)
     exec "$SCRIPT_DIR/scripts/install.sh" "$@"
     ;;
   --uninstall|--reset-defaults|--purge)
@@ -37,15 +37,19 @@ case "$1" in
     echo "  sudo $0 --system    Install WhiteSur cursors system-wide"
     echo "  $0 --uninstall      Uninstall WhiteSur cursors"
     echo ""
-    echo "macKali Modular Customization Usage:"
-    echo "  $0 --interactive, -i Run the interactive terminal customization wizard (TUI)"
-    echo "  $0 --check          Check system and GNOME extension compatibility"
-    echo "  $0 --check-update   Check official GitHub releases for newer version"
-    echo "  $0 --no-update-check Skip online release update check"
-    echo "  $0 --preset <name>  Run macKali installer with preset (minimal, balanced, full)"
-    echo "  $0 --backup         Create desktop backup before installing (default)"
-    echo "  $0 --no-backup      Skip automatic desktop backup before installing"
-    echo "  $0 --dry-run        Simulate installation without making changes"
+    echo "macKali v2 Customization Usage:"
+    echo "  $0 --interactive, -i     Run the interactive terminal customization wizard (TUI)"
+    echo "  $0 --all                 Install the default macKali v2 profile"
+    echo "  $0 --with <id>           Enable an opt-in component (e.g. liquid-glass, gdm, wobbly, cube)"
+    echo "  $0 --without <id>        Skip a default component (e.g. dock, blur, control-center)"
+    echo "  $0 --with-liquid-glass   Install with Liquid Glass enabled"
+    echo "  $0 --mode <dark|light>   Start in dark (default) or light mode"
+    echo "  $0 --check               Check system and GNOME extension compatibility"
+    echo "  $0 --check-update        Check official GitHub releases for newer version"
+    echo "  $0 --no-update-check     Skip online release update check"
+    echo "  $0 --backup              Create desktop backup before installing (default)"
+    echo "  $0 --no-backup           Skip automatic desktop backup before installing"
+    echo "  $0 --dry-run             Simulate installation without making changes"
     echo ""
     echo "Advanced installer: ./scripts/install.sh --help"
     exit 0

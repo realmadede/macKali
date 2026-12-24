@@ -127,14 +127,16 @@ cp -p "$REPO_ROOT/extensions/manifests/"*.json "$STAGE_DIR/extensions/manifests/
 cp -p "$REPO_ROOT/extensions/presets/"*.json "$STAGE_DIR/extensions/presets/"
 
 # Configuration templates
-mkdir -p "$STAGE_DIR/config/animations" "$STAGE_DIR/config/dock" "$STAGE_DIR/config/gnome" "$STAGE_DIR/config/keybindings" "$STAGE_DIR/config/blur" "$STAGE_DIR/config/control-center" "$STAGE_DIR/config/shell" "$STAGE_DIR/config/icons" "$STAGE_DIR/profiles"
+mkdir -p "$STAGE_DIR/config/animations" "$STAGE_DIR/config/dock" "$STAGE_DIR/config/firefox" "$STAGE_DIR/config/gnome" "$STAGE_DIR/config/keybindings" "$STAGE_DIR/config/blur" "$STAGE_DIR/config/control-center" "$STAGE_DIR/config/rounded" "$STAGE_DIR/config/shell" "$STAGE_DIR/config/icons" "$STAGE_DIR/profiles"
 [ -f "$REPO_ROOT/config/README.md" ] && cp -p "$REPO_ROOT/config/README.md" "$STAGE_DIR/config/"
 cp -p "$REPO_ROOT/config/animations/"* "$STAGE_DIR/config/animations/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/dock/"* "$STAGE_DIR/config/dock/" 2>/dev/null || true
+cp -p "$REPO_ROOT/config/firefox/"* "$STAGE_DIR/config/firefox/" 2>/dev/null || true
 cp -rp "$REPO_ROOT/config/gnome/"* "$STAGE_DIR/config/gnome/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/keybindings/"* "$STAGE_DIR/config/keybindings/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/blur/"* "$STAGE_DIR/config/blur/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/control-center/"* "$STAGE_DIR/config/control-center/" 2>/dev/null || true
+cp -p "$REPO_ROOT/config/rounded/"* "$STAGE_DIR/config/rounded/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/shell/"* "$STAGE_DIR/config/shell/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/icons/"* "$STAGE_DIR/config/icons/" 2>/dev/null || true
 cp -p "$REPO_ROOT/profiles/"*.json "$STAGE_DIR/profiles/"
@@ -176,6 +178,9 @@ find "$STAGE_DIR" -type f -exec chmod 644 {} +
 chmod 755 "$STAGE_DIR/install.sh"
 find "$STAGE_DIR/scripts" -type f -name "*.sh" -exec chmod 755 {} +
 find "$STAGE_DIR/themes/cursors" -type f -name "*.sh" -exec chmod 755 {} +
+if [ -d "$STAGE_DIR/bin" ]; then
+  find "$STAGE_DIR/bin" -type f -exec chmod 755 {} +
+fi
 
 # Clean out any temporary editor or cache files from staging
 find "$STAGE_DIR" -type f \( -name ".DS_Store" -o -name "*~" -o -name "*.swp" -o -name "*.swo" \) -delete
@@ -267,15 +272,32 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/lib/common.sh"
     "scripts/providers/gtk-provider.sh"
     "scripts/providers/icon-provider.sh"
+    "scripts/providers/mactahoe-provider.sh"
+    "scripts/providers/mackalid-provider.sh"
+    "scripts/providers/gdm-provider.sh"
+    "scripts/providers/apple-assets-provider.sh"
+    "scripts/providers/logo-provider.sh"
+    "profiles/default.json"
     "themes/wallpapers/macOS-macKali-Light.png"
     "themes/wallpapers/macOS-macKali-Dark.png"
     "themes/cursors/install.sh"
     "extensions/manifests/dash-to-dock.json"
+    "extensions/manifests/glidedock.json"
+    "extensions/manifests/mackali-shell.json"
+    "extensions/manifests/macos-control-center.json"
+    "extensions/manifests/rounded-window-corners.json"
     "extensions/presets/balanced.json"
     "config/dock/dash-to-dock.dconf"
+    "config/dock/glidedock.dconf"
+    "config/firefox/mackali-traffic-lights.css"
+    "config/rounded/rounded-corners.dconf"
+    "config/blur/blur-my-shell.dconf"
+    "config/blur/liquid-glass.dconf"
+    "shell-extension/mackali-shell@realmadede.github.io/extension.js"
     "assets/preview.png"
     "docs/installation.md"
     "docs/architecture.md"
+    "docs/dynamic-island.md"
   )
 
   for req in "${REQUIRED_FILES[@]}"; do
@@ -317,6 +339,9 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/restore.sh"
     "scripts/uninstall.sh"
     "scripts/extensions-manager.sh"
+    "scripts/providers/gdm-provider.sh"
+    "scripts/providers/mactahoe-provider.sh"
+    "scripts/providers/mackalid-provider.sh"
     "themes/cursors/install.sh"
   )
 
@@ -327,6 +352,15 @@ if [ "$RUN_VERIFICATION" = true ]; then
       exit 1
     fi
   done
+  if [ -d "$VERIFY_DIR/bin" ]; then
+    for bin_file in "$VERIFY_DIR/bin/"*; do
+      if [ -f "$bin_file" ] && [ ! -x "$bin_file" ]; then
+        log_error "Validation failed: Executable permission missing on: bin/$(basename "$bin_file")"
+        verify_cleanup
+        exit 1
+      fi
+    done
+  fi
   log_success "Verified executable permissions on all release entry points"
 
   # 6. Test entry point execution outside of git

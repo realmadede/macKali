@@ -188,6 +188,7 @@ chmod +x "$MOCK_BIN/xrdb"
 export PATH="$MOCK_BIN:$PATH"
 # Rust's crate cache lives under the real home; keep it reachable for the offline unit tests
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"   # rustup (CI) looks up its toolchain here
 export HOME="$SANDBOX/default_home"
 export XDG_CONFIG_HOME="$SANDBOX/default_home/.config"
 export XDG_DATA_HOME="$SANDBOX/default_home/.local/share"
@@ -197,6 +198,8 @@ printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/mackalid-stub"
 chmod +x "$SANDBOX/mackalid-stub"
 export MACKALI_MACKALID_BIN="$SANDBOX/mackalid-stub"
 export MACKALI_SETTINGS_BIN="$SANDBOX/mackalid-stub"
+# Never inspect or touch the host's /usr/share/gnome-shell/gnome-shell-theme.gresource during uninstall tests
+export MACKALI_GDM_GRESOURCE="$SANDBOX/no-gdm-on-host"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 
 echo "============================================================"
@@ -228,6 +231,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
     "$REPO_ROOT/scripts/providers/logo-provider.sh"
     "$REPO_ROOT/scripts/providers/mackalid-provider.sh"
+    "$REPO_ROOT/scripts/providers/gdm-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -325,6 +329,66 @@ test_quick_look_check() {
   return 0
 }
 run_test "v2: Quick Look (Sushi) is checked, with an install hint, and never installed with sudo" test_quick_look_check
+
+# Login screen: built as the user, installed with one backup, reverted byte for byte; no package installs
+test_gdm_provider() {
+  local d="$SANDBOX/gdm" p="$REPO_ROOT/scripts/providers/gdm-provider.sh"
+  rm -rf "$d"; mkdir -p "$d/stock" "$d/MacTahoe-Dark/assets" "$d/sys"
+  local f
+  for f in gnome-shell-dark.css gnome-shell-light.css gnome-shell-high-contrast.css pad-osd.css; do
+    echo "/* stock $f */" > "$d/stock/$f"
+  done
+  printf '<svg/>' > "$d/stock/calendar-today.svg"
+  { echo '<?xml version="1.0" encoding="UTF-8"?><gresources><gresource prefix="/org/gnome/shell/theme">'
+    for f in gnome-shell-dark.css gnome-shell-light.css gnome-shell-high-contrast.css pad-osd.css calendar-today.svg; do
+      echo "<file>$f</file>"; done
+    echo '</gresource></gresources>'; } > "$d/stock.xml"
+  glib-compile-resources --sourcedir="$d/stock" --target="$d/sys/theme.gresource" "$d/stock.xml" || return 1
+  cp "$d/sys/theme.gresource" "$d/original.gresource"
+  printf '#lockDialogGroup { background-image: url("assets/background.png"); }\n' > "$d/MacTahoe-Dark/gnome-shell.css"
+  printf 'x' > "$d/MacTahoe-Dark/assets/background.png"
+  local rc=0
+  (
+    set -e
+    export MACKALI_GDM_GRESOURCE="$d/sys/theme.gresource" MACKALI_SUDO="" \
+           MACKALI_GDM_SHELL_DARK="$d/MacTahoe-Dark" MACKALI_GDM_SHELL_LIGHT="$d/none"
+    "$p" --check | grep -q "not installed"
+    "$p" --install --dry-run >/dev/null
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    [ ! -e "$d/sys/theme.gresource.mackali-orig" ]
+    "$p" --install >/dev/null
+    gresource list "$d/sys/theme.gresource" | grep -qx /org/gnome/shell/theme/mackali-login.txt
+    gresource list "$d/sys/theme.gresource" | grep -qx /org/gnome/shell/theme/pad-osd.css
+    gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/gnome-shell-dark.css \
+      | grep -q 'resource:///org/gnome/shell/theme/assets/background.png'
+    # the background is macKali's own wallpaper, not MacTahoe's placeholder
+    gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/assets/background.png \
+      | cmp -s - "$REPO_ROOT/themes/wallpapers/macOS-macKali-Dark.png"
+    cmp -s "$d/sys/theme.gresource.mackali-orig" "$d/original.gresource"
+    # installing again keeps the true original as the backup
+    "$p" --install >/dev/null
+    cmp -s "$d/sys/theme.gresource.mackali-orig" "$d/original.gresource"
+    "$p" --check | grep -q "installed"
+    "$p" --revert >/dev/null
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    [ ! -e "$d/sys/theme.gresource.mackali-orig" ]
+    # a package upgrade put the stock file back: revert only drops the stale backup
+    "$p" --install >/dev/null
+    cp "$d/original.gresource" "$d/sys/theme.gresource"
+    "$p" --revert >/dev/null
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    [ ! -e "$d/sys/theme.gresource.mackali-orig" ]
+    # without the MacTahoe shell theme nothing is touched
+    MACKALI_GDM_SHELL_DARK="$d/none" "$p" --install >/dev/null 2>&1 && exit 1
+    cmp -s "$d/sys/theme.gresource" "$d/original.gresource"
+    # root only copies files: no package manager, no upstream scripts
+    ! grep -nE 'apt(-get)? install -|tweaks\.sh|install_theme_deps|^\s*sudo ' "$p" | grep -v '^\s*#' | grep -v 'apt install --reinstall gnome-shell-common'
+    # off by default in the profile
+    [ "$(jq -r '.components[] | select(.id=="gdm") | .default' "$REPO_ROOT/profiles/default.json")" = "false" ]
+  ) || rc=1
+  return $rc
+}
+run_test "v2: login screen provider builds as the user, backs up once, reverts byte for byte" test_gdm_provider
 
 # Test 7: Appearance status and preview modes
 test_appearance_preview() {
@@ -814,7 +878,8 @@ test_dry_run_writes_nothing() {
 
   local before after
   before="$(dry_run_snapshot "$home" "$gs" "$dc" "$ext")"
-  for cmd in "$REPO_ROOT/scripts/install.sh --dry-run --no-update-check" \
+  for cmd in "$REPO_ROOT/install.sh --dry-run --no-update-check --with liquid-glass" \
+             "$REPO_ROOT/scripts/install.sh --dry-run --no-update-check" \
              "$REPO_ROOT/scripts/install.sh --dry-run --no-update-check --with liquid-glass --with wobbly --mode light" \
              "$REPO_ROOT/scripts/tui-installer.sh --plain --non-interactive --dry-run --no-update-check"; do
     # shellcheck disable=SC2086
@@ -866,6 +931,10 @@ test_shell_extension_static() {
   done
   # Optional top bar extras are guarded so they cannot break the menu bar
   grep -q "MenuBarAutohide.restorePanel()" "$dir/extension.js" || return 1
+  # Clipboard fallback in menu bar when the island is disabled, hover-leave close, and CC right-edge guard
+  grep -q "new ClipboardMenuButton" "$dir/extension.js" || return 1
+  grep -q "_pointerInZone" "$dir/island/island.js" || return 1
+  grep -q "notify::allocation" "$dir/topbar.js" || return 1
   return 0
 }
 
@@ -878,11 +947,16 @@ test_traffic_lights_everywhere() {
   for f in config/gnome/traffic-lights-gtk3.css config/gnome/traffic-lights-gtk4.css config/firefox/mackali-traffic-lights.css; do
     cmp -s "$tmp/$f" "$REPO_ROOT/$f" || { echo "$f is out of date: run scripts/dev/gen-traffic-lights.py"; return 1; }
   done
+  # GTK3: exact 20x20 centred gradient plus high-specificity rules for Terminal and maximized windows
+  grep -q "background-size: 20px 20px;" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
+  grep -q "headerbar.default-decoration button.titlebutton.close" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
+  grep -q ".maximized headerbar button.titlebutton.maximize" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css" || return 1
   # GTK4: beats MacTahoe's 'headerbar windowcontrols button.close' (same provider, so specificity decides)
   grep -q "headerbar windowcontrols button.close" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
-  # No symbols inside, in GTK and in Firefox
+  # No symbols inside, in GTK and in Firefox; Firefox beats MacTahoe's #nav-bar/#titlebar ID rules
   grep -q "\-gtk-icon-source: none\|opacity: 0" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
-  grep -q ".titlebar-close" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
+  grep -q "#nav-bar .titlebar-close" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
+  grep -q "max-height: 14px !important;" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
   grep -q "toolbarbutton-icon" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
   # Firefox draws its own (round) buttons only with tabs in the titlebar; 133+ reads inTitlebar
   grep -q '"browser.tabs.inTitlebar", "1"' "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" || return 1
@@ -904,6 +978,8 @@ test_mackalid_provider() {
   [ -x "$home/.local/bin/mackalid" ] || return 1
   local desktop="$home/.local/share/applications/io.github.realmadede.macKali.Settings.desktop"
   [ -x "$home/.local/bin/mackali-settings" ] && grep -qx "Exec=$home/.local/bin/mackali-settings" "$desktop" || { echo "settings app not installed"; return 1; }
+  grep -qx "Actions=new-window;" "$desktop" && grep -qx "Exec=$home/.local/bin/mackali-settings --new-window" "$desktop" || { echo "New Window desktop action missing"; return 1; }
+  [ -f "$home/.config/macKali/install-root" ] || { echo "install-root not recorded"; return 1; }
   if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop" || return 1; fi
   grep -q "^ExecStart=$home/.local/bin/mackalid$" "$home/.config/systemd/user/mackalid.service" || return 1
   grep -qx -- "--once" "$home/ran" || { echo "not applied once on install"; return 1; }
@@ -911,7 +987,7 @@ test_mackalid_provider() {
   HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --check | grep -q "installed" || return 1
   HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 "$p" --uninstall >/dev/null || return 1
   [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.config/systemd/user/mackalid.service" ] || return 1
-  [ ! -e "$home/.local/bin/mackali-settings" ] && [ ! -e "$desktop" ] || return 1
+  [ ! -e "$home/.local/bin/mackali-settings" ] && [ ! -e "$desktop" ] && [ ! -e "$home/.config/macKali/install-root" ] || return 1
   [ "$(jq length "$home/.config/macKali/file-manifest.json")" = "0" ] || return 1
   return 0
 }
@@ -949,10 +1025,10 @@ test_mackalid_rust_unit_tests() {
     return 0
   fi
   local crates=(-p mackalid)
-  # The Settings app needs GTK4/libadwaita development files to build
   # The Settings app needs libadwaita 1.6 (Kali has it; older distributions and CI runners may not)
   if pkg-config --exists gtk4 && pkg-config --atleast-version=1.6 libadwaita-1 2>/dev/null; then crates+=(-p mackali-settings); fi
-  (cd "$REPO_ROOT/rust" && cargo test --quiet --offline "${crates[@]}" >/dev/null 2>&1)
+  local out
+  out="$(cd "$REPO_ROOT/rust" && cargo test --quiet --offline "${crates[@]}" 2>&1)" || { tail -n 8 <<< "$out"; return 1; }
 }
 run_test "v2: Rust unit tests (light/dark rules, CSS rewrite, window-button side)" test_mackalid_rust_unit_tests
 

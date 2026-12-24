@@ -128,6 +128,12 @@ if [ -x "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" ]; then
   "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --uninstall || true
 fi
 
+# 2.47 Put the original login screen back, only if macKali's is installed (asks for sudo once)
+if [ -x "$REPO_ROOT/scripts/providers/gdm-provider.sh" ] && \
+   gresource list "${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}" 2>/dev/null | grep -qx /org/gnome/shell/theme/mackali-login.txt; then
+  "$REPO_ROOT/scripts/providers/gdm-provider.sh" --revert || log_warn "Login screen not reverted; run: ./scripts/providers/gdm-provider.sh --revert"
+fi
+
 # 2.5 Remove macKali wallpapers and tracked provider assets
 WALLPAPER_DIR="$HOME/.local/share/backgrounds/macKali"
 if [ -d "$WALLPAPER_DIR" ]; then

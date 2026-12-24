@@ -390,6 +390,15 @@ if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK
   fi
 fi
 
+# 6. Login screen (opt-in): built as this user, then one sudo copy with a backup of the original
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on gdm; then
+  echo ""
+  log_step "Installing the macKali login screen (asks for your password once)..."
+  GDM_CMD=("$SCRIPT_DIR/providers/gdm-provider.sh" "--install")
+  [ "$DRY_RUN" = true ] && GDM_CMD+=("--dry-run")
+  "${GDM_CMD[@]}" || log_warn "Login screen skipped; the rest of macKali is installed."
+fi
+
 echo ""
 log_success "macKali installation tasks completed!"
 echo ""

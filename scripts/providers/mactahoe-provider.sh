@@ -353,6 +353,10 @@ install_firefox() {
   mkdir -p "$FIREFOX_THEME_DIR"
   cp -r "$src/MacTahoe" "$FIREFOX_THEME_DIR/"
   cp "$src/customChrome.css" "$src/userChrome.css" "$src/userContent.css" "$FIREFOX_THEME_DIR/"
+  # macKali's own traffic lights (glow on hover, no symbols): customChrome.css is imported last
+  if [ -f "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" ]; then
+    { echo ""; cat "$REPO_ROOT/config/firefox/mackali-traffic-lights.css"; } >> "$FIREFOX_THEME_DIR/customChrome.css"
+  fi
   track_path "$FIREFOX_THEME_DIR"
 
   local prof count=0
@@ -376,6 +380,8 @@ content = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", conten
 prefs = [
     ("toolkit.legacyUserProfileCustomizations.stylesheets", "true"),
     ("browser.tabs.drawInTitlebar", "true"),
+    # Firefox 133+ replaced drawInTitlebar with inTitlebar (0 = system titlebar, 1 = tabs in titlebar)
+    ("browser.tabs.inTitlebar", "1"),
     ("svg.context-properties.content.enabled", "true"),
     ("widget.gtk.rounded-bottom-corners.enabled", "true"),
 ]

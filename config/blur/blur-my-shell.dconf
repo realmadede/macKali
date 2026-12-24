@@ -1,6 +1,9 @@
 [org/gnome/shell/extensions/blur-my-shell/applications]
-blur=false
-enable-all=false
+blur=true
+enable-all=true
+opacity=230
+dynamic-opacity=false
+pipeline='pipeline_default'
 
 [org/gnome/shell/extensions/blur-my-shell/panel]
 blur=true

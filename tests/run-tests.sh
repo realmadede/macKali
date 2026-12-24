@@ -680,29 +680,36 @@ test_v2_menubar_bundled_and_conflicts() {
 
   local env=(HOME="$home" PATH="$V2_BIN:$PATH" MACKALI_MANIFESTS_DIR="$mdir" MACKALI_PROFILES_DIR="$pdir"
     DCONF_MOCK_DIR="$SANDBOX/v2_mb_dconf" GNOME_EXT_MOCK_STORE="$store")
-  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || return 1
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || { echo "check 1 failed"; return 1; }
   local ext="$home/.local/share/gnome-shell/extensions/$uuid" st="$home/.config/macKali/extensions-state.json"
-  [ -f "$ext/extension.js" ] || return 1
-  [ -f "$ext/schemas/gschemas.compiled" ] || return 1
-  grep -qx "$uuid" "$store" || return 1
-  # Kali's Applications menu is turned off, Vitals is left alone
-  ! grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || return 1
-  grep -qx "Vitals@CoreCoding.com" "$store" || return 1
-  jq -e '.["apps-menu@gnome-shell-extensions.gcampax.github.com"].disabled_by_mackali == true' "$st" >/dev/null || return 1
+  [ -f "$ext/extension.js" ] || { echo "check 2 failed"; return 1; }
+  [ -f "$ext/schemas/gschemas.compiled" ] || { echo "check 3 failed"; return 1; }
+  grep -qx "$uuid" "$store" || { echo "check 4 failed"; return 1; }
+  # Kali's Applications menu and Vitals (CPU and network speeds) are turned off to make room
+  ! grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || { echo "check 5 failed"; return 1; }
+  ! grep -qx "Vitals@CoreCoding.com" "$store" || { echo "check 6 failed"; return 1; }
+  jq -e '.["apps-menu@gnome-shell-extensions.gcampax.github.com"].disabled_by_mackali == true' "$st" >/dev/null || { echo "check 7 failed"; return 1; }
+  jq -e '.["Vitals@CoreCoding.com"].disabled_by_mackali == true' "$st" >/dev/null || { echo "check 8 failed"; return 1; }
 
   # A second run refreshes macKali's own copy from the checkout
   echo "stale" > "$ext/extension.js"
-  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || return 1
-  cmp -s "$ext/extension.js" "$REPO_ROOT/shell-extension/$uuid/extension.js" || return 1
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || { echo "check 9 failed"; return 1; }
+  cmp -s "$ext/extension.js" "$REPO_ROOT/shell-extension/$uuid/extension.js" || { echo "check 10 failed"; return 1; }
+  # ...even when the state file does not know it (copied home, lost state)
+  echo "stale" > "$ext/extension.js"
+  jq --arg u "$uuid" 'del(.[$u])' "$st" > "$st.tmp" && mv "$st.tmp" "$st"
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default >/dev/null 2>&1 || { echo "check 11 failed"; return 1; }
+  cmp -s "$ext/extension.js" "$REPO_ROOT/shell-extension/$uuid/extension.js" || { echo "stale copy not refreshed"; return 1; }
 
   # Restore removes the extension and turns the Applications menu back on
-  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --restore >/dev/null 2>&1 || return 1
-  [ ! -e "$ext" ] || return 1
-  grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || return 1
-  ! grep -qx "$uuid" "$store" || return 1
+  env "${env[@]}" "$REPO_ROOT/scripts/extensions-manager.sh" --restore >/dev/null 2>&1 || { echo "check 12 failed"; return 1; }
+  [ ! -e "$ext" ] || { echo "check 13 failed"; return 1; }
+  grep -qx "apps-menu@gnome-shell-extensions.gcampax.github.com" "$store" || { echo "check 14 failed"; return 1; }
+  grep -qx "Vitals@CoreCoding.com" "$store" || { echo "Vitals not turned back on"; return 1; }
+  ! grep -qx "$uuid" "$store" || { echo "check 15 failed"; return 1; }
   return 0
 }
-run_test "v2: Bundled menu bar extension installs, refreshes, disables Kali menus and restores them" test_v2_menubar_bundled_and_conflicts
+run_test "v2: Bundled menu bar extension installs, refreshes, disables Kali menus and Vitals and restores them" test_v2_menubar_bundled_and_conflicts
 
 test_logo_provider() {
   local home="$SANDBOX/logo_home" src="$SANDBOX/logo_src.svg" p="$REPO_ROOT/scripts/providers/logo-provider.sh"
@@ -818,7 +825,32 @@ test_shell_extension_static() {
   local key
   while IFS= read -r key; do
     grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
-  done < <(grep -rhoE "'(show|hide|island|desktop)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
+  done < <(grep -rhoE "'(show|hide|island|desktop|cc|menu)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
+  # GNOME 50 rejects any chrome parameter other than these two (it took the whole extension down once)
+  ! grep -n "affectsInputRegion" "$dir"/*.js || { echo "affectsInputRegion is not a GNOME 50 chrome parameter"; return 1; }
+  # Optional top bar extras are guarded so they cannot break the menu bar
+  grep -q "MenuBarAutohide.restorePanel()" "$dir/extension.js" || return 1
+  return 0
+}
+
+test_traffic_lights_everywhere() {
+  local gen="$REPO_ROOT/scripts/dev/gen-traffic-lights.py" tmp="$SANDBOX/tl_gen"
+  rm -rf "$tmp"; mkdir -p "$tmp/scripts/dev" "$tmp/config/gnome"
+  cp "$gen" "$tmp/scripts/dev/"
+  python3 -I "$tmp/scripts/dev/gen-traffic-lights.py" >/dev/null || return 1
+  # The committed files are what the generator makes
+  for f in config/gnome/traffic-lights-gtk3.css config/gnome/traffic-lights-gtk4.css config/firefox/mackali-traffic-lights.css; do
+    cmp -s "$tmp/$f" "$REPO_ROOT/$f" || { echo "$f is out of date: run scripts/dev/gen-traffic-lights.py"; return 1; }
+  done
+  # GTK4: beats MacTahoe's 'headerbar windowcontrols button.close' (same provider, so specificity decides)
+  grep -q "headerbar windowcontrols button.close" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
+  # No symbols inside, in GTK and in Firefox
+  grep -q "\-gtk-icon-source: none\|opacity: 0" "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" || return 1
+  grep -q ".titlebar-close" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
+  grep -q "toolbarbutton-icon" "$REPO_ROOT/config/firefox/mackali-traffic-lights.css" || return 1
+  # Firefox draws its own (round) buttons only with tabs in the titlebar; 133+ reads inTitlebar
+  grep -q '"browser.tabs.inTitlebar", "1"' "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" || return 1
+  grep -q '>> "$FIREFOX_THEME_DIR/customChrome.css"' "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" || return 1
   return 0
 }
 test_mackalid_provider() {
@@ -888,6 +920,7 @@ test_mackalid_rust_unit_tests() {
 run_test "v2: Rust unit tests (light/dark rules, CSS rewrite, window-button side)" test_mackalid_rust_unit_tests
 
 run_test "v2: macKali Shell extension metadata, schema, ES module syntax and settings keys" test_shell_extension_static
+run_test "v2: macKali traffic lights (round, no symbols) in GTK3, GTK4 and Firefox" test_traffic_lights_everywhere
 
 # Test 10: Isolated Backup and Restore
 test_backup_restore() {

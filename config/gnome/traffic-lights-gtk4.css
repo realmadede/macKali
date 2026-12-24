@@ -5,12 +5,15 @@
  * ============================================================================== */
 
 /* Container: buttons are 20px wide with 1px margins -> 14px circles, 8px gaps */
+headerbar.titlebar headerbar windowcontrols,
+headerbar windowcontrols,
 windowcontrols {
   padding: 0 7px;
   border-spacing: 0;
 }
 
 /* Button box: transparent; the circle is painted by the background image */
+headerbar windowcontrols button,
 windowcontrols button {
   min-width: 20px;
   min-height: 20px;
@@ -26,8 +29,11 @@ windowcontrols button {
   transition: background-image 120ms ease;
 }
 
+headerbar windowcontrols button:hover,
 windowcontrols button:hover,
+headerbar windowcontrols button:active,
 windowcontrols button:active,
+headerbar windowcontrols button:focus,
 windowcontrols button:focus {
   background-color: transparent;
   box-shadow: none;
@@ -43,7 +49,16 @@ windowcontrols button:hover label,
 windowcontrols button:hover picture,
 windowcontrols button:active image,
 windowcontrols button:active label,
-windowcontrols button:active picture {
+windowcontrols button:active picture,
+headerbar windowcontrols button image,
+headerbar windowcontrols button label,
+headerbar windowcontrols button picture,
+headerbar windowcontrols button:hover image,
+headerbar windowcontrols button:hover label,
+headerbar windowcontrols button:hover picture,
+headerbar windowcontrols button:active image,
+headerbar windowcontrols button:active label,
+headerbar windowcontrols button:active picture {
   opacity: 0;
   color: transparent;
   background-image: none;
@@ -55,52 +70,67 @@ windowcontrols button:active picture {
 }
 
 /* Close */
+headerbar windowcontrols button.close,
 windowcontrols button.close {
   background-image: radial-gradient(circle 10px at center, #ff5f57 0, #ff5f57 6px, #e0443e 6.4px, #e0443e 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.close:hover,
 windowcontrols button.close:hover {
   background-image: radial-gradient(circle 10px at center, #ff7a73 0, #ff7a73 6px, #e0443e 6.4px, #e0443e 6.6px, rgba(255, 95, 87, 0.55) 7.2px, rgba(255, 95, 87, 0) 10px);
 }
+headerbar windowcontrols button.close:active,
 windowcontrols button.close:active {
   background-image: radial-gradient(circle 10px at center, #bf4942 0, #bf4942 6px, #e0443e 6.4px, #e0443e 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.close:backdrop,
 windowcontrols button.close:backdrop {
   background-image: radial-gradient(circle 10px at center, rgba(128, 128, 128, 0.42) 0, rgba(128, 128, 128, 0.42) 6px, rgba(100, 100, 100, 0.35) 6.4px, rgba(100, 100, 100, 0.35) 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.close:backdrop:hover,
 windowcontrols button.close:backdrop:hover {
   background-image: radial-gradient(circle 10px at center, #ff7a73 0, #ff7a73 6px, #e0443e 6.4px, #e0443e 6.6px, rgba(255, 95, 87, 0.55) 7.2px, rgba(255, 95, 87, 0) 10px);
 }
 
 /* Minimize */
+headerbar windowcontrols button.minimize,
 windowcontrols button.minimize {
   background-image: radial-gradient(circle 10px at center, #febc2e 0, #febc2e 6px, #dea123 6.4px, #dea123 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.minimize:hover,
 windowcontrols button.minimize:hover {
   background-image: radial-gradient(circle 10px at center, #ffcb57 0, #ffcb57 6px, #dea123 6.4px, #dea123 6.6px, rgba(254, 188, 46, 0.55) 7.2px, rgba(254, 188, 46, 0) 10px);
 }
+headerbar windowcontrols button.minimize:active,
 windowcontrols button.minimize:active {
   background-image: radial-gradient(circle 10px at center, #bf8e22 0, #bf8e22 6px, #dea123 6.4px, #dea123 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.minimize:backdrop,
 windowcontrols button.minimize:backdrop {
   background-image: radial-gradient(circle 10px at center, rgba(128, 128, 128, 0.42) 0, rgba(128, 128, 128, 0.42) 6px, rgba(100, 100, 100, 0.35) 6.4px, rgba(100, 100, 100, 0.35) 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.minimize:backdrop:hover,
 windowcontrols button.minimize:backdrop:hover {
   background-image: radial-gradient(circle 10px at center, #ffcb57 0, #ffcb57 6px, #dea123 6.4px, #dea123 6.6px, rgba(254, 188, 46, 0.55) 7.2px, rgba(254, 188, 46, 0) 10px);
 }
 
 /* Maximize */
+headerbar windowcontrols button.maximize,
 windowcontrols button.maximize {
   background-image: radial-gradient(circle 10px at center, #28c840 0, #28c840 6px, #1aab29 6.4px, #1aab29 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.maximize:hover,
 windowcontrols button.maximize:hover {
   background-image: radial-gradient(circle 10px at center, #4bd660 0, #4bd660 6px, #1aab29 6.4px, #1aab29 6.6px, rgba(40, 200, 64, 0.55) 7.2px, rgba(40, 200, 64, 0) 10px);
 }
+headerbar windowcontrols button.maximize:active,
 windowcontrols button.maximize:active {
   background-image: radial-gradient(circle 10px at center, #1d9730 0, #1d9730 6px, #1aab29 6.4px, #1aab29 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.maximize:backdrop,
 windowcontrols button.maximize:backdrop {
   background-image: radial-gradient(circle 10px at center, rgba(128, 128, 128, 0.42) 0, rgba(128, 128, 128, 0.42) 6px, rgba(100, 100, 100, 0.35) 6.4px, rgba(100, 100, 100, 0.35) 6.6px, transparent 7.2px);
 }
+headerbar windowcontrols button.maximize:backdrop:hover,
 windowcontrols button.maximize:backdrop:hover {
   background-image: radial-gradient(circle 10px at center, #4bd660 0, #4bd660 6px, #1aab29 6.4px, #1aab29 6.6px, rgba(40, 200, 64, 0.55) 7.2px, rgba(40, 200, 64, 0) 10px);
 }

@@ -7,7 +7,7 @@
     { "id": "apple-assets", "kind": "provider", "default": true, "summary": "SF fonts, macOS sounds and wallpapers, installed locally" },
     { "id": "appearance", "kind": "core", "default": true, "summary": "MacTahoe theme (GTK, libadwaita, shell), Apple app icons, SF fonts, macOS sounds, Tahoe wallpapers, traffic lights" },
     { "id": "dock", "kind": "extension", "uuid": "glidedock@bquangthien25.github.io", "default": true, "config": "config/dock/glidedock.dconf", "summary": "GlideDock with magnification (replaces Dash to Dock)" },
-    { "id": "blur", "kind": "extension", "uuid": "blur-my-shell@aunetx", "default": true, "config": "config/blur/blur-my-shell.dconf", "summary": "Frosted glass on menu bar, overview and menus; solid windows" },
+    { "id": "blur", "kind": "extension", "uuid": "blur-my-shell@aunetx", "default": true, "config": "config/blur/blur-my-shell.dconf", "summary": "Frosted glass on menu bar, overview and menus; slightly see-through app windows" },
     { "id": "liquid-glass", "kind": "option", "requires": "blur", "default": false, "config": "config/blur/liquid-glass.dconf", "summary": "Liquid Glass refraction on menu bar, overview and menus" },
     { "id": "menubar", "kind": "extension", "uuid": "mackali-shell@realmadede.github.io", "default": true, "summary": "macKali menu bar: logo menu and app name (replaces Kali's Applications and Places menus)" },
     { "id": "control-center", "kind": "extension", "uuid": "macos-control-center@keyunge.dev", "default": true, "config": "config/control-center/macos-control-center.dconf", "summary": "Control Center, Notification Center and Spotlight" },

@@ -41,6 +41,15 @@
       <default>true</default>
       <summary>Show VPN / tunnel connects and disconnects with the tunnel IP</summary>
     </key>
+    <key name="cc-icon-last" type="b">
+      <default>true</default>
+      <summary>Put the Control Center icon at the far right, after the clock</summary>
+    </key>
+    <key name="menu-bar-autohide" type="b">
+      <default>false</default>
+      <summary>Automatically hide and show the menu bar</summary>
+      <description>The menu bar slides away and comes back when the pointer touches the top of the screen, and in the overview.</description>
+    </key>
     <key name="island-battery" type="b">
       <default>true</default>
       <summary>Show charging, unplugging and low battery in the island</summary>

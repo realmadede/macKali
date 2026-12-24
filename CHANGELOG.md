@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SF Pro and SF Mono fonts, macOS sounds and Apple wallpapers. Apple assets are loaded on your own
   machine at install time and never shipped.
 - Smaller traffic lights, the size macOS uses, with no symbols inside and a glow on hover.
+  They now also win over MacTahoe's own buttons in GTK4/libadwaita apps, and Firefox shows them too
+  (tabs in the titlebar, `browser.tabs.inTitlebar` for Firefox 133+).
+- Menu bar: "Automatically hide and show the menu bar" (off by default) and the Control Center icon
+  at the far right, after the clock (on by default), both in macKali Settings > Menu Bar.
+- See-through app windows with blur behind them (Blur My Shell, on by default; macKali Settings >
+  Appearance). Vitals is turned off to give the menu bar room (uninstall turns it back on).
 - macKali Shell extension: logo menu (About, System Settings, Force Quit, Sleep, Restart, Shut Down,
   Lock, Log Out) and the focused app's name in bold.
 - Dynamic Island in the middle of the menu bar: screen recording, VPN/tun0, now playing, volume and

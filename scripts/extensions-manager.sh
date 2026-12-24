@@ -469,11 +469,14 @@ cmd_install() {
     return 0
   fi
 
-  # macKali's own bundled extension is always refreshed from this checkout
-  if [ "$method" = "bundled" ] && [ -d "$user_ext_dir" ] && [ -f "$STATE_FILE" ] && \
-     [ "$(jq -r --arg u "$uuid" '.[$u].installed_by_mackali // false' "$STATE_FILE")" = true ]; then
+  # macKali's own bundled extension (its UUID is macKali's) is always refreshed from this
+  # checkout, even when the state file does not know it (copied home, lost state, older install)
+  if [ "$method" = "bundled" ] && [ -d "$user_ext_dir" ]; then
     install_from_bundled "$uuid" "$mf" "$user_ext_dir" || return 1
     [ "$DRY_RUN" = true ] && return 0
+    # Only macKali ever installs this UUID, so restore must always remove and disable it
+    update_state "$uuid" "pre_existing" "false"
+    update_state "$uuid" "pre_existing_enabled" "false"
     log_success "Extension $name ($uuid) updated in $user_ext_dir"
     return 0
   fi

@@ -207,8 +207,41 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
     }
     windows.add(&extension_switch(shell, "rounded-window-corners@fxgn", "Rounded corners", "macOS-style rounded corners on every window"));
     windows.add(&extension_switch(shell, BLUR_UUID, "Blur", "Frosted menu bar, overview and dock"));
+    windows.add(&see_through_row());
 
     page("Appearance", "preferences-desktop-appearance-symbolic", &[look, windows])
+}
+
+/// App windows slightly see-through with blur behind (Blur My Shell's application blur, all apps).
+fn see_through_row() -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder()
+        .title("See-through windows")
+        .subtitle("App windows let the wallpaper show through, blurred")
+        .build();
+    let Some(apps) = ext::settings(BLUR_UUID, "org.gnome.shell.extensions.blur-my-shell.applications") else {
+        row.set_sensitive(false);
+        row.set_subtitle("Needs Blur My Shell, which the macKali installer adds.");
+        return row;
+    };
+    let on = |s: &gio::Settings| s.boolean("blur") && s.boolean("enable-all");
+    row.set_active(on(&apps));
+    for key in ["blur", "enable-all"] {
+        let row = row.clone();
+        apps.connect_changed(Some(key), move |s, _| {
+            let now = on(s);
+            if row.is_active() != now {
+                row.set_active(now);
+            }
+        });
+    }
+    row.connect_active_notify(move |row| {
+        let want = row.is_active();
+        if on(&apps) != want {
+            let _ = apps.set_boolean("enable-all", want);
+            let _ = apps.set_boolean("blur", want);
+        }
+    });
+    row
 }
 
 // ---------------------------------------------------------------------------- Menu bar
@@ -220,6 +253,8 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
             bar.add(&switch(s, "show-logo-menu", "Logo menu", "About, System Settings, Force Quit, Sleep, Restart, Shut Down"));
             bar.add(&switch(s, "show-app-menu", "App name", "Bold name of the focused app, with New Window, Hide and Quit"));
             bar.add(&switch(s, "hide-activities", "Hide Activities", "Remove GNOME's Activities button"));
+            bar.add(&switch(s, "menu-bar-autohide", "Automatically hide and show the menu bar", "It slides away; touch the top of the screen to bring it back"));
+            bar.add(&switch(s, "cc-icon-last", "Control Center icon after the clock", "Off: just left of the clock, as on macOS"));
             let name = adw::EntryRow::builder().title("Name shown on the desktop").build();
             s.bind("desktop-app-name", &name, "text").build();
             bar.add(&name);

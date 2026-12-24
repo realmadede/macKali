@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Calendar: today's and tomorrow's events, and a heads-up in the pill 10 minutes before one starts.
   - Files: recent files and the newest downloads.
   - Focus: a Do Not Disturb switch on the island's home, and a moon flash when it changes.
+- More island activities:
+  - Listener connections: when a netcat, socat, pwncat or Metasploit listener gets a connection
+    (a reverse shell calling back), the pill shows the port and the peer.
+  - Downloads: Firefox and Chrome downloads with their speed, then "Downloaded" with Open.
+  - Screenshots: a thumbnail when one is saved, with Open and Show in Files.
+  - Caps Lock and keyboard layout flashes; headphones and other devices connecting, with battery.
 - Rounded corners stay on maximized windows, as on macOS.
 - Notification banners use readable text sizes (13-14px instead of 10-12px).
 - GlideDock replaces Dash to Dock (your dock settings are kept).

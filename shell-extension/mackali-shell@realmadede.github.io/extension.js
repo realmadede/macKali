@@ -11,6 +11,9 @@ import {
     BatteryActivity, TimerActivity, NotificationActivity,
 } from './island/activities.js';
 import {SystemTab, ClipboardActivity, FilesTab, CalendarActivity, FocusActivity} from './island/tabs.js';
+import {
+    ListenerActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
+} from './island/extras.js';
 
 export default class MacKaliShell extends Extension {
     enable() {
@@ -42,6 +45,8 @@ export default class MacKaliShell extends Extension {
                 new BatteryActivity(), new NotificationActivity(), new OsdActivity(),
                 new CalendarActivity(), new ClipboardActivity(), new FocusActivity(),
                 new SystemTab(), new FilesTab(),
+                new ListenerActivity(), new DownloadActivity(), new ScreenshotActivity(),
+                new KeyboardActivity(), new DeviceActivity(),
             ];
             for (const activity of activities)
                 this._island.add(activity);

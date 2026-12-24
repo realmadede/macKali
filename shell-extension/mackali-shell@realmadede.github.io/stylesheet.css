@@ -292,3 +292,7 @@
 .mackali-island-focus {
   color: #bf9cff;
 }
+
+.mackali-island-thumb {
+  border-radius: 6px;
+}

@@ -70,6 +70,26 @@
       <default>true</default>
       <summary>Focus (Do Not Disturb) switch and on/off flash in the island</summary>
     </key>
+    <key name="island-listeners" type="b">
+      <default>true</default>
+      <summary>Show when a netcat, socat, pwncat or Metasploit listener gets a connection</summary>
+    </key>
+    <key name="island-downloads" type="b">
+      <default>true</default>
+      <summary>Show Firefox and Chrome downloads in progress, and when they finish</summary>
+    </key>
+    <key name="island-screenshots" type="b">
+      <default>true</default>
+      <summary>Show a thumbnail when a screenshot is saved</summary>
+    </key>
+    <key name="island-keyboard" type="b">
+      <default>true</default>
+      <summary>Flash Caps Lock on/off and keyboard layout switches</summary>
+    </key>
+    <key name="island-devices" type="b">
+      <default>true</default>
+      <summary>Flash when headphones, speakers, mice or keyboards connect, with their battery</summary>
+    </key>
     <key name="cc-icon-last" type="b">
       <default>true</default>
       <summary>Put the Control Center icon at the far right, after the clock</summary>

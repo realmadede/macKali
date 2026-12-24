@@ -835,7 +835,8 @@ test_shell_extension_static() {
   grep -q "isLocked" "$dir/island/tabs.js" || { echo "clipboard must clear on lock"; return 1; }
   # Every island activity and tab is registered
   local cls
-  for cls in SystemTab ClipboardActivity FilesTab CalendarActivity FocusActivity; do
+  for cls in SystemTab ClipboardActivity FilesTab CalendarActivity FocusActivity \
+             ListenerActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity; do
     grep -q "new $cls()" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
   done
   # Optional top bar extras are guarded so they cannot break the menu bar

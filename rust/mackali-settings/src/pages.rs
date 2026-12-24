@@ -293,6 +293,11 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         ("island-notifications", "Notifications", "Short preview (Control Center already shows banners)"),
         ("island-calendar", "Calendar", "Today's events, and a heads-up 10 minutes before one starts"),
         ("island-focus", "Focus", "Do Not Disturb switch, and a moon when it turns on or off"),
+        ("island-listeners", "Listener connections", "When a netcat, socat, pwncat or Metasploit listener gets a connection"),
+        ("island-downloads", "Downloads", "Firefox and Chrome downloads in progress, and when they finish"),
+        ("island-screenshots", "Screenshots", "A thumbnail when a screenshot is saved, with Open"),
+        ("island-keyboard", "Caps Lock and keyboard layout", "A short flash when they change"),
+        ("island-devices", "Headphones and devices", "When headphones, speakers, mice or keyboards connect, with their battery"),
     ];
     for (key, title, subtitle) in rows {
         let row = switch(s, key, title, subtitle);

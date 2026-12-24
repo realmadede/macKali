@@ -31,7 +31,18 @@ run_test() {
   local name="$1"
   shift
   echo -e "${C_BOLD}Running Test:${C_RESET} $name"
-  if "$@"; then
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    # On GitHub, also report a failure (with the test's last output lines) as an annotation:
+    # annotations are public, the job log is not
+    local log="$SANDBOX/run-test-output.log"
+    if "$@" > >(tee "$log") 2>&1; then
+      pass "$name"
+    else
+      fail "$name"
+      sleep 0.2
+      echo "::error title=Test failed::$name: $(tail -n 5 "$log" 2>/dev/null | tr '\n' ' ' | sed 's/\x1b\[[0-9;]*m//g')"
+    fi
+  elif "$@"; then
     pass "$name"
   else
     fail "$name"

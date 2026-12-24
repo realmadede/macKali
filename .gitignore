@@ -7,6 +7,9 @@ website/dist/
 *.tar.gz
 SHA256SUMS
 
+# Apple assets imported for personal use only (never commit)
+/local-assets/
+
 # Python cache
 __pycache__/
 *.py[cod]

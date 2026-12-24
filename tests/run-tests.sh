@@ -193,6 +193,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/gtk-provider.sh"
     "$REPO_ROOT/scripts/providers/icon-provider.sh"
     "$REPO_ROOT/scripts/providers/qt-provider.sh"
+    "$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -207,7 +208,7 @@ test_shell_syntax() {
   done
   return 0
 }
-run_test "Shell scripts syntax check (bash -n across all 17 scripts)" test_shell_syntax
+run_test "Shell scripts syntax check (bash -n across all 18 scripts)" test_shell_syntax
 
 # Test 2: JSON Syntax Validation
 test_json_syntax() {
@@ -254,6 +255,7 @@ test_cli_help() {
   "$REPO_ROOT/scripts/providers/wallpaper-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/gtk-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/icon-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --help >/dev/null
   "$REPO_ROOT/themes/cursors/install.sh" --help >/dev/null
 }
 run_test "CLI --help flags execution and zero exit codes" test_cli_help
@@ -301,6 +303,46 @@ test_providers_check() {
   "$REPO_ROOT/scripts/providers/qt-provider.sh" --install --dry-run >/dev/null
 }
 run_test "GTK, Icon, and Qt providers non-destructive checks and dry-runs" test_providers_check
+
+# v2: Apple assets provider lifecycle (fixture assets only; never touches real Apple files)
+test_apple_assets_provider() {
+  local fake_home="$SANDBOX/apple_home" src="$SANDBOX/apple_src" p="$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
+  local data="$fake_home/.local/share"
+  mkdir -p "$fake_home" "$src/fonts" "$src/sounds" "$src/wallpapers"
+  : > "$src/fonts/SF-Pro-Text-Regular.otf"
+  : > "$src/fonts/SF-Mono-Regular.otf"
+  : > "$src/sounds/Tink.wav"
+  : > "$src/sounds/Basso.wav"
+  : > "$src/wallpapers/tahoe-claro.jpg"
+
+  # Dry-run changes nothing
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --install --from "$src" --no-download --dry-run >/dev/null || return 1
+  [ ! -e "$data/fonts/macKali" ] || return 1
+
+  # Install
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --install --from "$src" --no-download >/dev/null || return 1
+  [ -f "$data/fonts/macKali/SF-Pro-Text-Regular.otf" ] || return 1
+  [ -f "$data/sounds/macOS/index.theme" ] || return 1
+  [ -f "$data/sounds/macOS/stereo/bell.wav" ] || return 1
+  [ -f "$data/sounds/macOS/stereo/dialog-error.wav" ] || return 1
+  [ -f "$data/backgrounds/macKali/apple/tahoe-claro.jpg" ] || return 1
+  jq -e --arg d "$data/fonts/macKali" 'index($d) != null' "$fake_home/.config/macKali/file-manifest.json" >/dev/null || return 1
+
+  # Status works
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --check --from "$src" >/dev/null || return 1
+
+  # Missing source with downloads disabled skips safely
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --install --from "$SANDBOX/no_such_dir" --no-download >/dev/null || return 1
+
+  # Uninstall removes everything it installed and untracks it
+  HOME="$fake_home" XDG_DATA_HOME="$data" "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$data/fonts/macKali" ] || return 1
+  [ ! -e "$data/sounds/macOS" ] || return 1
+  [ ! -e "$data/backgrounds/macKali/apple" ] || return 1
+  jq -e 'length == 0' "$fake_home/.config/macKali/file-manifest.json" >/dev/null || return 1
+  return 0
+}
+run_test "v2: Apple assets provider install, status and uninstall lifecycle" test_apple_assets_provider
 
 # Test 10: Isolated Backup and Restore
 test_backup_restore() {
@@ -763,6 +805,7 @@ test_archive_exclusions() {
     "dist"
     "build"
     ".cache"
+    "local-assets"
   )
   for item in "${forbidden[@]}"; do
     if [ -e "$payload/$item" ]; then

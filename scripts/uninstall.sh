@@ -107,6 +107,11 @@ if [ -x "$REPO_ROOT/scripts/providers/qt-provider.sh" ]; then
   fi
 fi
 
+# 2.45 Remove Apple fonts, sounds and wallpapers installed by the Apple assets provider
+if [ -x "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --uninstall || true
+fi
+
 # 2.5 Remove macKali wallpapers and tracked provider assets
 WALLPAPER_DIR="$HOME/.local/share/backgrounds/macKali"
 if [ -d "$WALLPAPER_DIR" ]; then

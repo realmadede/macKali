@@ -429,6 +429,46 @@ EOS
 }
 run_test "v2: MacTahoe provider pinned install, tamper rejection and uninstall" test_mactahoe_provider
 
+test_mactahoe_firefox_profiles() {
+  local fake_home="$SANDBOX/ff_home" fx="$SANDBOX/ff_fixture" p="$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
+  local ff="$fake_home/.mozilla/firefox" prof="$fake_home/.mozilla/firefox/abc.default-esr"
+  mkdir -p "$fx/gtk/other/firefox/MacTahoe" "$prof/chrome"
+  echo "/* theme */" > "$fx/gtk/other/firefox/MacTahoe/theme.css"
+  for f in customChrome.css userChrome.css userContent.css; do echo "/* $f */" > "$fx/gtk/other/firefox/$f"; done
+  git -C "$fx/gtk" init -q && git -C "$fx/gtk" add -A && \
+    git -C "$fx/gtk" -c user.email=t@t -c user.name=t commit -qm fixture || return 1
+  printf '[Profile0]\nName=default-esr\nIsRelative=1\nPath=abc.default-esr\n\n[General]\nVersion=2\n' > "$ff/profiles.ini"
+  echo "/* my chrome */" > "$prof/chrome/userChrome.css"
+  echo 'user_pref("my.own.pref", 1);' > "$prof/user.js"
+
+  local envs=(HOME="$fake_home" XDG_CONFIG_HOME="$fake_home/.config" XDG_DATA_HOME="$fake_home/.local/share"
+    MACKALI_MACTAHOE_GTK_REPO_URL="file://$fx/gtk" MACKALI_MACTAHOE_GTK_COMMIT="$(git -C "$fx/gtk" rev-parse HEAD)")
+
+  env "${envs[@]}" "$p" --install --firefox >/dev/null || return 1
+  [ -L "$prof/chrome" ] || return 1
+  [ -f "$prof/chrome/MacTahoe/theme.css" ] || return 1
+  grep -q "my chrome" "$prof/chrome.pre-mackali/userChrome.css" || return 1
+  grep -q "my.own.pref" "$prof/user.js" || return 1
+  grep -q "toolkit.legacyUserProfileCustomizations.stylesheets" "$prof/user.js" || return 1
+  # Re-install keeps a single block and the original backup
+  env "${envs[@]}" "$p" --install --firefox >/dev/null || return 1
+  [ "$(grep -c 'BEGIN MACKALI FIREFOX' "$prof/user.js")" = "1" ] || return 1
+  grep -q "my chrome" "$prof/chrome.pre-mackali/userChrome.css" || return 1
+
+  # A wrong commit is rejected
+  env "${envs[@]}" MACKALI_MACTAHOE_GTK_COMMIT="$(printf 'b%.0s' {1..40})" "$p" --install --firefox >/dev/null 2>&1 && return 1
+
+  # Uninstall restores the user's chrome folder and user.js lines
+  env "${envs[@]}" "$p" --uninstall >/dev/null || return 1
+  [ ! -L "$prof/chrome" ] || return 1
+  grep -q "my chrome" "$prof/chrome/userChrome.css" || return 1
+  grep -q "my.own.pref" "$prof/user.js" || return 1
+  ! grep -q "MACKALI FIREFOX" "$prof/user.js" || return 1
+  [ ! -e "$fake_home/.config/macKali/firefox-chrome" ] || return 1
+  return 0
+}
+run_test "v2: Firefox theme keeps and restores the user's chrome folder and user.js" test_mactahoe_firefox_profiles
+
 test_appearance_libadwaita_fonts_revert() {
   local fake_home="$SANDBOX/adw_home" cfg="$SANDBOX/adw_home/.config"
   mkdir -p "$cfg/gtk-4.0/mackali/Dark"

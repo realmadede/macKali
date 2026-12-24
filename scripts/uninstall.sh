@@ -112,6 +112,12 @@ if [ -x "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" ]; then
   "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --uninstall || true
 fi
 
+# 2.46 Remove MacTahoe themes, icons, cursors, the icon overlay and the Firefox theme
+# (only what macKali installed; Firefox profiles get their own chrome folder back)
+if [ -x "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --uninstall || true
+fi
+
 # 2.5 Remove macKali wallpapers and tracked provider assets
 WALLPAPER_DIR="$HOME/.local/share/backgrounds/macKali"
 if [ -d "$WALLPAPER_DIR" ]; then

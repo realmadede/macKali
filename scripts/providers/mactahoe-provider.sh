@@ -28,11 +28,12 @@ MANIFEST_FILE="$STATE_DIR/file-manifest.json"
 
 # Pinned upstream versions
 GTK_REPO="vinceliuice/MacTahoe-gtk-theme"
-GTK_COMMIT="0aa2a2ba1e07277a49dae9a3b90881c899d2afbe"   # tag 2026-09-10
+GTK_COMMIT="${MACKALI_MACTAHOE_GTK_COMMIT:-0aa2a2ba1e07277a49dae9a3b90881c899d2afbe}"   # tag 2026-09-10
 GTK_ARCHIVES=(
   "MacTahoe-Light:${MACKALI_MACTAHOE_SHA256_LIGHT:-cfbc592771b487e51375f28d4a3d25cb94d3abaaaece57d6b371d8186d308991}"
   "MacTahoe-Dark:${MACKALI_MACTAHOE_SHA256_DARK:-08e816e5352247955d1cfa64b44af0aeee77cfbc52b52b4f4d4becf650cf5e15}"
 )
+GTK_REPO_URL="${MACKALI_MACTAHOE_GTK_REPO_URL:-https://github.com/$GTK_REPO.git}"
 ICON_REPO_URL="https://github.com/vinceliuice/MacTahoe-icon-theme.git"
 ICON_COMMIT="${MACKALI_MACTAHOE_ICON_COMMIT:-839848b9a8a38a92a6936e30c4abe35cc6f2546d}"  # tag 2026-09-10
 
@@ -49,6 +50,11 @@ DO_GTK=false
 DO_ICONS=false
 DO_CURSORS=false
 DO_OVERLAY=false
+DO_FIREFOX=false
+FIREFOX_ROOTS=("$HOME/.mozilla/firefox" "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox")
+FIREFOX_THEME_DIR="$STATE_DIR/firefox-chrome"
+USERJS_BEGIN="// === BEGIN MACKALI FIREFOX ==="
+USERJS_END="// === END MACKALI FIREFOX ==="
 
 print_usage() {
   echo "macKali MacTahoe Provider"
@@ -64,6 +70,7 @@ print_usage() {
   echo "  --icons        MacTahoe icon theme"
   echo "  --cursors      MacTahoe cursors"
   echo "  --overlay      macKali icon overlay with Apple's app icons (needs local Apple icons)"
+  echo "  --firefox      MacTahoe theme for Firefox / Firefox ESR profiles (restart Firefox after)"
   echo ""
   echo "  --dry-run      Show what would happen without changing anything"
   echo "  -h, --help     Show this help message"
@@ -78,14 +85,15 @@ while [[ $# -gt 0 ]]; do
     --icons) DO_ICONS=true; shift ;;
     --cursors) DO_CURSORS=true; shift ;;
     --overlay) DO_OVERLAY=true; shift ;;
+    --firefox) DO_FIREFOX=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     -h|--help) print_usage; exit 0 ;;
     *) log_error "Unknown option: $1. Run with --help for usage."; exit 1 ;;
   esac
 done
 
-if [ "$DO_GTK" = false ] && [ "$DO_ICONS" = false ] && [ "$DO_CURSORS" = false ] && [ "$DO_OVERLAY" = false ]; then
-  DO_GTK=true; DO_ICONS=true; DO_CURSORS=true; DO_OVERLAY=true
+if [ "$DO_GTK" = false ] && [ "$DO_ICONS" = false ] && [ "$DO_CURSORS" = false ] && [ "$DO_OVERLAY" = false ] && [ "$DO_FIREFOX" = false ]; then
+  DO_GTK=true; DO_ICONS=true; DO_CURSORS=true; DO_OVERLAY=true; DO_FIREFOX=true
 fi
 
 track_path() {
@@ -296,12 +304,125 @@ EOF
   log_success "Built macKali icon overlays ($mapped app icons)"
 }
 
+# Firefox profiles listed in profiles.ini (absolute paths, one per line)
+firefox_profiles() {
+  local root ini line path rel
+  for root in "${FIREFOX_ROOTS[@]}"; do
+    ini="$root/profiles.ini"
+    [ -f "$ini" ] || continue
+    path=""; rel=1
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="${line%$'\r'}"
+      case "$line" in
+        \[*) [ -n "$path" ] && { [ "$rel" = 1 ] && echo "$root/$path" || echo "$path"; }; path=""; rel=1 ;;
+        Path=*) path="${line#Path=}" ;;
+        IsRelative=*) rel="${line#IsRelative=}" ;;
+      esac
+    done < "$ini"
+    [ -n "$path" ] && { [ "$rel" = 1 ] && echo "$root/$path" || echo "$path"; }
+  done | while IFS= read -r d; do [ -d "$d" ] && echo "$d"; done
+}
+
+install_firefox() {
+  local profiles
+  profiles="$(firefox_profiles)"
+  if [ -z "$profiles" ]; then
+    log_info "No Firefox profile found; skipping the Firefox theme."
+    return 0
+  fi
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would install the MacTahoe Firefox theme (MacTahoe ${GTK_COMMIT:0:12}) into:"
+    echo "$profiles" | sed 's/^/    /'
+    return 0
+  fi
+  has_cmd git || { log_error "git is required for the Firefox theme."; return 1; }
+  WORK="${WORK:-$(mktemp -d)}"
+  log_info "Fetching the MacTahoe Firefox theme at commit ${GTK_COMMIT:0:12}..."
+  if ! (cd "$WORK" && git init -q gtksrc && cd gtksrc && \
+        git fetch -q --depth 1 "$GTK_REPO_URL" "$GTK_COMMIT" && \
+        git -c advice.detachedHead=false checkout -q FETCH_HEAD -- other/firefox); then
+    log_error "Failed to fetch the MacTahoe Firefox theme."
+    return 1
+  fi
+  if [ "$(git -C "$WORK/gtksrc" rev-parse FETCH_HEAD)" != "$GTK_COMMIT" ]; then
+    log_error "Security check failed: MacTahoe GTK commit does not match the pinned commit."
+    return 1
+  fi
+  local src="$WORK/gtksrc/other/firefox"
+  rm -rf "$FIREFOX_THEME_DIR"
+  mkdir -p "$FIREFOX_THEME_DIR"
+  cp -r "$src/MacTahoe" "$FIREFOX_THEME_DIR/"
+  cp "$src/customChrome.css" "$src/userChrome.css" "$src/userContent.css" "$FIREFOX_THEME_DIR/"
+  track_path "$FIREFOX_THEME_DIR"
+
+  local prof count=0
+  while IFS= read -r prof; do
+    # Keep the user's own chrome folder once, then point chrome at the macKali copy
+    if [ -e "$prof/chrome" ] && [ ! -L "$prof/chrome" ] && [ ! -e "$prof/chrome.pre-mackali" ]; then
+      mv "$prof/chrome" "$prof/chrome.pre-mackali"
+    fi
+    rm -f "$prof/chrome"
+    if [ -e "$prof/chrome" ]; then
+      log_warn "Leaving $prof/chrome alone (it is not a link and a backup already exists)."
+      continue
+    fi
+    ln -s "$FIREFOX_THEME_DIR" "$prof/chrome"
+    python3 -I - "$prof/user.js" <<'PYEOF'
+import os, re, sys
+path = sys.argv[1]
+begin, end = "// === BEGIN MACKALI FIREFOX ===", "// === END MACKALI FIREFOX ==="
+content = open(path).read() if os.path.exists(path) else ""
+content = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", content, flags=re.DOTALL)
+prefs = [
+    ("toolkit.legacyUserProfileCustomizations.stylesheets", "true"),
+    ("browser.tabs.drawInTitlebar", "true"),
+    ("svg.context-properties.content.enabled", "true"),
+    ("widget.gtk.rounded-bottom-corners.enabled", "true"),
+]
+block = begin + "\n" + "".join(f'user_pref("{k}", {v});\n' for k, v in prefs) + end + "\n"
+if content and not content.endswith("\n"):
+    content += "\n"
+open(path, "w").write(content + block)
+PYEOF
+    count=$((count + 1))
+  done <<< "$profiles"
+  log_success "Installed the MacTahoe Firefox theme in $count profile(s); restart Firefox to see it"
+}
+
+uninstall_firefox() {
+  local prof
+  while IFS= read -r prof; do
+    [ -n "$prof" ] || continue
+    if [ "$DRY_RUN" = true ]; then
+      log_info "[DRY-RUN] Would remove the macKali Firefox theme from $prof"
+      continue
+    fi
+    if [ -L "$prof/chrome" ] && [ "$(readlink "$prof/chrome")" = "$FIREFOX_THEME_DIR" ]; then
+      rm -f "$prof/chrome"
+      [ -e "$prof/chrome.pre-mackali" ] && mv "$prof/chrome.pre-mackali" "$prof/chrome"
+    fi
+    if [ -f "$prof/user.js" ] && grep -qF "$USERJS_BEGIN" "$prof/user.js"; then
+      python3 -I - "$prof/user.js" <<'PYEOF'
+import os, re, sys
+path = sys.argv[1]
+begin, end = "// === BEGIN MACKALI FIREFOX ===", "// === END MACKALI FIREFOX ==="
+content = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", open(path).read(), flags=re.DOTALL)
+if content.strip():
+    open(path, "w").write(content)
+else:
+    os.remove(path)
+PYEOF
+    fi
+  done <<< "$(firefox_profiles)"
+}
+
 uninstall_all() {
+  uninstall_firefox
   local d
   for d in "$THEME_DIR/MacTahoe-Light" "$THEME_DIR/MacTahoe-Dark" "$GTK4_THEME_DIR" \
            "$ICON_DIR/MacTahoe" "$ICON_DIR/MacTahoe-light" "$ICON_DIR/MacTahoe-dark" \
            "$ICON_DIR/MacTahoe-cursors" "$ICON_DIR/MacTahoe-dark-cursors" \
-           "$ICON_DIR/macKali-Dark" "$ICON_DIR/macKali-Light"; do
+           "$ICON_DIR/macKali-Dark" "$ICON_DIR/macKali-Light" "$FIREFOX_THEME_DIR"; do
     [ -e "$d" ] || [ -L "$d" ] || continue
     if has_cmd jq && [ -f "$MANIFEST_FILE" ] && [ "$(jq --arg d "$d" 'index($d) != null' "$MANIFEST_FILE")" != "true" ]; then
       log_info "Keeping $d (not installed by macKali)"
@@ -340,6 +461,7 @@ case "$ACTION" in
     if [ "$DO_ICONS" = true ]; then install_icons || rc=1; fi
     if [ "$DO_CURSORS" = true ]; then install_cursors || rc=1; fi
     if [ "$DO_OVERLAY" = true ]; then install_overlay || rc=1; fi
+    if [ "$DO_FIREFOX" = true ]; then install_firefox || rc=1; fi
     [ "$DRY_RUN" = true ] && log_info "[DRY-RUN] No files were changed."
     exit $rc
     ;;

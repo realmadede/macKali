@@ -335,7 +335,7 @@ if [ "$APPLY_APPEARANCE" = true ] && [ "$CURSORS_ONLY" != true ]; then
   else
     PRESET_NAME="mactahoe-dark"
     [ "$APPEARANCE_MODE" = "light" ] && PRESET_NAME="mactahoe-light"
-    MT_CMD=("$SCRIPT_DIR/providers/mactahoe-provider.sh" "--install" "--gtk" "--icons" "--overlay")
+    MT_CMD=("$SCRIPT_DIR/providers/mactahoe-provider.sh" "--install" "--gtk" "--icons" "--overlay" "--firefox")
     [ "$DRY_RUN" = true ] && MT_CMD+=("--dry-run")
     "${MT_CMD[@]}" || log_warn "Some MacTahoe parts failed to install; the appearance step uses what is available."
     if [ "$DRY_RUN" = true ]; then

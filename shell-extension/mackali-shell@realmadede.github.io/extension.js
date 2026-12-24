@@ -5,7 +5,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {LogoMenu, AppMenu} from './menubar.js';
 import {Island} from './island/island.js';
-import {ControlCenterLast, MenuBarAutohide} from './topbar.js';
+import {ControlCenterLast, MenuBarAutohide, BlurThemeSync} from './topbar.js';
 import {
     RecordingActivity, OsdActivity, MediaActivity, VpnActivity,
     BatteryActivity, TimerActivity, NotificationActivity,
@@ -70,6 +70,11 @@ export default class MacKaliShell extends Extension {
             console.error(`macKali Shell: menu bar auto-hide failed: ${e.message}`);
             MenuBarAutohide.restorePanel();
         }
+        try {
+            this._blurSync = new BlurThemeSync();
+        } catch (e) {
+            console.error(`macKali Shell: blur theme sync failed: ${e.message}`);
+        }
     }
 
     _setActivitiesVisible(visible) {
@@ -79,9 +84,10 @@ export default class MacKaliShell extends Extension {
     }
 
     _teardown() {
+        this._blurSync?.destroy();
         this._autohide?.destroy();
         this._ccLast?.destroy();
-        this._autohide = this._ccLast = null;
+        this._blurSync = this._autohide = this._ccLast = null;
         this._island?.destroy();
         this._clipboardMenu?.destroy();
         this._logo?.destroy();

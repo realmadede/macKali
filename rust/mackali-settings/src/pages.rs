@@ -510,122 +510,75 @@ fn login_screen() -> Page {
     let script = desktop::find_script("scripts/providers/gdm-provider.sh");
     let has_pkexec = glib::find_program_in_path("pkexec").is_some();
 
-    let status = info_row(
-        "Status",
+    let subtitle_for = |on: bool| -> &'static str {
         if !present {
             "GDM is not installed on this system"
-        } else if installed {
-            "macKali login screen is installed"
-        } else {
-            "Stock Kali / GNOME login screen (macKali login theme not installed)"
-        },
-    );
-    g.add(&status);
-
-    let install_row = adw::ActionRow::builder()
-        .title("Install or update login screen")
-        .subtitle(if !has_shell_theme {
-            "Install the MacTahoe shell theme first"
         } else if !has_pkexec {
-            "Run in terminal: ./scripts/providers/gdm-provider.sh --install"
+            "Use terminal: ./scripts/providers/gdm-provider.sh --install / --revert"
+        } else if on {
+            "Active (MacTahoe theme with macKali night wallpaper). Turn off to restore the stock login screen."
+        } else if !has_shell_theme {
+            "Install the MacTahoe shell theme first"
         } else {
-            "Asks for your password once; takes effect next time you log out or reboot"
-        })
-        .build();
-    let install_btn = gtk::Button::builder()
-        .label(if installed { "Reinstall" } else { "Install" })
-        .valign(gtk::Align::Center)
-        .css_classes(["suggested-action"])
-        .build();
-    install_btn.set_sensitive(present && has_shell_theme && script.is_some() && has_pkexec);
-    install_row.add_suffix(&install_btn);
-    g.add(&install_row);
+            "Off (using stock Kali/GNOME login screen). Turn on to install; asks for your password once."
+        }
+    };
 
-    let revert_row = adw::ActionRow::builder()
-        .title("Restore original login screen")
-        .subtitle(if !has_pkexec {
-            "Run in terminal: ./scripts/providers/gdm-provider.sh --revert"
-        } else {
-            "Copies the backed-up stock login resource back and removes the backup"
-        })
+    let toggle = adw::SwitchRow::builder()
+        .title("macKali Login Screen")
+        .subtitle(subtitle_for(installed))
+        .active(installed)
         .build();
-    let revert_btn = gtk::Button::builder()
-        .label("Restore Original")
-        .valign(gtk::Align::Center)
-        .build();
-    revert_btn.set_sensitive(present && installed && script.is_some() && has_pkexec);
-    revert_row.add_suffix(&revert_btn);
-    g.add(&revert_row);
+    toggle.set_sensitive(present && has_pkexec && script.is_some() && (installed || has_shell_theme));
 
     if let Some(script_path) = script {
-        {
-            let status = status.clone();
-            let install_btn_c = install_btn.clone();
-            let revert_btn_c = revert_btn.clone();
-            let script_path = script_path.clone();
-            install_btn.connect_clicked(move |btn| {
-                btn.set_sensitive(false);
-                revert_btn_c.set_sensitive(false);
-                let btn = btn.clone();
-                let status = status.clone();
-                let revert_btn_c = revert_btn_c.clone();
-                desktop::run_script_async(
-                    script_path.clone(),
-                    vec!["--install".to_string()],
-                    vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
-                    move |res| {
-                        let now_on = desktop::gdm_theme_installed();
-                        status.set_subtitle(if now_on {
-                            "macKali login screen is installed"
-                        } else {
-                            "Stock Kali / GNOME login screen (macKali login theme not installed)"
-                        });
-                        btn.set_label(if now_on { "Reinstall" } else { "Install" });
-                        btn.set_sensitive(true);
-                        revert_btn_c.set_sensitive(now_on);
+        let busy = std::rc::Rc::new(std::cell::Cell::new(false));
+        toggle.connect_active_notify(move |row| {
+            if busy.get() {
+                return;
+            }
+            let want_on = row.is_active();
+            let current = desktop::gdm_theme_installed();
+            if want_on == current {
+                return;
+            }
+            busy.set(true);
+            row.set_sensitive(false);
+            let row_c = row.clone();
+            let busy_c = busy.clone();
+            let flag = if want_on { "--install" } else { "--revert" };
+            desktop::run_script_async(
+                script_path.clone(),
+                vec![flag.to_string()],
+                vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
+                move |res| {
+                    let now_on = desktop::gdm_theme_installed();
+                    row_c.set_active(now_on);
+                    row_c.set_subtitle(if now_on {
+                        "Active (MacTahoe theme with macKali night wallpaper). Turn off to restore the stock login screen."
+                    } else {
+                        "Off (using stock Kali/GNOME login screen). Turn on to install; asks for your password once."
+                    });
+                    row_c.set_sensitive(true);
+                    busy_c.set(false);
+                    if !res.success {
                         show_message(
-                            &btn,
-                            if res.success { "Login Screen Updated" } else { "Login Screen Update Failed" },
+                            &row_c,
+                            if want_on { "Login Screen Not Installed" } else { "Restore Failed" },
                             &res.text,
                         );
-                    },
-                );
-            });
-            let _ = install_btn_c;
-        }
-        {
-            let status = status.clone();
-            let install_btn_c = install_btn.clone();
-            revert_btn.connect_clicked(move |btn| {
-                btn.set_sensitive(false);
-                install_btn_c.set_sensitive(false);
-                let btn = btn.clone();
-                let status = status.clone();
-                let install_btn_c = install_btn_c.clone();
-                desktop::run_script_async(
-                    script_path.clone(),
-                    vec!["--revert".to_string()],
-                    vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
-                    move |res| {
-                        let now_on = desktop::gdm_theme_installed();
-                        status.set_subtitle(if now_on {
-                            "macKali login screen is installed"
-                        } else {
-                            "Stock Kali / GNOME login screen (macKali login theme not installed)"
-                        });
-                        install_btn_c.set_label(if now_on { "Reinstall" } else { "Install" });
-                        install_btn_c.set_sensitive(true);
-                        btn.set_sensitive(now_on);
+                    } else {
                         show_message(
-                            &btn,
-                            if res.success { "Original Login Screen Restored" } else { "Restore Failed" },
+                            &row_c,
+                            if now_on { "macKali Login Screen Enabled" } else { "Stock Login Screen Restored" },
                             &res.text,
                         );
-                    },
-                );
-            });
-        }
+                    }
+                },
+            );
+        });
     }
+    g.add(&toggle);
 
     page("Login Screen", "system-lock-screen-symbolic", &[g])
 }

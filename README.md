@@ -31,9 +31,15 @@
 
 ## Preview
 
-![macKali Cursor Preview](assets/preview.png)
+![macKali v2 Dark Desktop with Dynamic Island and GlideDock](assets/desktop-dark.png)
 
-*(Full v2 desktop, Dynamic Island, Control Center, and macKali Settings screenshots coming soon to `assets/`.)*
+| Control Center (Dark) | Light Mode |
+| :---: | :---: |
+| ![Control Center](assets/control-center.png) | ![Light Mode](assets/desktop-light.png) |
+
+| Logo Menu Bar | macKali Settings App (GTK4) |
+| :---: | :---: |
+| ![Menu Bar](assets/menu-bar.png) | ![macKali Settings](assets/mackali-settings.png) |
 
 ---
 
@@ -75,14 +81,41 @@ tar -xzf macKali-v2.0.0.tar.gz && cd macKali-v2.0.0
 
 Log out and back in once after installing so GNOME Shell loads the new extensions.
 
-### 3. Check Compatibility & Updates
+### 3. Upgrading from macKali v1.0.0
+
+Already running **macKali v1.0.0**? You do **not** need to uninstall v1 first — macKali v2 automatically backs up your current setup, migrates Dash to Dock → GlideDock (preserving your pinned Kali apps), installs MacTahoe alongside WhiteSur, and keeps all your v1 backups intact.
+
+**If you installed via Git clone:**
+```bash
+cd macKali
+git fetch origin
+git checkout v2.0.0   # or: git pull origin main once v2.0.0 is merged
+./install.sh --interactive
+```
+
+**If you installed from a v1.0.0 release archive:**
+```bash
+# Check for the new release:
+./install.sh --check-update
+
+# Download, verify, and run the v2.0.0 installer directly over v1:
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.0.0/macKali-v2.0.0.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.0.0/SHA256SUMS"
+sha256sum -c SHA256SUMS
+tar -xzf macKali-v2.0.0.tar.gz && cd macKali-v2.0.0
+./install.sh --interactive
+```
+
+Then **log out and back in once** so GNOME Shell loads the new v2 extensions (and restart Firefox).
+
+### 4. Check Compatibility & Updates
 
 ```bash
 ./install.sh --check          # Inspect Kali/GNOME version and extension compatibility
 ./install.sh --check-update   # Check GitHub Releases for a newer version
 ```
 
-### 4. Apple Fonts & Optional Local Assets
+### 5. Apple Fonts & Optional Local Assets
 
 SF Pro and SF Mono are fetched automatically from Apple's official developer CDN during install (falling back cleanly to Inter/Cantarell if offline). If you have your own local macOS sounds, wallpapers, or app icons, import them rootlessly into your home directory:
 
@@ -90,7 +123,7 @@ SF Pro and SF Mono are fetched automatically from Apple's official developer CDN
 ./scripts/providers/apple-assets-provider.sh --install --from /path/to/your/apple-assets
 ```
 
-### 5. Rollback & Uninstallation
+### 6. Rollback & Uninstallation
 
 ```bash
 # Scoped uninstall (reverses only macKali-managed files/settings; preserves unrelated changes):

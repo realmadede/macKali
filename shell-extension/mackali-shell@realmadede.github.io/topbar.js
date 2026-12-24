@@ -1,5 +1,7 @@
-// macKali top bar behaviour: where the Control Center icon sits, and hiding the menu bar.
+// macKali top bar behaviour: where the Control Center icon sits, hiding the menu bar,
+// and refreshing Blur My Shell's cached overview/panel backgrounds on Light/Dark switch.
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
@@ -226,5 +228,87 @@ export class MenuBarAutohide {
         lm.panelBox.translation_y = 0;
         lm.untrackChrome(lm.panelBox);
         lm.trackChrome(lm.panelBox, {affectsStruts: true, trackFullscreen: true});
+    }
+}
+
+// Blur My Shell caches blurred overview/panel wallpaper actors and does not always rebuild them
+// when GNOME switches between picture-uri (Light) and picture-uri-dark (Dark) via color-scheme.
+// Watching color-scheme and briefly nudging overview/panel blur forces Blur My Shell to redraw
+// with the new wallpaper cleanly, without patching its internals.
+export class BlurThemeSync {
+    constructor() {
+        this._iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        this._timer = 0;
+        this._reEnableTimer = 0;
+        this._id = this._iface.connect('changed::color-scheme', () => this._schedule());
+    }
+
+    _blurSettings(sub) {
+        const schemaId = `org.gnome.shell.extensions.blur-my-shell.${sub}`;
+        const ext = Main.extensionManager?.lookup('blur-my-shell@aunetx');
+        if (!ext?.dir)
+            return null;
+        const schemasDir = ext.dir.get_child('schemas');
+        if (!schemasDir.query_exists(null))
+            return null;
+        try {
+            const src = Gio.SettingsSchemaSource.new_from_directory(
+                schemasDir.get_path(),
+                Gio.SettingsSchemaSource.get_default(),
+                false,
+            );
+            const schema = src.lookup(schemaId, false);
+            return schema ? new Gio.Settings({settings_schema: schema}) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    _schedule() {
+        if (this._timer)
+            GLib.source_remove(this._timer);
+        // Wait briefly for GNOME / Control Center to finish switching the wallpaper
+        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
+            this._timer = 0;
+            this._refreshBlur();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _refreshBlur() {
+        const targets = [];
+        for (const sub of ['overview', 'panel']) {
+            const s = this._blurSettings(sub);
+            if (!s || !s.get_boolean('blur'))
+                continue;
+            // Panel dynamic blur updates live; only static-blur panels need a refresh nudge
+            if (sub === 'panel' && !s.get_boolean('static-blur'))
+                continue;
+            s.set_boolean('blur', false);
+            targets.push(s);
+        }
+        if (targets.length === 0)
+            return;
+        if (this._reEnableTimer)
+            GLib.source_remove(this._reEnableTimer);
+        this._reEnableTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80, () => {
+            this._reEnableTimer = 0;
+            for (const s of targets)
+                s.set_boolean('blur', true);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    destroy() {
+        if (this._timer)
+            GLib.source_remove(this._timer);
+        if (this._reEnableTimer)
+            GLib.source_remove(this._reEnableTimer);
+        this._timer = 0;
+        this._reEnableTimer = 0;
+        if (this._id)
+            this._iface.disconnect(this._id);
+        this._id = 0;
+        this._iface = null;
     }
 }

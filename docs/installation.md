@@ -117,11 +117,38 @@ Apple's proprietary files are never committed to Git or bundled in releases. Ins
 
 ## Upgrading from macKali v1.0.0
 
-Running the v2 installer over an existing v1 installation automatically:
-- Preserves your existing v1 backups and takes a fresh pre-v2 snapshot.
-- Migrates the dock from Dash to Dock to GlideDock while preserving pinned favorites.
-- Installs MacTahoe themes alongside WhiteSur (switchable any time in **macKali Settings → Appearance**).
-- Accepts legacy `--preset minimal|balanced|full` flags with a deprecation notice and installs the v2 profile.
+You do **not** need to uninstall v1.0.0 before upgrading. Running the v2 installer over an existing v1 installation automatically:
+- Keeps all existing v1 backups and takes a fresh pre-v2 snapshot before making changes.
+- Migrates the dock from Dash to Dock to GlideDock while strictly preserving pinned Kali favorites.
+- Installs MacTahoe alongside WhiteSur (switchable any time in **macKali Settings → Appearance**).
+- Accepts legacy `--preset minimal|balanced|full` flags with a deprecation notice and applies the v2 profile.
+
+### Option A: Upgrading a Git Clone
+```bash
+cd macKali
+git fetch origin
+git checkout v2.0.0   # or: git pull origin main once v2.0.0 is released on main
+./install.sh --interactive
+```
+
+### Option B: Upgrading from a v1.0.0 Release Archive
+```bash
+# 1. (Optional) Check for the latest release from your existing v1 folder:
+./install.sh --check-update
+
+# 2. Download and verify the v2.0.0 archive:
+VERSION="2.0.0"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
+sha256sum -c SHA256SUMS
+
+# 3. Extract and run the v2 installer directly over v1:
+tar -xzf "macKali-v${VERSION}.tar.gz"
+cd "macKali-v${VERSION}"
+./install.sh --interactive
+```
+
+After upgrading, **log out and log back in once** so GNOME Shell loads `mackali-shell`, GlideDock, and Control Center, and **restart Firefox** to pick up the updated circular traffic lights.
 
 ---
 

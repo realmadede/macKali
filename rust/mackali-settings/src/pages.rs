@@ -1,7 +1,8 @@
-//! The pages of macKali Settings. Each row is bound straight to the GSettings key it controls.
+//! The pages of macKali Settings. Each row is bound straight to the GSettings key it controls,
+//! and maintenance actions invoke macKali's scripts asynchronously.
 
 use adw::prelude::*;
-use gtk::gio;
+use gtk::{gio, glib};
 
 use crate::desktop;
 use crate::ext::{self, BLUR_UUID, SHELL_UUID};
@@ -21,7 +22,9 @@ pub fn all() -> Vec<Page> {
         island(mackali.as_ref()),
         dock(shell.as_ref()),
         animations(shell.as_ref()),
-        about(),
+        fonts_and_sounds(),
+        login_screen(),
+        general(),
     ]
 }
 
@@ -51,6 +54,14 @@ fn switch(settings: &gio::Settings, key: &str, title: &str, subtitle: &str) -> a
 
 fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
     adw::ActionRow::builder().title(title).subtitle(subtitle).build()
+}
+
+fn show_message(anchor: &impl IsA<gtk::Widget>, heading: &str, body: &str) {
+    let dialog = adw::AlertDialog::builder().heading(heading).body(body).build();
+    dialog.add_response("ok", "OK");
+    dialog.set_default_response(Some("ok"));
+    dialog.set_close_response("ok");
+    dialog.present(Some(anchor));
 }
 
 /// On/off row for a whole GNOME Shell extension.
@@ -103,7 +114,8 @@ const GLASS_PARTS: [&str; 4] = ["panel", "overview", "appfolder", "popup"];
 fn appearance(shell: Option<&gio::Settings>) -> Page {
     let look = group("Appearance", Some("Themes, icons and wallpaper follow light or dark automatically."));
 
-    if let Some(iface) = ext::system_settings("org.gnome.desktop.interface") {
+    let iface = ext::system_settings("org.gnome.desktop.interface");
+    if let Some(ref iface) = iface {
         let style = adw::ComboRow::builder()
             .title("Style")
             .model(&gtk::StringList::new(&["Light", "Dark"]))
@@ -118,15 +130,59 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                 }
             }
         };
-        sync(&iface);
+        sync(iface);
         iface.connect_changed(Some("color-scheme"), move |s, _| sync(s));
-        style.connect_selected_notify(move |row| {
-            let scheme = if row.selected() == 1 { "prefer-dark" } else { "prefer-light" };
-            if iface.string("color-scheme") != scheme {
-                let _ = iface.set_string("color-scheme", scheme);
-            }
-        });
+        {
+            let iface = iface.clone();
+            style.connect_selected_notify(move |row| {
+                let scheme = if row.selected() == 1 { "prefer-dark" } else { "prefer-light" };
+                if iface.string("color-scheme") != scheme {
+                    let _ = iface.set_string("color-scheme", scheme);
+                }
+            });
+        }
         look.add(&style);
+
+        // Theme family switcher (MacTahoe / WhiteSur) when installed
+        let families = desktop::installed_theme_families();
+        if !families.is_empty() {
+            let labels: Vec<&str> = families.iter().map(|f| f.label()).collect();
+            let theme_row = adw::ComboRow::builder()
+                .title("Theme family")
+                .subtitle("GTK and GNOME Shell theme paired with light and dark mode")
+                .model(&gtk::StringList::new(&labels))
+                .build();
+            if let Some(cur) = desktop::detect_theme_family(&iface.string("gtk-theme")) {
+                if let Some(idx) = families.iter().position(|f| *f == cur) {
+                    theme_row.set_selected(idx as u32);
+                }
+            }
+            let iface = iface.clone();
+            theme_row.connect_selected_notify(move |row| {
+                if let Some(&fam) = families.get(row.selected() as usize) {
+                    desktop::apply_theme_family(&iface, fam);
+                }
+            });
+            look.add(&theme_row);
+        }
+
+        // One-click GTK4 / libadwaita CSS toggle (safety escape hatch after GNOME updates)
+        let libadw = adw::SwitchRow::builder()
+            .title("GTK4 / libadwaita theming")
+            .subtitle("Apply MacTahoe styling to modern GTK4 apps (reopen apps to see changes)")
+            .build();
+        if desktop::libadwaita_assets_installed() {
+            libadw.set_active(desktop::gtk4_libadwaita_is_enabled());
+            let iface = iface.clone();
+            libadw.connect_active_notify(move |row| {
+                let dark = iface.string("color-scheme") == "prefer-dark";
+                desktop::set_gtk4_libadwaita_enabled(row.is_active(), dark);
+            });
+        } else {
+            libadw.set_sensitive(false);
+            libadw.set_subtitle("MacTahoe libadwaita files are not installed.");
+        }
+        look.add(&libadw);
     }
 
     let glass = adw::SwitchRow::builder()
@@ -278,7 +334,7 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         return page("Dynamic Island", "media-record-symbolic", &[g]);
     };
 
-    let main = group("Dynamic Island", Some("A black pill in the middle of the menu bar that grows to show what is going on. Click it for more."));
+    let main = group("Dynamic Island", Some("A black pill in the middle of the menu bar that grows to show what is happening. Click it for more; move away to close."));
     main.add(&switch(s, "island-enabled", "Dynamic Island", "Show the island in the menu bar"));
     main.add(&switch(s, "island-idle-pill", "Show when idle", "Keep the small pill visible when nothing is happening"));
 
@@ -301,28 +357,34 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
     ];
     for (key, title, subtitle) in rows {
         let row = switch(s, key, title, subtitle);
-        // Greyed out while the island itself is off
         s.bind("island-enabled", &row, "sensitive").get_only().build();
         shows.add(&row);
     }
 
-    let tabs = group("Tabs", Some("Click the island to open them."));
-    let tab_rows = [
-        ("island-system", "System", "CPU, memory, GPU, disk, network and the busiest apps (measured only while open)"),
-        ("island-clipboard", "Clipboard", "Your last copies, in memory only; cleared when the screen locks. Super+Shift+V"),
-        ("island-files", "Files", "Recent files and the newest downloads"),
-    ];
-    for (key, title, subtitle) in tab_rows {
-        let row = switch(s, key, title, subtitle);
-        s.bind("island-enabled", &row, "sensitive").get_only().build();
-        tabs.add(&row);
-    }
+    let tabs = group("Tabs & Clipboard", Some("Click the island to open tabs. Clipboard moves to the menu bar automatically if the island is off."));
+    let sys_row = switch(s, "island-system", "System", "CPU, memory, GPU, disk, network and the busiest apps (measured only while open)");
+    s.bind("island-enabled", &sys_row, "sensitive").get_only().build();
+    tabs.add(&sys_row);
+
+    // Clipboard remains available even when the Dynamic Island itself is turned off
+    let clip_row = switch(
+        s,
+        "island-clipboard",
+        "Clipboard history",
+        "In memory only, cleared on lock (Super+Shift+V). Shows in the menu bar when the island is off",
+    );
+    tabs.add(&clip_row);
+
     let size = adw::SpinRow::with_range(5.0, 50.0, 1.0);
     size.set_title("Clipboard history size");
     size.set_subtitle("How many copies to keep");
     s.bind("island-clipboard-size", &size, "value").build();
     s.bind("island-clipboard", &size, "sensitive").get_only().build();
     tabs.add(&size);
+
+    let files_row = switch(s, "island-files", "Files", "Recent files and the newest downloads");
+    s.bind("island-enabled", &files_row, "sensitive").get_only().build();
+    tabs.add(&files_row);
 
     page("Dynamic Island", "media-record-symbolic", &[main, shows, tabs])
 }
@@ -347,19 +409,244 @@ fn animations(shell: Option<&gio::Settings>) -> Page {
     page("Animations", "applications-graphics-symbolic", &[g])
 }
 
-// ---------------------------------------------------------------------------- About
+// ---------------------------------------------------------------------------- Fonts & Sounds
 
-fn about() -> Page {
-    let g = group("macKali", None);
-    g.add(&info_row("Version", env!("CARGO_PKG_VERSION")));
-    let mackalid = if glib_home_bin("mackalid").is_file() { "Installed: themes follow light and dark" } else { "Not installed" };
-    g.add(&info_row("Light/dark helper", mackalid));
-    let quick_look = if gtk::glib::find_program_in_path("sushi").is_some() {
+fn fonts_and_sounds() -> Page {
+    let fonts = group("Fonts", Some("Switch between Apple SF Pro / SF Mono and open fallback fonts."));
+    if let Some(iface) = ext::system_settings("org.gnome.desktop.interface") {
+        let wm = ext::system_settings("org.gnome.desktop.wm.preferences");
+        let has_sf = desktop::font_installed("SF Pro Text");
+        let preset = adw::ComboRow::builder()
+            .title("Font set")
+            .subtitle(if has_sf {
+                "SF Pro Text / SF Mono installed locally"
+            } else {
+                "SF Pro not found locally; run apple-assets-provider.sh --install to add it"
+            })
+            .model(&gtk::StringList::new(&[
+                if has_sf { "Apple SF Pro & SF Mono" } else { "Apple SF Pro (not installed)" },
+                "Open fallback (Inter / Cantarell)",
+            ]))
+            .build();
+        let current_font = iface.string("font-name");
+        preset.set_selected(u32::from(!current_font.starts_with("SF Pro")));
+        {
+            let iface = iface.clone();
+            let wm = wm.clone();
+            preset.connect_selected_notify(move |row| {
+                let want_apple = row.selected() == 0;
+                if want_apple && !has_sf {
+                    row.set_selected(1);
+                    return;
+                }
+                desktop::apply_font_preset(&iface, wm.as_ref(), want_apple);
+            });
+        }
+        fonts.add(&preset);
+
+        let iface_info = info_row("Interface font", &iface.string("font-name"));
+        {
+            let row = iface_info.clone();
+            iface.connect_changed(Some("font-name"), move |s, _| row.set_subtitle(&s.string("font-name")));
+        }
+        fonts.add(&iface_info);
+
+        let mono_info = info_row("Monospace font", &iface.string("monospace-font-name"));
+        {
+            let row = mono_info.clone();
+            iface.connect_changed(Some("monospace-font-name"), move |s, _| {
+                row.set_subtitle(&s.string("monospace-font-name"));
+            });
+        }
+        fonts.add(&mono_info);
+    }
+
+    let sounds = group("Sounds", Some("System alert and interface feedback sounds."));
+    if let Some(snd) = ext::system_settings("org.gnome.desktop.sound") {
+        sounds.add(&switch(&snd, "event-sounds", "Event sounds", "Play alert, screenshot, volume and device sounds"));
+        sounds.add(&switch(&snd, "input-feedback-sounds", "Input feedback sounds", "Play subtle clicks on UI actions"));
+
+        let current = snd.string("theme-name");
+        let themes = desktop::available_sound_themes(&current);
+        if !themes.is_empty() {
+            let refs: Vec<&str> = themes.iter().map(String::as_str).collect();
+            let row = adw::ComboRow::builder()
+                .title("Sound theme")
+                .subtitle("Select macOS when imported, or freedesktop")
+                .model(&gtk::StringList::new(&refs))
+                .build();
+            if let Some(idx) = themes.iter().position(|t| t == current.as_str()) {
+                row.set_selected(idx as u32);
+            }
+            let snd_clone = snd.clone();
+            let themes_clone = themes.clone();
+            row.connect_selected_notify(move |r| {
+                if let Some(name) = themes_clone.get(r.selected() as usize) {
+                    if snd_clone.string("theme-name") != name.as_str() {
+                        let _ = snd_clone.set_string("theme-name", name);
+                    }
+                }
+            });
+            sounds.add(&row);
+        }
+    } else {
+        sounds.add(&info_row("Sound settings unavailable", "Schema org.gnome.desktop.sound was not found."));
+    }
+
+    page("Fonts & Sounds", "preferences-desktop-font-symbolic", &[fonts, sounds])
+}
+
+// ---------------------------------------------------------------------------- Login Screen (GDM)
+
+fn login_screen() -> Page {
+    let g = group(
+        "Login Screen (GDM)",
+        Some("Optional MacTahoe login screen with the macKali night wallpaper. Built as your user, then copied with one administrator prompt; fully reversible."),
+    );
+
+    let present = desktop::gdm_present();
+    let installed = present && desktop::gdm_theme_installed();
+    let has_shell_theme = desktop::mactahoe_shell_installed();
+    let script = desktop::find_script("scripts/providers/gdm-provider.sh");
+    let has_pkexec = glib::find_program_in_path("pkexec").is_some();
+
+    let status = info_row(
+        "Status",
+        if !present {
+            "GDM is not installed on this system"
+        } else if installed {
+            "macKali login screen is installed"
+        } else {
+            "Stock Kali / GNOME login screen (macKali login theme not installed)"
+        },
+    );
+    g.add(&status);
+
+    let install_row = adw::ActionRow::builder()
+        .title("Install or update login screen")
+        .subtitle(if !has_shell_theme {
+            "Install the MacTahoe shell theme first"
+        } else if !has_pkexec {
+            "Run in terminal: ./scripts/providers/gdm-provider.sh --install"
+        } else {
+            "Asks for your password once; takes effect next time you log out or reboot"
+        })
+        .build();
+    let install_btn = gtk::Button::builder()
+        .label(if installed { "Reinstall" } else { "Install" })
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    install_btn.set_sensitive(present && has_shell_theme && script.is_some() && has_pkexec);
+    install_row.add_suffix(&install_btn);
+    g.add(&install_row);
+
+    let revert_row = adw::ActionRow::builder()
+        .title("Restore original login screen")
+        .subtitle(if !has_pkexec {
+            "Run in terminal: ./scripts/providers/gdm-provider.sh --revert"
+        } else {
+            "Copies the backed-up stock login resource back and removes the backup"
+        })
+        .build();
+    let revert_btn = gtk::Button::builder()
+        .label("Restore Original")
+        .valign(gtk::Align::Center)
+        .build();
+    revert_btn.set_sensitive(present && installed && script.is_some() && has_pkexec);
+    revert_row.add_suffix(&revert_btn);
+    g.add(&revert_row);
+
+    if let Some(script_path) = script {
+        {
+            let status = status.clone();
+            let install_btn_c = install_btn.clone();
+            let revert_btn_c = revert_btn.clone();
+            let script_path = script_path.clone();
+            install_btn.connect_clicked(move |btn| {
+                btn.set_sensitive(false);
+                revert_btn_c.set_sensitive(false);
+                let btn = btn.clone();
+                let status = status.clone();
+                let revert_btn_c = revert_btn_c.clone();
+                desktop::run_script_async(
+                    script_path.clone(),
+                    vec!["--install".to_string()],
+                    vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
+                    move |res| {
+                        let now_on = desktop::gdm_theme_installed();
+                        status.set_subtitle(if now_on {
+                            "macKali login screen is installed"
+                        } else {
+                            "Stock Kali / GNOME login screen (macKali login theme not installed)"
+                        });
+                        btn.set_label(if now_on { "Reinstall" } else { "Install" });
+                        btn.set_sensitive(true);
+                        revert_btn_c.set_sensitive(now_on);
+                        show_message(
+                            &btn,
+                            if res.success { "Login Screen Updated" } else { "Login Screen Update Failed" },
+                            &res.text,
+                        );
+                    },
+                );
+            });
+            let _ = install_btn_c;
+        }
+        {
+            let status = status.clone();
+            let install_btn_c = install_btn.clone();
+            revert_btn.connect_clicked(move |btn| {
+                btn.set_sensitive(false);
+                install_btn_c.set_sensitive(false);
+                let btn = btn.clone();
+                let status = status.clone();
+                let install_btn_c = install_btn_c.clone();
+                desktop::run_script_async(
+                    script_path.clone(),
+                    vec!["--revert".to_string()],
+                    vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
+                    move |res| {
+                        let now_on = desktop::gdm_theme_installed();
+                        status.set_subtitle(if now_on {
+                            "macKali login screen is installed"
+                        } else {
+                            "Stock Kali / GNOME login screen (macKali login theme not installed)"
+                        });
+                        install_btn_c.set_label(if now_on { "Reinstall" } else { "Install" });
+                        install_btn_c.set_sensitive(true);
+                        btn.set_sensitive(now_on);
+                        show_message(
+                            &btn,
+                            if res.success { "Original Login Screen Restored" } else { "Restore Failed" },
+                            &res.text,
+                        );
+                    },
+                );
+            });
+        }
+    }
+
+    page("Login Screen", "system-lock-screen-symbolic", &[g])
+}
+
+// ---------------------------------------------------------------------------- General & About
+
+fn general() -> Page {
+    let status_group = group("macKali", None);
+    status_group.add(&info_row("Version", env!("CARGO_PKG_VERSION")));
+    let mackalid = if glib_home_bin("mackalid").is_file() {
+        "Installed: themes follow light and dark"
+    } else {
+        "Not installed"
+    };
+    status_group.add(&info_row("Light/dark helper", mackalid));
+    let quick_look = if glib::find_program_in_path("sushi").is_some() {
         "Ready: select a file in Files and press Space"
     } else {
         "Needs GNOME Sushi: sudo apt install gnome-sushi"
     };
-    g.add(&info_row("Quick Look", quick_look));
+    status_group.add(&info_row("Quick Look", quick_look));
 
     let credits = adw::ActionRow::builder().title("About macKali").activatable(true).build();
     credits.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
@@ -375,11 +662,154 @@ fn about() -> Page {
             .build();
         dialog.present(Some(row));
     });
-    g.add(&credits);
+    status_group.add(&credits);
 
-    page("About", "help-about-symbolic", &[g])
+    let maint = group(
+        "Backup, Updates & Removal",
+        Some("Manage desktop snapshots, check for new macKali releases, or uninstall safely."),
+    );
+
+    // Check for updates
+    let update_row = adw::ActionRow::builder()
+        .title("Check for updates")
+        .subtitle("Queries GitHub Releases for a newer macKali version")
+        .build();
+    let update_btn = gtk::Button::builder().label("Check").valign(gtk::Align::Center).build();
+    if let Some(script) = desktop::find_script("install.sh") {
+        update_btn.connect_clicked(move |btn| {
+            btn.set_sensitive(false);
+            let btn = btn.clone();
+            desktop::run_script_async(script.clone(), vec!["--check-update".to_string()], vec![], move |res| {
+                btn.set_sensitive(true);
+                show_message(&btn, "Update Check", &res.text);
+            });
+        });
+    } else {
+        update_btn.set_sensitive(false);
+        update_row.set_subtitle("macKali directory not recorded; run the installer once to link it");
+    }
+    update_row.add_suffix(&update_btn);
+    maint.add(&update_row);
+
+    // Backup now
+    let backup_row = adw::ActionRow::builder()
+        .title("Backup desktop settings")
+        .subtitle("Save a timestamped snapshot in ~/.config/macKali/backups/")
+        .build();
+    let backup_btn = gtk::Button::builder().label("Backup Now").valign(gtk::Align::Center).build();
+    if let Some(script) = desktop::find_script("scripts/backup.sh") {
+        backup_btn.connect_clicked(move |btn| {
+            btn.set_sensitive(false);
+            let btn = btn.clone();
+            desktop::run_script_async(script.clone(), vec![], vec![], move |res| {
+                btn.set_sensitive(true);
+                show_message(
+                    &btn,
+                    if res.success { "Backup Created" } else { "Backup Failed" },
+                    &res.text,
+                );
+            });
+        });
+    } else {
+        backup_btn.set_sensitive(false);
+    }
+    backup_row.add_suffix(&backup_btn);
+    maint.add(&backup_row);
+
+    // Restore latest backup
+    let restore_row = adw::ActionRow::builder()
+        .title("Restore latest backup")
+        .subtitle("Revert GNOME settings to the most recent snapshot")
+        .build();
+    let restore_btn = gtk::Button::builder().label("Restore").valign(gtk::Align::Center).build();
+    if let Some(script) = desktop::find_script("scripts/restore.sh") {
+        restore_btn.connect_clicked(move |btn| {
+            let dialog = adw::AlertDialog::builder()
+                .heading("Restore Latest Backup?")
+                .body("This overwrites your current GNOME desktop settings with the most recent macKali backup snapshot.")
+                .build();
+            dialog.add_response("cancel", "Cancel");
+            dialog.add_response("restore", "Restore");
+            dialog.set_response_appearance("restore", adw::ResponseAppearance::Suggested);
+            dialog.set_default_response(Some("cancel"));
+            dialog.set_close_response("cancel");
+            let btn_c = btn.clone();
+            let script = script.clone();
+            dialog.connect_response(None, move |_, resp| {
+                if resp == "restore" {
+                    btn_c.set_sensitive(false);
+                    let btn_d = btn_c.clone();
+                    desktop::run_script_async(script.clone(), vec![], vec![], move |res| {
+                        btn_d.set_sensitive(true);
+                        show_message(
+                            &btn_d,
+                            if res.success { "Backup Restored" } else { "Restore Failed" },
+                            &res.text,
+                        );
+                    });
+                }
+            });
+            dialog.present(Some(btn));
+        });
+    } else {
+        restore_btn.set_sensitive(false);
+    }
+    restore_row.add_suffix(&restore_btn);
+    maint.add(&restore_row);
+
+    // Uninstall macKali
+    let uninstall_row = adw::ActionRow::builder()
+        .title("Uninstall macKali")
+        .subtitle("Scoped removal of macKali themes, extensions and settings (keeps unrelated user files)")
+        .build();
+    let uninstall_btn = gtk::Button::builder()
+        .label("Uninstall")
+        .valign(gtk::Align::Center)
+        .css_classes(["destructive-action"])
+        .build();
+    if let Some(script) = desktop::find_script("scripts/uninstall.sh") {
+        uninstall_btn.connect_clicked(move |btn| {
+            let dialog = adw::AlertDialog::builder()
+                .heading("Uninstall macKali?")
+                .body("macKali themes, extensions, Dynamic Island and mackalid will be removed, and Kali's original desktop settings will be restored. Your personal files and security tools are never touched.")
+                .build();
+            dialog.add_response("cancel", "Cancel");
+            dialog.add_response("uninstall", "Uninstall macKali");
+            dialog.set_response_appearance("uninstall", adw::ResponseAppearance::Destructive);
+            dialog.set_default_response(Some("cancel"));
+            dialog.set_close_response("cancel");
+            let btn_c = btn.clone();
+            let script = script.clone();
+            dialog.connect_response(None, move |_, resp| {
+                if resp == "uninstall" {
+                    btn_c.set_sensitive(false);
+                    let btn_d = btn_c.clone();
+                    desktop::run_script_async(
+                        script.clone(),
+                        vec!["--yes".to_string()],
+                        vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
+                        move |res| {
+                            btn_d.set_sensitive(true);
+                            show_message(
+                                &btn_d,
+                                if res.success { "macKali Uninstalled" } else { "Uninstall Finished with Warnings" },
+                                &res.text,
+                            );
+                        },
+                    );
+                }
+            });
+            dialog.present(Some(btn));
+        });
+    } else {
+        uninstall_btn.set_sensitive(false);
+    }
+    uninstall_row.add_suffix(&uninstall_btn);
+    maint.add(&uninstall_row);
+
+    page("General", "emblem-system-symbolic", &[status_group, maint])
 }
 
 fn glib_home_bin(name: &str) -> std::path::PathBuf {
-    gtk::glib::home_dir().join(".local/bin").join(name)
+    glib::home_dir().join(".local/bin").join(name)
 }

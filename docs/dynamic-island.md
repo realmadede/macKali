@@ -1,9 +1,12 @@
 # Dynamic Island
 
 The black pill in the middle of the menu bar. It grows to show what is happening; click it to open
-the card. Everything is read inside GNOME Shell: no extra service, nothing sent anywhere.
+the card, and move the cursor away (or click elsewhere / press Escape) to close it. Everything is
+read inside GNOME Shell: no extra service, nothing sent anywhere.
 
-Every feature below can be turned off in **macKali Settings → Dynamic Island**.
+Every feature below can be turned off in **macKali Settings → Dynamic Island**. If you turn the
+Dynamic Island off while keeping **Clipboard history** on, clipboard history automatically moves to
+a compact icon in the right side of the menu bar (and **Super+Shift+V** still opens it).
 
 ## In the pill
 

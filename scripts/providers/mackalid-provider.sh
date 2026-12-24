@@ -110,7 +110,8 @@ install_settings_app() {
   mkdir -p "$(dirname "$SETTINGS_BIN_TARGET")" "$(dirname "$SETTINGS_DESKTOP")"
   install -m 0755 "$src" "$SETTINGS_BIN_TARGET.new"
   mv -f "$SETTINGS_BIN_TARGET.new" "$SETTINGS_BIN_TARGET"
-  # Absolute Exec: ~/.local/bin is not always on the session PATH
+  # Absolute Exec: ~/.local/bin is not always on the session PATH.
+  # Actions=new-window ensures GNOME Shell and GlideDock show "New Window" in the dock menu.
   cat > "$SETTINGS_DESKTOP" <<EOF
 [Desktop Entry]
 Type=Application
@@ -121,9 +122,18 @@ Icon=preferences-system
 Categories=Settings;DesktopSettings;GTK;
 Keywords=mac;macos;island;dock;menu;bar;theme;glass;
 StartupNotify=true
+StartupWMClass=$SETTINGS_ID
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=$SETTINGS_BIN_TARGET --new-window
 EOF
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "$REPO_ROOT" > "$STATE_DIR/install-root"
   manifest_add "$SETTINGS_BIN_TARGET"
   manifest_add "$SETTINGS_DESKTOP"
+  manifest_add "$STATE_DIR/install-root"
   if has_cmd update-desktop-database; then
     update-desktop-database -q "$(dirname "$SETTINGS_DESKTOP")" 2>/dev/null || true
   fi
@@ -136,9 +146,10 @@ uninstall_settings_app() {
     log_info "[DRY-RUN] Would remove $SETTINGS_BIN_TARGET and $SETTINGS_DESKTOP"
     return 0
   fi
-  rm -f "$SETTINGS_BIN_TARGET" "$SETTINGS_DESKTOP"
+  rm -f "$SETTINGS_BIN_TARGET" "$SETTINGS_DESKTOP" "$STATE_DIR/install-root"
   manifest_remove "$SETTINGS_BIN_TARGET"
   manifest_remove "$SETTINGS_DESKTOP"
+  manifest_remove "$STATE_DIR/install-root"
   if has_cmd update-desktop-database; then
     update-desktop-database -q "$(dirname "$SETTINGS_DESKTOP")" 2>/dev/null || true
   fi

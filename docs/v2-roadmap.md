@@ -32,7 +32,7 @@ This document records every decision made for v2, how each part will be built, a
 | Sounds | macOS sound theme, **on** |
 | Firefox | MacTahoe Firefox theme, **on** |
 | Quick Look | Space previews files in Files (GNOME Sushi), **on** |
-| ⌘ shortcuts | Super as Cmd (copy/paste and so on), **off** by default (it changes terminal and tool shortcuts) |
+| ⌘ shortcuts | Deferred to v2.1.0 (changes terminal/tool shortcuts and needs a root remapper daemon; Spotlight works on Alt+Space in v2.0.0) |
 | Login screen | Tahoe-style GDM, **off** by default (needs sudo) |
 | Kali extensions | Disable `apps-menu`, `places-menu` and `system-monitor` (replaced or duplicated). Keep Vitals, `top-panel-vpnip`, clipboard indicator, desktop icons (ding) and tiling-assistant. Uninstall restores the previous state |
 | Rust | `mackali-settings` (Settings app) and `mackalid` (small helper) are written in Rust. Shell extensions **must** be JavaScript (GJS) |
@@ -321,7 +321,7 @@ A Mac-style System Settings window with a sidebar:
 | M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | done |
 | M4 | Dynamic Island | all activities in 4.5, animations, settings schema | done (settings UI comes with M5) |
 | M5 | Rust | `mackalid` + `mackali-settings` | done |
-| M6 | Extras and release | ⌘ shortcuts, GDM, CI/release builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag | M |
+| M6 | Extras and release | GDM login screen, full Settings pages, CI/release x86_64 Rust builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag (⌘ shortcuts deferred to v2.1.0) | in progress |
 
 M2 notes (as built):
 - `scripts/providers/mactahoe-provider.sh` installs MacTahoe `2026-09-10` from prebuilt release archives (SHA-256 pinned) and the icon repo at an exact commit. Its libadwaita CSS goes to `~/.config/gtk-4.0/mackali/{Light,Dark}/`, and `gtk.css` gets a single `@import` block at the top.
@@ -412,6 +412,18 @@ M1/M2 follow-ups (as built):
 
 - Quick Look: `quick-look` component (on). The installer checks for GNOME Sushi (`/usr/bin/sushi`) and,
   if it is missing, prints `sudo apt install gnome-sushi` instead of running sudo. macKali Settings >
-  About shows whether Quick Look is ready.
+  General shows whether Quick Look is ready.
+- Login screen (GDM): `scripts/providers/gdm-provider.sh` builds the MacTahoe + macKali night
+  wallpaper `.gresource` as the current user and uses a single `sudo`/`pkexec` step to back up and
+  install (and `--revert` restores byte for byte). Off by default (`--with gdm` or macKali Settings >
+  Login Screen).
+- macKali Settings expanded with Theme family switcher (MacTahoe/WhiteSur), one-click GTK4/libadwaita
+  toggle, Fonts & Sounds page, Login Screen (GDM) page, General maintenance (Update check, Backup,
+  Restore, Uninstall), and multi-window / dock "New Window" desktop action.
+- Dynamic Island auto-closes smoothly when the pointer leaves the pill/card zone; disabling the
+  island while leaving Clipboard history enabled automatically shows a menu bar clipboard icon
+  (with `Super+Shift+V`).
+- ⌘ shortcuts (Toshy / Super-as-Cmd) deferred to `v2.1.0` so `v2.0.0` ships without interfering with
+  Kali terminal shortcuts.
 
 Each milestone ends with a commit on `v2.0.0`, the test suite passing, and a check on the real desktop.

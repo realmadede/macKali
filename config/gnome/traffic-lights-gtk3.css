@@ -13,9 +13,18 @@ windowcontrols {
   padding: 0 7px;
 }
 
-/* Button box: transparent; the circle is painted by the background image */
+/* Button box: transparent; the 20x20 centred background-size keeps the circle round
+ * even when a tall headerbar (such as GNOME Terminal) stretches the button height
+ * or when MacTahoe sets background-size: 16px 16px. */
 button.titlebutton,
 headerbar button.titlebutton,
+headerbar.titlebar button.titlebutton,
+headerbar.default-decoration button.titlebutton,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton,
+.maximized headerbar button.titlebutton,
+.fullscreen headerbar button.titlebutton,
+.tiled headerbar button.titlebutton,
+window.background.chromium headerbar.titlebar button.titlebutton,
 titlebar button.titlebutton,
 windowcontrols button {
   min-width: 20px;
@@ -28,20 +37,44 @@ windowcontrols button {
   box-shadow: none;
   background-color: transparent;
   background-clip: border-box;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 20px 20px;
   color: transparent;
   transition: background-image 120ms ease;
 }
 
 button.titlebutton:hover,
 headerbar button.titlebutton:hover,
+headerbar.titlebar button.titlebutton:hover,
+headerbar.default-decoration button.titlebutton:hover,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton:hover,
+.maximized headerbar button.titlebutton:hover,
+.fullscreen headerbar button.titlebutton:hover,
+.tiled headerbar button.titlebutton:hover,
+window.background.chromium headerbar.titlebar button.titlebutton:hover,
 titlebar button.titlebutton:hover,
 windowcontrols button:hover,
 button.titlebutton:active,
 headerbar button.titlebutton:active,
+headerbar.titlebar button.titlebutton:active,
+headerbar.default-decoration button.titlebutton:active,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton:active,
+.maximized headerbar button.titlebutton:active,
+.fullscreen headerbar button.titlebutton:active,
+.tiled headerbar button.titlebutton:active,
+window.background.chromium headerbar.titlebar button.titlebutton:active,
 titlebar button.titlebutton:active,
 windowcontrols button:active,
 button.titlebutton:focus,
 headerbar button.titlebutton:focus,
+headerbar.titlebar button.titlebutton:focus,
+headerbar.default-decoration button.titlebutton:focus,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton:focus,
+.maximized headerbar button.titlebutton:focus,
+.fullscreen headerbar button.titlebutton:focus,
+.tiled headerbar button.titlebutton:focus,
+window.background.chromium headerbar.titlebar button.titlebutton:focus,
 titlebar button.titlebutton:focus,
 windowcontrols button:focus {
   background-color: transparent;
@@ -73,30 +106,65 @@ button.titlebutton:hover label {
 /* Close */
 button.titlebutton.close,
 headerbar button.titlebutton.close,
+headerbar.titlebar button.titlebutton.close,
+headerbar.default-decoration button.titlebutton.close,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.close,
+.maximized headerbar button.titlebutton.close,
+.fullscreen headerbar button.titlebutton.close,
+.tiled headerbar button.titlebutton.close,
+window.background.chromium headerbar.titlebar button.titlebutton.close,
 titlebar button.titlebutton.close,
 windowcontrols button.close {
   background-image: radial-gradient(circle 10px at center, #ff5f57 0, #ff5f57 6px, #e0443e 6.4px, #e0443e 6.6px, transparent 7.2px);
 }
 button.titlebutton.close:hover,
 headerbar button.titlebutton.close:hover,
+headerbar.titlebar button.titlebutton.close:hover,
+headerbar.default-decoration button.titlebutton.close:hover,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.close:hover,
+.maximized headerbar button.titlebutton.close:hover,
+.fullscreen headerbar button.titlebutton.close:hover,
+.tiled headerbar button.titlebutton.close:hover,
+window.background.chromium headerbar.titlebar button.titlebutton.close:hover,
 titlebar button.titlebutton.close:hover,
 windowcontrols button.close:hover {
   background-image: radial-gradient(circle 10px at center, #ff7a73 0, #ff7a73 6px, #e0443e 6.4px, #e0443e 6.6px, rgba(255, 95, 87, 0.55) 7.2px, rgba(255, 95, 87, 0) 10px);
 }
 button.titlebutton.close:active,
 headerbar button.titlebutton.close:active,
+headerbar.titlebar button.titlebutton.close:active,
+headerbar.default-decoration button.titlebutton.close:active,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.close:active,
+.maximized headerbar button.titlebutton.close:active,
+.fullscreen headerbar button.titlebutton.close:active,
+.tiled headerbar button.titlebutton.close:active,
+window.background.chromium headerbar.titlebar button.titlebutton.close:active,
 titlebar button.titlebutton.close:active,
 windowcontrols button.close:active {
   background-image: radial-gradient(circle 10px at center, #bf4942 0, #bf4942 6px, #e0443e 6.4px, #e0443e 6.6px, transparent 7.2px);
 }
 button.titlebutton.close:backdrop,
 headerbar button.titlebutton.close:backdrop,
+headerbar.titlebar button.titlebutton.close:backdrop,
+headerbar.default-decoration button.titlebutton.close:backdrop,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.close:backdrop,
+.maximized headerbar button.titlebutton.close:backdrop,
+.fullscreen headerbar button.titlebutton.close:backdrop,
+.tiled headerbar button.titlebutton.close:backdrop,
+window.background.chromium headerbar.titlebar button.titlebutton.close:backdrop,
 titlebar button.titlebutton.close:backdrop,
 windowcontrols button.close:backdrop {
   background-image: radial-gradient(circle 10px at center, rgba(128, 128, 128, 0.42) 0, rgba(128, 128, 128, 0.42) 6px, rgba(100, 100, 100, 0.35) 6.4px, rgba(100, 100, 100, 0.35) 6.6px, transparent 7.2px);
 }
 button.titlebutton.close:backdrop:hover,
 headerbar button.titlebutton.close:backdrop:hover,
+headerbar.titlebar button.titlebutton.close:backdrop:hover,
+headerbar.default-decoration button.titlebutton.close:backdrop:hover,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.close:backdrop:hover,
+.maximized headerbar button.titlebutton.close:backdrop:hover,
+.fullscreen headerbar button.titlebutton.close:backdrop:hover,
+.tiled headerbar button.titlebutton.close:backdrop:hover,
+window.background.chromium headerbar.titlebar button.titlebutton.close:backdrop:hover,
 titlebar button.titlebutton.close:backdrop:hover,
 windowcontrols button.close:backdrop:hover {
   background-image: radial-gradient(circle 10px at center, #ff7a73 0, #ff7a73 6px, #e0443e 6.4px, #e0443e 6.6px, rgba(255, 95, 87, 0.55) 7.2px, rgba(255, 95, 87, 0) 10px);
@@ -105,30 +173,65 @@ windowcontrols button.close:backdrop:hover {
 /* Minimize */
 button.titlebutton.minimize,
 headerbar button.titlebutton.minimize,
+headerbar.titlebar button.titlebutton.minimize,
+headerbar.default-decoration button.titlebutton.minimize,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.minimize,
+.maximized headerbar button.titlebutton.minimize,
+.fullscreen headerbar button.titlebutton.minimize,
+.tiled headerbar button.titlebutton.minimize,
+window.background.chromium headerbar.titlebar button.titlebutton.minimize,
 titlebar button.titlebutton.minimize,
 windowcontrols button.minimize {
   background-image: radial-gradient(circle 10px at center, #febc2e 0, #febc2e 6px, #dea123 6.4px, #dea123 6.6px, transparent 7.2px);
 }
 button.titlebutton.minimize:hover,
 headerbar button.titlebutton.minimize:hover,
+headerbar.titlebar button.titlebutton.minimize:hover,
+headerbar.default-decoration button.titlebutton.minimize:hover,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.minimize:hover,
+.maximized headerbar button.titlebutton.minimize:hover,
+.fullscreen headerbar button.titlebutton.minimize:hover,
+.tiled headerbar button.titlebutton.minimize:hover,
+window.background.chromium headerbar.titlebar button.titlebutton.minimize:hover,
 titlebar button.titlebutton.minimize:hover,
 windowcontrols button.minimize:hover {
   background-image: radial-gradient(circle 10px at center, #ffcb57 0, #ffcb57 6px, #dea123 6.4px, #dea123 6.6px, rgba(254, 188, 46, 0.55) 7.2px, rgba(254, 188, 46, 0) 10px);
 }
 button.titlebutton.minimize:active,
 headerbar button.titlebutton.minimize:active,
+headerbar.titlebar button.titlebutton.minimize:active,
+headerbar.default-decoration button.titlebutton.minimize:active,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.minimize:active,
+.maximized headerbar button.titlebutton.minimize:active,
+.fullscreen headerbar button.titlebutton.minimize:active,
+.tiled headerbar button.titlebutton.minimize:active,
+window.background.chromium headerbar.titlebar button.titlebutton.minimize:active,
 titlebar button.titlebutton.minimize:active,
 windowcontrols button.minimize:active {
   background-image: radial-gradient(circle 10px at center, #bf8e22 0, #bf8e22 6px, #dea123 6.4px, #dea123 6.6px, transparent 7.2px);
 }
 button.titlebutton.minimize:backdrop,
 headerbar button.titlebutton.minimize:backdrop,
+headerbar.titlebar button.titlebutton.minimize:backdrop,
+headerbar.default-decoration button.titlebutton.minimize:backdrop,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.minimize:backdrop,
+.maximized headerbar button.titlebutton.minimize:backdrop,
+.fullscreen headerbar button.titlebutton.minimize:backdrop,
+.tiled headerbar button.titlebutton.minimize:backdrop,
+window.background.chromium headerbar.titlebar button.titlebutton.minimize:backdrop,
 titlebar button.titlebutton.minimize:backdrop,
 windowcontrols button.minimize:backdrop {
   background-image: radial-gradient(circle 10px at center, rgba(128, 128, 128, 0.42) 0, rgba(128, 128, 128, 0.42) 6px, rgba(100, 100, 100, 0.35) 6.4px, rgba(100, 100, 100, 0.35) 6.6px, transparent 7.2px);
 }
 button.titlebutton.minimize:backdrop:hover,
 headerbar button.titlebutton.minimize:backdrop:hover,
+headerbar.titlebar button.titlebutton.minimize:backdrop:hover,
+headerbar.default-decoration button.titlebutton.minimize:backdrop:hover,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.minimize:backdrop:hover,
+.maximized headerbar button.titlebutton.minimize:backdrop:hover,
+.fullscreen headerbar button.titlebutton.minimize:backdrop:hover,
+.tiled headerbar button.titlebutton.minimize:backdrop:hover,
+window.background.chromium headerbar.titlebar button.titlebutton.minimize:backdrop:hover,
 titlebar button.titlebutton.minimize:backdrop:hover,
 windowcontrols button.minimize:backdrop:hover {
   background-image: radial-gradient(circle 10px at center, #ffcb57 0, #ffcb57 6px, #dea123 6.4px, #dea123 6.6px, rgba(254, 188, 46, 0.55) 7.2px, rgba(254, 188, 46, 0) 10px);
@@ -137,30 +240,65 @@ windowcontrols button.minimize:backdrop:hover {
 /* Maximize */
 button.titlebutton.maximize,
 headerbar button.titlebutton.maximize,
+headerbar.titlebar button.titlebutton.maximize,
+headerbar.default-decoration button.titlebutton.maximize,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.maximize,
+.maximized headerbar button.titlebutton.maximize,
+.fullscreen headerbar button.titlebutton.maximize,
+.tiled headerbar button.titlebutton.maximize,
+window.background.chromium headerbar.titlebar button.titlebutton.maximize,
 titlebar button.titlebutton.maximize,
 windowcontrols button.maximize {
   background-image: radial-gradient(circle 10px at center, #28c840 0, #28c840 6px, #1aab29 6.4px, #1aab29 6.6px, transparent 7.2px);
 }
 button.titlebutton.maximize:hover,
 headerbar button.titlebutton.maximize:hover,
+headerbar.titlebar button.titlebutton.maximize:hover,
+headerbar.default-decoration button.titlebutton.maximize:hover,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.maximize:hover,
+.maximized headerbar button.titlebutton.maximize:hover,
+.fullscreen headerbar button.titlebutton.maximize:hover,
+.tiled headerbar button.titlebutton.maximize:hover,
+window.background.chromium headerbar.titlebar button.titlebutton.maximize:hover,
 titlebar button.titlebutton.maximize:hover,
 windowcontrols button.maximize:hover {
   background-image: radial-gradient(circle 10px at center, #4bd660 0, #4bd660 6px, #1aab29 6.4px, #1aab29 6.6px, rgba(40, 200, 64, 0.55) 7.2px, rgba(40, 200, 64, 0) 10px);
 }
 button.titlebutton.maximize:active,
 headerbar button.titlebutton.maximize:active,
+headerbar.titlebar button.titlebutton.maximize:active,
+headerbar.default-decoration button.titlebutton.maximize:active,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.maximize:active,
+.maximized headerbar button.titlebutton.maximize:active,
+.fullscreen headerbar button.titlebutton.maximize:active,
+.tiled headerbar button.titlebutton.maximize:active,
+window.background.chromium headerbar.titlebar button.titlebutton.maximize:active,
 titlebar button.titlebutton.maximize:active,
 windowcontrols button.maximize:active {
   background-image: radial-gradient(circle 10px at center, #1d9730 0, #1d9730 6px, #1aab29 6.4px, #1aab29 6.6px, transparent 7.2px);
 }
 button.titlebutton.maximize:backdrop,
 headerbar button.titlebutton.maximize:backdrop,
+headerbar.titlebar button.titlebutton.maximize:backdrop,
+headerbar.default-decoration button.titlebutton.maximize:backdrop,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.maximize:backdrop,
+.maximized headerbar button.titlebutton.maximize:backdrop,
+.fullscreen headerbar button.titlebutton.maximize:backdrop,
+.tiled headerbar button.titlebutton.maximize:backdrop,
+window.background.chromium headerbar.titlebar button.titlebutton.maximize:backdrop,
 titlebar button.titlebutton.maximize:backdrop,
 windowcontrols button.maximize:backdrop {
   background-image: radial-gradient(circle 10px at center, rgba(128, 128, 128, 0.42) 0, rgba(128, 128, 128, 0.42) 6px, rgba(100, 100, 100, 0.35) 6.4px, rgba(100, 100, 100, 0.35) 6.6px, transparent 7.2px);
 }
 button.titlebutton.maximize:backdrop:hover,
 headerbar button.titlebutton.maximize:backdrop:hover,
+headerbar.titlebar button.titlebutton.maximize:backdrop:hover,
+headerbar.default-decoration button.titlebutton.maximize:backdrop:hover,
+.terminal-window headerbar.titlebar.default-decoration button.titlebutton.maximize:backdrop:hover,
+.maximized headerbar button.titlebutton.maximize:backdrop:hover,
+.fullscreen headerbar button.titlebutton.maximize:backdrop:hover,
+.tiled headerbar button.titlebutton.maximize:backdrop:hover,
+window.background.chromium headerbar.titlebar button.titlebutton.maximize:backdrop:hover,
 titlebar button.titlebutton.maximize:backdrop:hover,
 windowcontrols button.maximize:backdrop:hover {
   background-image: radial-gradient(circle 10px at center, #4bd660 0, #4bd660 6px, #1aab29 6.4px, #1aab29 6.6px, rgba(40, 200, 64, 0.55) 7.2px, rgba(40, 200, 64, 0) 10px);

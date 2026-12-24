@@ -4,12 +4,15 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Activity} from './island.js';
 
@@ -425,6 +428,93 @@ export class ClipboardActivity extends Activity {
         ], 'mackali-island-tab-body', true);
     }
 }
+
+// Standalone menu bar clipboard menu when Dynamic Island is disabled but clipboard history is on.
+// Shares the same privacy rules: memory-only, skips password manager secrets, clears on lock.
+export const ClipboardMenuButton = GObject.registerClass(
+class ClipboardMenuButton extends PanelMenu.Button {
+    _init(settings) {
+        super._init(0.5, 'Clipboard');
+        this._settings = settings;
+        this.items = [];
+
+        this.add_child(new St.Icon({
+            icon_name: 'edit-paste-symbolic',
+            style_class: 'system-status-icon',
+        }));
+
+        const selection = global.display.get_selection();
+        this._selectionId = selection.connect('owner-changed', (_sel, type, source) => {
+            if (type !== Meta.SelectionType.SELECTION_CLIPBOARD || !source)
+                return;
+            const mimes = source.get_mimetypes();
+            if (mimes.includes(SECRET_HINT))
+                return;
+            if (!mimes.some(m => m.startsWith('text/plain') || m === 'UTF8_STRING' || m === 'STRING'))
+                return;
+            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_cb, text) => this._add(text));
+        });
+        this._modeId = Main.sessionMode.connect('updated', () => {
+            if (Main.sessionMode.isLocked)
+                this.clear();
+        });
+        this._openId = this.menu.connect('open-state-changed', (_m, open) => {
+            if (open)
+                this._rebuildMenu();
+        });
+        Main.wm.addKeybinding('island-clipboard-shortcut', this._settings,
+            Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+            () => this.menu.toggle());
+        this._rebuildMenu();
+    }
+
+    _add(text) {
+        if (!text || !text.trim() || text.length > MAX_ITEM_CHARS)
+            return;
+        const limit = this._settings.get_int('island-clipboard-size') ?? 10;
+        this.items = [text, ...this.items.filter(t => t !== text)].slice(0, limit);
+    }
+
+    clear() {
+        this.items = [];
+        this._rebuildMenu();
+    }
+
+    _rebuildMenu() {
+        this.menu.removeAll();
+        if (this.items.length === 0) {
+            const empty = new PopupMenu.PopupMenuItem('No copied text yet (cleared on lock)');
+            empty.setSensitive(false);
+            this.menu.addMenuItem(empty);
+            return;
+        }
+        for (const text of this.items) {
+            const preview = text.replace(/\s+/g, ' ').trim().slice(0, 72);
+            const item = new PopupMenu.PopupMenuItem(preview);
+            item.connect('activate', () => {
+                St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
+            });
+            this.menu.addMenuItem(item);
+        }
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        const clearItem = new PopupMenu.PopupMenuItem('Clear Clipboard History');
+        clearItem.connect('activate', () => this.clear());
+        this.menu.addMenuItem(clearItem);
+    }
+
+    destroy() {
+        if (this._selectionId)
+            global.display.get_selection().disconnect(this._selectionId);
+        if (this._modeId)
+            Main.sessionMode.disconnect(this._modeId);
+        if (this._openId)
+            this.menu.disconnect(this._openId);
+        this._selectionId = this._modeId = this._openId = 0;
+        Main.wm.removeKeybinding('island-clipboard-shortcut');
+        this.items = [];
+        super.destroy();
+    }
+});
 
 // ---------------------------------------------------------------------------
 // Files: recent files and the newest downloads. (GNOME does not let the shell receive file drags

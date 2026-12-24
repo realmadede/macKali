@@ -13,6 +13,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const MORPH_MS = 280;
 const IDLE_WIDTH = 120;
 const PILL_HEIGHT = 20;
+const HOVER_POLL_MS = 120;
+const LEAVE_CLOSE_MS = 350;
 
 export class Island {
     constructor(settings) {
@@ -41,6 +43,9 @@ export class Island {
         this.pill.connect('clicked', () => this.toggleExpanded());
 
         this._card = null;
+        this._hoverWatchId = 0;
+        this._leftAt = 0;
+        this._pointerEnteredCard = false;
         this._idleId = settings.connect('changed::island-idle-pill', () => this.sync());
 
         // Second activity at once: a small bubble beside the pill, as on iPhone
@@ -311,11 +316,68 @@ export class Island {
             }
             return Clutter.EVENT_PROPAGATE;
         });
+
+        // Also close once the pointer leaves the pill and card (with a short grace period so
+        // crossing the gap from the pill into the card never dismisses it).
+        this._leftAt = 0;
+        this._pointerEnteredCard = this._pointerInZone();
+        this._hoverWatchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOVER_POLL_MS, () => {
+            if (!this._card) {
+                this._hoverWatchId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            if (this._pointerInZone()) {
+                this._pointerEnteredCard = true;
+                this._leftAt = 0;
+                return GLib.SOURCE_CONTINUE;
+            }
+            if (!this._pointerEnteredCard)
+                return GLib.SOURCE_CONTINUE;
+            const now = GLib.get_monotonic_time() / 1000;
+            if (!this._leftAt) {
+                this._leftAt = now;
+                return GLib.SOURCE_CONTINUE;
+            }
+            if (now - this._leftAt >= LEAVE_CLOSE_MS) {
+                this._hoverWatchId = 0;
+                this.closeCard();
+                return GLib.SOURCE_REMOVE;
+            }
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _pointerInZone() {
+        const [px, py] = global.get_pointer();
+        const inActor = (actor, pad = 10) => {
+            if (!actor || !actor.visible)
+                return false;
+            const [ax, ay] = actor.get_transformed_position();
+            const [aw, ah] = actor.get_transformed_size();
+            return px >= ax - pad && px <= ax + aw + pad && py >= ay - pad && py <= ay + ah + pad;
+        };
+        if (inActor(this.pill, 8) || inActor(this.bubble, 8) || inActor(this._card, 12))
+            return true;
+        // Vertical bridge between the pill and the card below it
+        if (this._card) {
+            const [cx, cy] = this._card.get_transformed_position();
+            const [cw] = this._card.get_transformed_size();
+            const [, py0] = this.pill.get_transformed_position();
+            if (px >= cx - 12 && px <= cx + cw + 12 && py >= py0 && py <= cy + 12)
+                return true;
+        }
+        return false;
     }
 
     closeCard() {
         this._activeTab?.close();
         this._activeTab = null;
+        if (this._hoverWatchId) {
+            GLib.source_remove(this._hoverWatchId);
+            this._hoverWatchId = 0;
+        }
+        this._leftAt = 0;
+        this._pointerEnteredCard = false;
         if (this._stageId) {
             global.stage.disconnect(this._stageId);
             this._stageId = 0;

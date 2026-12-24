@@ -38,12 +38,33 @@ HEADER = """/* =================================================================
 
 def build(gtk3: bool) -> str:
     def sel(state=""):
-        # GTK4: the MacTahoe libadwaita CSS is @imported into the same user stylesheet, so its
-        # "headerbar windowcontrols button.close" rules (PNG buttons with symbols, 16px) win on
-        # specificity unless ours carry the same prefix. Ours come later, so equal specificity wins.
-        parts = ["windowcontrols button{0}"] if gtk3 else ["headerbar windowcontrols button{0}", "windowcontrols button{0}"]
+        # GTK3/GTK4: MacTahoe carries high-specificity rules such as
+        # ".maximized headerbar button.titlebutton.maximize",
+        # "headerbar.default-decoration button.titlebutton" (used by GNOME Terminal),
+        # and "window.background.chromium headerbar.titlebar button.titlebutton".
+        # Match or exceed every one of them so our circles always win.
         if gtk3:
-            parts = ["button.titlebutton{0}", "headerbar button.titlebutton{0}", "titlebar button.titlebutton{0}"] + parts
+            parts = [
+                "button.titlebutton{0}",
+                "headerbar button.titlebutton{0}",
+                "headerbar.titlebar button.titlebutton{0}",
+                "headerbar.default-decoration button.titlebutton{0}",
+                ".terminal-window headerbar.titlebar.default-decoration button.titlebutton{0}",
+                ".maximized headerbar button.titlebutton{0}",
+                ".fullscreen headerbar button.titlebutton{0}",
+                ".tiled headerbar button.titlebutton{0}",
+                "window.background.chromium headerbar.titlebar button.titlebutton{0}",
+                "titlebar button.titlebutton{0}",
+                "windowcontrols button{0}",
+            ]
+        else:
+            parts = [
+                "headerbar windowcontrols button{0}",
+                "headerbar.titlebar windowcontrols button{0}",
+                ".maximized headerbar windowcontrols button{0}",
+                ".fullscreen headerbar windowcontrols button{0}",
+                "windowcontrols button{0}",
+            ]
         return ",\n".join(p.format(state) for p in parts)
 
     out = [HEADER.format(toolkit="GTK 3" if gtk3 else "GTK 4 / libadwaita")]
@@ -56,7 +77,9 @@ def build(gtk3: bool) -> str:
   padding: 0 7px;{'' if gtk3 else chr(10) + '  border-spacing: 0;'}
 }}
 
-/* Button box: transparent; the circle is painted by the background image */
+/* Button box: transparent; the 20x20 centred background-size keeps the circle round
+ * even when a tall headerbar (such as GNOME Terminal) stretches the button height
+ * or when MacTahoe sets background-size: 16px 16px. */
 {sel()} {{
   min-width: 20px;
   min-height: 20px;
@@ -68,6 +91,9 @@ def build(gtk3: bool) -> str:
   box-shadow: none;
   background-color: transparent;
   background-clip: border-box;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 20px 20px;
   color: transparent;
   transition: background-image 120ms ease;
 }}
@@ -128,62 +154,141 @@ window headerbar > windowhandle {
     return "".join(out).rstrip() + "\n"
 
 
-FIREFOX_NAMES = {"close": ".titlebar-close", "minimize": ".titlebar-min", "maximize": ".titlebar-max, {box} .titlebar-restore"}
-
-
 def build_firefox() -> str:
-    """Same lights for Firefox's own titlebar buttons (MacTahoe's Firefox theme shows symbols on
-    hover). Appended to customChrome.css, which MacTahoe's userChrome.css imports last."""
-    box = ":root .titlebar-buttonbox"
+    """Same lights for Firefox's own titlebar buttons.
+
+    MacTahoe's Firefox CSS targets #nav-bar and #titlebar with ID selectors and sets
+    vertical padding (padding: 2px 0 !important) plus SVG backgrounds that stretch the
+    buttons into ovals and draw hover glyphs. We match those ID selectors so our exact
+    14x14px circles always win in normal, maximized and inactive windows.
+    """
+    roots = ["#nav-bar", "#titlebar", "#TabsToolbar"]
+
+    def ff_btn(cls_list, pseudo="", inactive=False, maximized=False):
+        sels = []
+        for r in roots:
+            prefix = f":root[sizemode=\"maximized\"] {r}" if maximized else r
+            if inactive:
+                prefix = f"{prefix}:-moz-window-inactive"
+            for cls in cls_list:
+                sels.append(f"{prefix} .titlebar-buttonbox {cls}{pseudo}")
+                sels.append(f"{prefix} {cls}{pseudo}")
+        # Also cover #titlebar #titlebar-* ID rules in MacTahoe
+        id_map = {
+            ".titlebar-close": "#titlebar-close",
+            ".titlebar-min": "#titlebar-min",
+            ".titlebar-max": "#titlebar-max",
+            ".titlebar-restore": "#titlebar-restore",
+        }
+        for cls in cls_list:
+            if cls in id_map:
+                t = "#titlebar:-moz-window-inactive" if inactive else "#titlebar"
+                if maximized:
+                    t = f':root[sizemode="maximized"] {t}'
+                sels.append(f"{t} {id_map[cls]}{pseudo}")
+        if not inactive and not maximized:
+            for cls in cls_list:
+                sels.append(f":root .titlebar-buttonbox {cls}{pseudo}")
+        elif inactive and not maximized:
+            for cls in cls_list:
+                sels.append(f":root:-moz-window-inactive .titlebar-buttonbox {cls}{pseudo}")
+        return ",\n".join(dict.fromkeys(sels))
+
+    containers = ",\n".join(
+        f"{r} > .titlebar-buttonbox-container,\n{r} #titlebar-buttonbox-container" for r in roots
+    )
+    boxes = ",\n".join([f"{r} .titlebar-buttonbox" for r in roots] + [":root .titlebar-buttonbox"])
+    all_btns = ff_btn([".titlebar-button", ".titlebar-close", ".titlebar-min", ".titlebar-max", ".titlebar-restore"])
+    all_icons = ",\n".join(
+        f"{r} .titlebar-button .toolbarbutton-icon" for r in roots
+    ) + ",\n:root .titlebar-buttonbox .titlebar-button .toolbarbutton-icon"
+
     out = ["""/* ==============================================================================
  * macKali traffic lights for Firefox: 14px circles, 8px gaps, glow on hover, no symbols.
  * Generated by scripts/dev/gen-traffic-lights.py; edit the generator, not this file.
  * ============================================================================== */
 """, f"""
-{box} {{
+{containers} {{
+  display: flex !important;
+  align-items: center !important;
+  height: 100% !important;
+  top: 0 !important;
+  bottom: 0 !important;
+}}
+{boxes} {{
+  display: flex !important;
   gap: 8px !important;
   padding-inline: 9px !important;
   align-items: center !important;
+  height: 100% !important;
 }}
-{box} .titlebar-button {{
+{all_btns} {{
   appearance: none !important;
+  -moz-appearance: none !important;
+  box-sizing: border-box !important;
   width: 14px !important;
   height: 14px !important;
   min-width: 14px !important;
+  max-width: 14px !important;
   min-height: 14px !important;
+  max-height: 14px !important;
+  flex: 0 0 14px !important;
   margin: 0 !important;
   padding: 0 !important;
   border: none !important;
   border-radius: 50% !important;
   background-image: none !important;
+  list-style-image: none !important;
   transition: box-shadow 120ms ease, background-color 120ms ease !important;
 }}
-{box} .titlebar-button .toolbarbutton-icon {{
+{all_icons} {{
+  display: none !important;
   opacity: 0 !important;
 }}
 """]
+    ff_classes = {
+        "close": [".titlebar-close"],
+        "minimize": [".titlebar-min"],
+        "maximize": [".titlebar-max", ".titlebar-restore"],
+    }
     for name, (fill, ring, hover, glow, pressed) in COLORS.items():
-        sel = box + " " + FIREFOX_NAMES[name].format(box=box)
-        hov = ", ".join(f"{part.strip()}:hover" for part in sel.split(","))
-        act = ", ".join(f"{part.strip()}:active" for part in sel.split(","))
+        cls = ff_classes[name]
+        normal = ff_btn(cls)
+        if name == "maximize":
+            normal += ",\n" + ff_btn(cls, maximized=True)
+        hov = ff_btn(cls, ":hover") + ",\n" + ff_btn(cls, ":hover", inactive=True)
+        if name == "maximize":
+            hov += ",\n" + ff_btn(cls, ":hover", maximized=True) + ",\n" + ff_btn(cls, ":hover", inactive=True, maximized=True)
+        act = ff_btn(cls, ":active")
+        if name == "maximize":
+            act += ",\n" + ff_btn(cls, ":active", maximized=True)
         out.append(f"""
 /* {name.capitalize()} */
-{sel} {{
+{normal} {{
   background-color: {fill} !important;
+  background-image: none !important;
   box-shadow: inset 0 0 0 0.6px {ring} !important;
 }}
 {hov} {{
   background-color: {hover} !important;
+  background-image: none !important;
   box-shadow: inset 0 0 0 0.6px {ring}, 0 0 4px 1px rgba({glow}, 0.55) !important;
 }}
 {act} {{
   background-color: {pressed} !important;
+  background-image: none !important;
 }}
 """)
+    inactive_all = ff_btn(
+        [".titlebar-button", ".titlebar-close", ".titlebar-min", ".titlebar-max", ".titlebar-restore"],
+        ":not(:hover)",
+        inactive=True,
+    ) + ",\n" + ff_btn([".titlebar-max", ".titlebar-restore"], ":not(:hover)", inactive=True, maximized=True)
     out.append(f"""
 /* Inactive window: grey, coloured again on hover (as on macOS) */
-:root:-moz-window-inactive .titlebar-buttonbox .titlebar-button:not(:hover) {{
+{inactive_all} {{
   background-color: {BACKDROP[0]} !important;
+  background-image: none !important;
   box-shadow: inset 0 0 0 0.6px {BACKDROP[1]} !important;
 }}
 """)

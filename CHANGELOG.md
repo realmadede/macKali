@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Opt-in macKali Login Screen (GDM) provider (`scripts/providers/gdm-provider.sh`, `--with gdm`):
+  builds the MacTahoe + macKali night wallpaper login `.gresource` as your user, backs up the stock
+  resource once, and reverts byte-for-byte on `--revert` or uninstall.
+- Standalone menu bar Clipboard indicator when Dynamic Island is turned off while Clipboard history
+  remains enabled (`Super+Shift+V` still opens it, with the same in-memory lock-screen privacy).
+- Expanded **macKali Settings** app:
+  - Multi-window support (`--new-window`, `Ctrl+N`) and a `New Window` desktop action in GlideDock.
+  - **Appearance**: Theme family switcher (MacTahoe / WhiteSur) and one-click GTK4/libadwaita
+    theming switch.
+  - **Fonts & Sounds** page: Apple SF Pro / Open Fallback preset and sound theme / UI sound controls.
+  - **Login Screen** page: live GDM status with one-prompt `pkexec` install and restore.
+  - **General** page: update check, backup now, restore latest backup, and scoped uninstall.
+- Release CI (`release.yml`) now compiles `x86_64` binaries for both `mackalid` and
+  `mackali-settings` inside Kali Rolling so standalone release archives ship prebuilt binaries.
+
+### Fixed
+- Dynamic Island card now closes automatically shortly after the cursor leaves the pill and card
+  (in addition to clicking outside or pressing Escape).
+- Control Center icon stays pinned to the far right corner even when hovering panel items or when
+  Control Center rearranges the status box in place.
+- Circular traffic lights in GNOME Terminal (GTK3 `headerbar.default-decoration` and maximized
+  windows) and Firefox (beating MacTahoe's `#nav-bar`/`#titlebar` ID padding and SVG rules) now
+  render as exact 14px circles without stretching into ovals.
+- Release packaging (`scripts/package-release.sh`) now includes `config/firefox/` and
+  `config/rounded/` and preserves executable permissions on prebuilt `bin/*` Rust binaries.
+- Root `./install.sh` wrapper now forwards all v2 flags (`--profile`, `--with`, `--without`,
+  `--with-liquid-glass`, `--no-extensions`, `--cursors-only`).
+
 ## [2.0.0-beta.1] - 2026-12-24 (branch v2.0.0, for testing)
 
 ### Added

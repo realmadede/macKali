@@ -10,7 +10,7 @@ import {
     RecordingActivity, OsdActivity, MediaActivity, VpnActivity,
     BatteryActivity, TimerActivity, NotificationActivity,
 } from './island/activities.js';
-import {SystemTab, ClipboardActivity, FilesTab, CalendarActivity, FocusActivity} from './island/tabs.js';
+import {SystemTab, ClipboardActivity, ClipboardMenuButton, FilesTab, CalendarActivity, FocusActivity} from './island/tabs.js';
 import {
     ListenerActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
 } from './island/extras.js';
@@ -18,7 +18,7 @@ import {
 export default class MacKaliShell extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._settingsIds = ['show-logo-menu', 'show-app-menu', 'hide-activities', 'island-enabled', 'cc-icon-last', 'menu-bar-autohide']
+        this._settingsIds = ['show-logo-menu', 'show-app-menu', 'hide-activities', 'island-enabled', 'island-clipboard', 'cc-icon-last', 'menu-bar-autohide']
             .map(key => this._settings.connect(`changed::${key}`, () => this._rebuild()));
         this._rebuild();
     }
@@ -50,6 +50,10 @@ export default class MacKaliShell extends Extension {
             ];
             for (const activity of activities)
                 this._island.add(activity);
+        } else if (s.get_boolean('island-clipboard')) {
+            // Keep clipboard history reachable from the menu bar (and Super+Shift+V) when the island is off
+            this._clipboardMenu = new ClipboardMenuButton(s);
+            Main.panel.addToStatusArea('mackali-clipboard', this._clipboardMenu, 0, 'right');
         }
         // Optional extras must never take the menu bar and the island down with them
         try {
@@ -79,9 +83,10 @@ export default class MacKaliShell extends Extension {
         this._ccLast?.destroy();
         this._autohide = this._ccLast = null;
         this._island?.destroy();
+        this._clipboardMenu?.destroy();
         this._logo?.destroy();
         this._app?.destroy();
-        this._logo = this._app = this._island = null;
+        this._logo = this._app = this._island = this._clipboardMenu = null;
         this._setActivitiesVisible(true);
     }
 

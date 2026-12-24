@@ -1,40 +1,102 @@
 //! mackali-settings: the macKali Settings app (GTK4 + libadwaita).
 //!
-//! A small "System Settings" style window for the parts macKali adds: light/dark and Liquid Glass,
-//! the menu bar, the Dynamic Island, the dock and window animations. Every switch writes the same
-//! GSettings keys the extensions read, so changes apply live, without logging out.
+//! A small "System Settings" style window for the parts macKali adds: light/dark, theme family,
+//! GTK4 theming, Liquid Glass, menu bar, Dynamic Island, dock, animations, fonts & sounds,
+//! login screen, and maintenance. Switches write the GSettings keys directly so changes apply live.
 
 mod desktop;
 mod ext;
 mod pages;
 
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 
 const APP_ID: &str = "io.github.realmadede.macKali.Settings";
 
 fn main() -> glib::ExitCode {
-    // --page NAME is ours; GApplication would reject it, so it is taken out first
-    let mut args: Vec<String> = std::env::args().collect();
-    let page = args.iter().position(|a| a == "--page").map(|pos| {
-        let name = args.get(pos + 1).cloned();
-        args.drain(pos..(pos + 2).min(args.len()));
-        name
-    });
-    let page = page.flatten();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
-    app.connect_activate(move |app| build_ui(app, page.as_deref()));
-    app.run_with_args(&args)
+    // App-level New Window action (Ctrl+N and dock / desktop action)
+    let new_win = gio::SimpleAction::new("new-window", None);
+    {
+        let app_weak = app.downgrade();
+        new_win.connect_activate(move |_, _| {
+            if let Some(app) = app_weak.upgrade() {
+                build_ui(&app, None);
+            }
+        });
+    }
+    app.add_action(&new_win);
+    app.set_accels_for_action("app.new-window", &["<Primary>n"]);
+
+    app.connect_activate(|app| {
+        if let Some(window) = app.active_window() {
+            window.present();
+        } else {
+            build_ui(app, None);
+        }
+    });
+
+    app.connect_command_line(|app, cmdline| {
+        let args = cmdline.arguments();
+        let mut new_window = false;
+        let mut page: Option<String> = None;
+        let mut i = 1;
+        while i < args.len() {
+            let arg = args[i].to_string_lossy();
+            if arg == "--new-window" || arg == "-n" {
+                new_window = true;
+            } else if arg == "--page" {
+                if let Some(next) = args.get(i + 1) {
+                    page = Some(next.to_string_lossy().into_owned());
+                    i += 1;
+                }
+            }
+            i += 1;
+        }
+
+        if new_window || app.active_window().is_none() {
+            build_ui(app, page.as_deref());
+        } else if let Some(window) = app.active_window() {
+            if let Some(ref name) = page {
+                select_page_in_window(&window, name);
+            }
+            window.present();
+        }
+        0.into()
+    });
+
+    app.run()
+}
+
+fn select_page_in_window(window: &gtk::Window, name: &str) {
+    // Find the navigation-sidebar ListBox if present and select the matching page
+    if let Some(split) = window.child().and_downcast::<adw::NavigationSplitView>() {
+        if let Some(sidebar_page) = split.sidebar() {
+            if let Some(tv) = sidebar_page.child().and_downcast::<adw::ToolbarView>() {
+                if let Some(scroll) = tv.content().and_downcast::<gtk::ScrolledWindow>() {
+                    if let Some(vp) = scroll.child().and_downcast::<gtk::Viewport>() {
+                        if let Some(sidebar) = vp.child().and_downcast::<gtk::ListBox>() {
+                            let mut i = 0;
+                            while let Some(row) = sidebar.row_at_index(i) {
+                                if row.widget_name().eq_ignore_ascii_case(name) {
+                                    sidebar.select_row(Some(&row));
+                                    break;
+                                }
+                                i += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
-    // Re-activation (second launch) just raises the existing window
-    if let Some(window) = app.active_window() {
-        window.present();
-        return;
-    }
-
     let pages = pages::all();
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
     let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
@@ -67,8 +129,8 @@ fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("macKali Settings")
-        .default_width(860)
-        .default_height(640)
+        .default_width(880)
+        .default_height(660)
         .width_request(360)
         .height_request(300)
         .content(&split)
@@ -97,7 +159,6 @@ fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
     }
     sidebar.select_row(sidebar.row_at_index(0).as_ref());
 
-    // A page can be opened directly, e.g. from a terminal or shortcut: mackali-settings --page "Dynamic Island"
     if let Some(name) = requested_page {
         let mut i = 0;
         while let Some(row) = sidebar.row_at_index(i) {

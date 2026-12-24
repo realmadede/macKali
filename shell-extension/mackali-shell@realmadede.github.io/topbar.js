@@ -10,17 +10,81 @@ const SLIDE_MS = 180;
 const CHECK_MS = 300;
 
 // Control Center puts its icon just left of the clock and re-applies that order (at idle priority)
-// when an icon is added or the session changes. This moves the icon after the clock, on a timer
-// that runs after Control Center. Both only re-order, so they never trigger each other.
+// when an icon is added, removed, hovered, or the session changes. Because set_child_above_sibling
+// reorders in place without firing child-added, we also watch child-removed, allocations and hover
+// on the status box and actors, moving Control Center back to the far right on idle whenever it is
+// no longer the last visible child.
 export class ControlCenterLast {
     constructor() {
         this._box = Main.panel._rightBox;
-        this._addedId = this._box.connect('child-added', () => this._schedule());
+        this._moving = false;
+        this._timer = 0;
+        this._idle = 0;
+        this._watchedActors = new Map();
+        this._boxIds = [
+            this._box.connect('child-added', () => this._schedule()),
+            this._box.connect('child-removed', () => this._schedule()),
+            this._box.connect('notify::allocation', () => this._checkOrder()),
+        ];
         this._modeId = Main.sessionMode.connect('updated', () => this._schedule());
         this._schedule();
     }
 
+    _ccActor() {
+        const cc = Main.panel.statusArea[CC_ROLE]?.container;
+        return cc && cc.get_parent() === this._box ? cc : null;
+    }
+
+    _watchActor(actor) {
+        if (!actor || this._watchedActors.has(actor))
+            return;
+        const ids = [
+            actor.connect('notify::allocation', () => this._checkOrder()),
+            actor.connect('enter-event', () => {
+                this._checkOrder();
+                return Clutter.EVENT_PROPAGATE;
+            }),
+            actor.connect('leave-event', () => {
+                this._checkOrder();
+                return Clutter.EVENT_PROPAGATE;
+            }),
+            actor.connect('destroy', () => this._watchedActors.delete(actor)),
+        ];
+        this._watchedActors.set(actor, ids);
+    }
+
+    _isLast(cc) {
+        const children = this._box.get_children();
+        return children.length > 0 && children[children.length - 1] === cc;
+    }
+
+    _checkOrder() {
+        if (this._moving || Main.sessionMode.isLocked)
+            return;
+        const cc = this._ccActor();
+        if (!cc)
+            return;
+        this._watchActor(cc);
+        const clock = Main.panel.statusArea.dateMenu?.container;
+        if (clock && clock.get_parent() === this._box)
+            this._watchActor(clock);
+        if (!this._isLast(cc))
+            this._scheduleImmediate();
+    }
+
+    _scheduleImmediate() {
+        if (this._idle)
+            return;
+        // PRIORITY_LOW runs right after Control Center's PRIORITY_DEFAULT_IDLE arrangement
+        this._idle = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            this._idle = 0;
+            this._apply();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _schedule() {
+        this._scheduleImmediate();
         if (this._timer)
             return;
         this._timer = GLib.timeout_add(GLib.PRIORITY_LOW, 250, () => {
@@ -31,19 +95,43 @@ export class ControlCenterLast {
     }
 
     _apply() {
-        const cc = Main.panel.statusArea[CC_ROLE]?.container;
-        if (!cc || cc.get_parent() !== this._box)
+        if (this._moving || Main.sessionMode.isLocked)
             return;
-        const children = this._box.get_children();
-        if (children[children.length - 1] !== cc)
-            this._box.set_child_above_sibling(cc, null);
+        const cc = this._ccActor();
+        if (!cc)
+            return;
+        this._watchActor(cc);
+        const clock = Main.panel.statusArea.dateMenu?.container;
+        if (clock && clock.get_parent() === this._box)
+            this._watchActor(clock);
+        if (!this._isLast(cc)) {
+            this._moving = true;
+            try {
+                this._box.set_child_above_sibling(cc, null);
+            } finally {
+                this._moving = false;
+            }
+        }
     }
 
     destroy() {
         if (this._timer)
             GLib.source_remove(this._timer);
+        if (this._idle)
+            GLib.source_remove(this._idle);
         this._timer = 0;
-        this._box.disconnect(this._addedId);
+        this._idle = 0;
+        for (const id of this._boxIds)
+            this._box.disconnect(id);
+        this._boxIds = [];
+        for (const [actor, ids] of this._watchedActors) {
+            for (const id of ids) {
+                try {
+                    actor.disconnect(id);
+                } catch {}
+            }
+        }
+        this._watchedActors.clear();
         Main.sessionMode.disconnect(this._modeId);
         // Give Control Center its own order back: the clock last
         const clock = Main.panel.statusArea.dateMenu?.container;

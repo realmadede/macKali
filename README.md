@@ -4,7 +4,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Platform: Kali Linux | GNOME](https://img.shields.io/badge/Platform-Kali%20Linux%20%7C%20GNOME-blueviolet.svg)](#)
-[![Release: v2.0.0-beta.1](https://img.shields.io/badge/Release-v2.0.0--beta.1-success.svg)](https://github.com/realmadede/macKali/releases)
+[![Release: v2.0.0](https://img.shields.io/badge/Release-v2.0.0-success.svg)](https://github.com/realmadede/macKali/releases)
 [![macKali CI](https://github.com/realmadede/macKali/actions/workflows/ci.yml/badge.svg)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Live Showcase](https://img.shields.io/badge/Live%20Showcase-mackali.madede.workers.dev-success.svg)](https://mackali.madede.workers.dev/)
 
@@ -48,7 +48,7 @@
 ### 1. Interactive Installer (Recommended)
 
 ```bash
-git clone -b v2.0.0 https://github.com/realmadede/macKali.git
+git clone https://github.com/realmadede/macKali.git
 cd macKali
 ./install.sh --interactive
 ```
@@ -88,8 +88,7 @@ Already running **macKali v1.0.0**? You do **not** need to uninstall v1 first â€
 **If you installed via Git clone:**
 ```bash
 cd macKali
-git fetch origin
-git checkout v2.0.0   # or: git pull origin main once v2.0.0 is merged
+git pull origin main
 ./install.sh --interactive
 ```
 

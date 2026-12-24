@@ -126,8 +126,7 @@ You do **not** need to uninstall v1.0.0 before upgrading. Running the v2 install
 ### Option A: Upgrading a Git Clone
 ```bash
 cd macKali
-git fetch origin
-git checkout v2.0.0   # or: git pull origin main once v2.0.0 is released on main
+git pull origin main
 ./install.sh --interactive
 ```
 

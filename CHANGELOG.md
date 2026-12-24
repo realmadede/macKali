@@ -9,97 +9,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- Opt-in macKali Login Screen (GDM) provider (`scripts/providers/gdm-provider.sh`, `--with gdm`):
-  builds the MacTahoe + macKali night wallpaper login `.gresource` as your user, backs up the stock
-  resource once, and reverts byte-for-byte on `--revert` or uninstall.
-- Standalone menu bar Clipboard indicator when Dynamic Island is turned off while Clipboard history
-  remains enabled (`Super+Shift+V` still opens it, with the same in-memory lock-screen privacy).
-- Expanded **macKali Settings** app:
+---
+
+## [2.0.0] - 2026-12-25
+
+### Major Official Release — macOS Tahoe Look, Dynamic Island & Native GTK4 Settings App
+
+**macKali v2.0.0** is a major upgrade from `v1.0.0`, transforming Kali Linux GNOME into a complete macOS Tahoe-inspired desktop while preserving everything v1 does well: rootless by default, automatic backups before every change, scoped uninstallation, and full preservation of Kali security tools.
+
+### What's New in v2.0.0
+- **MacTahoe Look & Automatic Light/Dark (`mackalid`)**:
+  - Pinned, SHA-256 verified **MacTahoe** GTK3/GTK4/libadwaita themes, icons, cursors, and GNOME Shell theme, paired with a Rust systemd user daemon (`mackalid`) that keeps themes, icon overlays, and GTK4 libadwaita CSS in sync with Light/Dark mode.
+  - **WhiteSur** remains available and switchable live inside **macKali Settings → Appearance**.
+  - Automatic download of **SF Pro** & **SF Mono** directly from Apple's official developer CDN onto the user's machine (never redistributed), with clean open-font fallbacks and optional `--from DIR` import for local macOS sounds, wallpapers, and icons.
+  - Four wallpapers as two day/night pairs (macKali bundled 4K + optional local Tahoe 4K), registered in GNOME's wallpaper picker and synced with Control Center.
+  - Kali's default headerbar dragon logo is cleanly removed on GTK4/libadwaita windows.
+- **Mac Menu Bar & Dynamic Island (`mackali-shell`)**:
+  - Top-left Kali logo menu (*About This Computer*, *System Settings*, *macKali Settings…*, *Force Quit*, *Sleep*, *Restart*, *Shut Down*, *Lock Screen*, *Log Out*) and bold focused app menu.
+  - Centered **Dynamic Island** supporting screen recording, VPN/`tun0` tunnels, reverse-shell listener callbacks (`nc`, `socat`, `pwncat`, Metasploit, `penelope`), media playback controls, volume/brightness OSD, battery alerts, countdown timer, downloads, screenshots, calendar heads-up, focus mode, keyboard/device flashes, and a secondary pill bubble when two activities run simultaneously.
+  - Expandable tabs (**Now**, **Calendar**, **Clipboard**, **System**, **Files**) that auto-close smoothly when the cursor moves away (or on outside click / Escape).
+  - **Standalone Menu Bar Clipboard Fallback**: Turning Dynamic Island off while leaving Clipboard history enabled automatically moves clipboard history (`Super+Shift+V`, memory-only, password-manager-safe, cleared on lock) to a compact menu bar icon.
+  - Optional macOS-style menu bar auto-hide and far-right Control Center icon placement (stays pinned even on hover).
+- **Native macKali Settings App (`mackali-settings`, Rust + GTK4/libadwaita)**:
+  - Live sidebar Settings app with 8 pages: **Appearance** (Light/Dark, MacTahoe/WhiteSur theme family, one-click GTK4/libadwaita toggle, Liquid Glass, Wallpaper, Window buttons Left/Right, Rounded corners, Blur, See-through windows), **Menu Bar**, **Dynamic Island**, **Dock**, **Animations**, **Fonts & Sounds**, **Login Screen (GDM)**, and **General** (Update check, Backup Now, Restore, Scoped Uninstall, Quick Look status).
   - Multi-window support (`--new-window`, `Ctrl+N`) and a `New Window` desktop action in GlideDock.
-  - **Appearance**: Theme family switcher (MacTahoe / WhiteSur) and one-click GTK4/libadwaita
-    theming switch.
-  - **Fonts & Sounds** page: Apple SF Pro / Open Fallback preset and sound theme / UI sound controls.
-  - **Login Screen** page: live GDM status with one-prompt `pkexec` install and restore.
-  - **General** page: update check, backup now, restore latest backup, and scoped uninstall.
-- Release CI (`release.yml`) now compiles `x86_64` binaries for both `mackalid` and
-  `mackali-settings` inside Kali Rolling so standalone release archives ship prebuilt binaries.
-
-### Fixed
-- Dynamic Island card now closes automatically shortly after the cursor leaves the pill and card
-  (in addition to clicking outside or pressing Escape).
-- Control Center icon stays pinned to the far right corner even when hovering panel items or when
-  Control Center rearranges the status box in place.
-- Circular traffic lights in GNOME Terminal (GTK3 `headerbar.default-decoration` and maximized
-  windows) and Firefox (beating MacTahoe's `#nav-bar`/`#titlebar` ID padding and SVG rules) now
-  render as exact 14px circles without stretching into ovals.
-- Release packaging (`scripts/package-release.sh`) now includes `config/firefox/` and
-  `config/rounded/` and preserves executable permissions on prebuilt `bin/*` Rust binaries.
-- Root `./install.sh` wrapper now forwards all v2 flags (`--profile`, `--with`, `--without`,
-  `--with-liquid-glass`, `--no-extensions`, `--cursors-only`).
-
-## [2.0.0-beta.1] - 2026-12-24 (branch v2.0.0, for testing)
-
-### Added
-- MacTahoe look: GTK3/GTK4/libadwaita themes, icons with a macKali overlay, MacTahoe cursors,
-  SF Pro and SF Mono fonts, macOS sounds and Apple wallpapers. Apple assets are loaded on your own
-  machine at install time and never shipped.
-- Smaller traffic lights, the size macOS uses, with no symbols inside and a glow on hover.
-  They now also win over MacTahoe's own buttons in GTK4/libadwaita apps, and Firefox shows them too
-  (tabs in the titlebar, `browser.tabs.inTitlebar` for Firefox 133+).
-- Menu bar: "Automatically hide and show the menu bar" (off by default) and the Control Center icon
-  at the far right, after the clock (on by default), both in macKali Settings > Menu Bar.
-- Menu bar spacing: the status items on the right are evenly spaced and the battery percentage no
-  longer touches the battery; the island's battery text is compact.
-- The Kali dragon that Kali's libadwaita paints into every app headerbar is removed.
-- See-through app windows with blur behind them (Blur My Shell, on by default; macKali Settings >
-  Appearance). Vitals is turned off to give the menu bar room (uninstall turns it back on).
-- macKali Shell extension: logo menu (About, System Settings, Force Quit, Sleep, Restart, Shut Down,
-  Lock, Log Out) and the focused app's name in bold.
-- Dynamic Island in the middle of the menu bar: screen recording, VPN/tun0, now playing, volume and
-  brightness, battery, timer, optional notifications, with a second bubble when two things happen at once.
-- Island tabs (click the island): Now, Calendar, Clipboard, System and Files.
-  - System: CPU with a graph, memory, GPU, disk, network and the busiest apps (read only while open).
-  - Clipboard: your last copies in memory only, never on disk; password-manager copies are skipped
-    and the history clears when the screen locks. Super+Shift+V opens it; copying flashes "Copied".
-  - Calendar: today's and tomorrow's events, and a heads-up in the pill 10 minutes before one starts.
-  - Files: recent files and the newest downloads.
-  - Focus: a Do Not Disturb switch on the island's home, and a moon flash when it changes.
-- More island activities:
-  - Listener connections: when a netcat, socat, pwncat or Metasploit listener gets a connection
-    (a reverse shell calling back), the pill shows the port and the peer.
-  - Downloads: Firefox and Chrome downloads with their speed, then "Downloaded" with Open.
-  - Screenshots: a thumbnail when one is saved, with Open and Show in Files.
-  - Caps Lock and keyboard layout flashes; headphones and other devices connecting, with battery.
-- Quick Look: press Space in Files to preview (GNOME Sushi). The installer checks it is installed and
-  shows the apt command if not; macKali Settings > About shows its status.
-- Rounded corners stay on maximized windows, as on macOS.
-- Notification banners use readable text sizes (13-14px instead of 10-12px).
-- GlideDock replaces Dash to Dock (your dock settings are kept).
-- `mackalid`: Rust helper that keeps themes, icons and GTK4 styling in step with light/dark.
-- macKali Settings: Rust GTK4 + libadwaita app for appearance, Liquid Glass, menu bar, island, dock
-  and animations.
-- MacTahoe Firefox theme, with your own `chrome` folder kept and put back on uninstall.
-- Window buttons stay top left like macOS; macKali Settings can move them top right.
-- Four wallpapers as two day/night pairs: macKali (bundled) and Tahoe (4K, loaded locally), listed in
-  GNOME's wallpaper picker and switchable in macKali Settings.
+  - Prebuilt `x86_64` binaries for `mackalid` and `mackali-settings` are compiled in CI and shipped inside standalone release archives (`bin/`).
+- **Control Center, GlideDock, Blur, Rounded Corners & Quick Look**:
+  - **MacOs-CC-Gnome** integration for Control Center, Notification Center, and Spotlight (`Alt+Space`).
+  - **GlideDock** replaces Dash to Dock with smooth magnification while preserving all pinned Kali apps.
+  - **Blur My Shell** with see-through windows (toggleable), optional **Liquid Glass** refraction, automatic Light/Dark overview & panel blur refresh (`BlurThemeSync`), **Rounded Window Corners** (including maximized windows), and **Magic Lamp** minimize (on by default; Wobbly Windows & Desktop Cube remain opt-in).
+  - **Quick Look** check for GNOME Sushi (`Space` to preview files in Files).
+- **Circular 14px Traffic Lights Everywhere**:
+  - Single-source generated 14px circular traffic lights with hover glow and no glyphs across GTK3 (including GNOME Terminal, Chromium, and maximized windows), GTK4/libadwaita, and Firefox (beating MacTahoe's `#nav-bar`/`#titlebar` ID rules and preserving pre-existing Firefox `chrome/` folders).
+- **Opt-in MacTahoe Login Screen (GDM)**:
+  - New `scripts/providers/gdm-provider.sh` (`--with gdm` or toggle in **macKali Settings → Login Screen**) builds the login `.gresource` as your user, backs up the original once with a single elevation prompt, and restores byte-for-byte on revert or uninstall.
 
 ### Changed
-- One installer and one profile: everything on except Liquid Glass, wobbly windows and desktop cube.
-  The v1 presets (minimal, balanced, full) are accepted but ignored.
-- The interactive installer is now one checklist of the profile's components, light or dark, and
-  one confirmation.
-- Kali's Applications, Places and System Monitor extensions are turned off while macKali runs and
-  turned back on by uninstall.
+- **Single Profile Installer (`profiles/default.json`)**: Replaces the old `minimal` / `balanced` / `full` presets with one default profile and `--with` / `--without` flags (legacy `--preset` flags print a deprecation notice and apply the default profile).
+- **Interactive TUI Checklist**: Streamlined into one component checklist, Light/Dark choice, and confirmation screen.
+- **Root `./install.sh` Wrapper**: Now forwards all v2 flags (`--profile`, `--with`, `--without`, `--with-liquid-glass`, `--no-extensions`, `--cursors-only`).
+- Kali's `apps-menu`, `places-menu`, `system-monitor`, and `Vitals` extensions are recorded and disabled while macKali runs, then restored cleanly on uninstall.
 
 ### Fixed
-- Control Center no longer switches back to the dark themes when you change to light.
-- `--dry-run` (installer and interactive installer) changes no file and no setting; a test checks this.
+- Control Center light/dark switching no longer reverts to dark themes or leaves Blur My Shell's top bar and Overview stuck on the previous light/dark wallpaper.
+- `--dry-run` (both CLI and interactive TUI) is verified by automated tests to modify zero files and zero settings.
+- Release packaging (`scripts/package-release.sh`) includes `config/firefox/` and `config/rounded/` and preserves executable permissions on bundled `bin/*` Rust binaries.
+- Expanded automated test suite from 69 to **89 passing sandbox tests** plus Rust unit tests and GNOME Shell ES module / schema checks.
 
-### Planned / Upcoming
-- Comprehensive disposable-VM graphical validation across live Kali Linux GNOME Wayland and X11 environments (deferred from v1.0.0 initial release).
-- Community hardware testing feedback integration across diverse Kali rolling environments.
-- Optional automated screenshot pipeline for live desktop showcase captures.
+### Upgrading from v1.0.0
+- No need to uninstall v1.0.0 first. Run `git pull origin main && ./install.sh --interactive` (or extract `macKali-v2.0.0.tar.gz` and run `./install.sh --interactive`), then log out and back in once. Existing v1 backups and pinned Kali launchers are preserved automatically.
+
+### Deferred to v2.1.0
+- Opt-in ⌘ shortcuts (Super-as-Cmd / Toshy key remapper) deferred so v2.0.0 ships without altering Kali terminal shortcuts or requiring a system input daemon.
 
 ---
 

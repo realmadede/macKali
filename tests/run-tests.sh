@@ -1572,9 +1572,9 @@ test_in_app_update_checker() {
 
   # 2. Test mock newer release notification via install.sh --check-update
   local out_update
-  out_update="$(MOCK_LATEST_RELEASE="v2.0.0" "$REPO_ROOT/install.sh" --check-update 2>&1)"
+  out_update="$(MOCK_LATEST_RELEASE="v9.9.0" "$REPO_ROOT/install.sh" --check-update 2>&1)"
   echo "$out_update" | grep -q "macKali Update Available!" || return 1
-  echo "$out_update" | grep -q "v2.0.0" || return 1
+  echo "$out_update" | grep -q "v9.9.0" || return 1
 
   # 3. Test mock current release (up to date)
   local out_current

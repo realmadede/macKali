@@ -7,7 +7,7 @@ rootless by default, backups before every change, scoped uninstall, and compatib
 
 This document records every decision made for v2, how each part will be built, and the order of work.
 
-> Status: planning. Branch `v2.0.0`, created from `main` after the v1 bug fixes (`1fa0115`).
+> Status: released (`v2.0.0`). Merged to `main` and tagged `v2.0.0`.
 > Target: GNOME Shell 50 on Wayland (developer machine: Kali, GNOME 50.4, AMD Radeon Vega iGPU).
 
 ---
@@ -321,7 +321,7 @@ A Mac-style System Settings window with a sidebar:
 | M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | done |
 | M4 | Dynamic Island | all activities in 4.5, animations, settings schema | done (settings UI comes with M5) |
 | M5 | Rust | `mackalid` + `mackali-settings` | done |
-| M6 | Extras and release | GDM login screen, full Settings pages, CI/release x86_64 Rust builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag (⌘ shortcuts deferred to v2.1.0) | in progress |
+| M6 | Extras and release | GDM login screen, full Settings pages, CI/release x86_64 Rust builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag (⌘ shortcuts deferred to v2.1.0) | done |
 
 M2 notes (as built):
 - `scripts/providers/mactahoe-provider.sh` installs MacTahoe `2026-09-10` from prebuilt release archives (SHA-256 pinned) and the icon repo at an exact commit. Its libadwaita CSS goes to `~/.config/gtk-4.0/mackali/{Light,Dark}/`, and `gtk.css` gets a single `@import` block at the top.

@@ -87,6 +87,10 @@ jobs:
       - name: Restore executable permissions on Rust binaries
         run: chmod +x rust/target/release/mackalid rust/target/release/mackali-settings
 
+      - name: Build and unit-test mackalid on test runner (warms offline crate cache)
+        if: hashFiles('rust/Cargo.toml') != ''
+        run: cd rust && cargo test --quiet -p mackalid
+
       - name: Validate version consistency
         id: version-check
         run: |
@@ -190,10 +194,42 @@ jobs:
             exit 1
           fi
 
+          echo "Extracting release notes from CHANGELOG.md for ${RELEASE_VERSION}..."
+          python3 - "${RELEASE_VERSION}" > release-notes.md <<'PYEOF'
+import re, sys
+ver = sys.argv[1]
+text = open("CHANGELOG.md", encoding="utf-8").read()
+m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, flags=re.M | re.S)
+if m:
+    print(m.group(1).strip())
+PYEOF
+
           echo "Creating GitHub Release $RELEASE_TAG linked to commit $GITHUB_SHA..."
-          gh release create "$RELEASE_TAG" dist/* \
-            --target "$GITHUB_SHA" \
-            --title "macKali $RELEASE_TAG" \
-            --generate-notes \
-            $DRAFT_FLAG \
-            $PRERELEASE_FLAG
+          if [ -s release-notes.md ]; then
+            cat >> release-notes.md <<EOF
+
+---
+
+### Download & Verify
+\`\`\`bash
+curl -sLO "https://github.com/realmadede/macKali/releases/download/${RELEASE_TAG}/macKali-${RELEASE_TAG}.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/${RELEASE_TAG}/SHA256SUMS"
+sha256sum -c SHA256SUMS
+tar -xzf "macKali-${RELEASE_TAG}.tar.gz" && cd "macKali-${RELEASE_TAG}"
+./install.sh --interactive
+\`\`\`
+EOF
+            gh release create "$RELEASE_TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "macKali $RELEASE_TAG" \
+              --notes-file release-notes.md \
+              $DRAFT_FLAG \
+              $PRERELEASE_FLAG
+          else
+            gh release create "$RELEASE_TAG" dist/* \
+              --target "$GITHUB_SHA" \
+              --title "macKali $RELEASE_TAG" \
+              --generate-notes \
+              $DRAFT_FLAG \
+              $PRERELEASE_FLAG
+          fi

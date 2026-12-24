@@ -121,6 +121,13 @@ untrack_dir() {
   fi
 }
 
+# Copy a file, sharing disk space with the source (hard link) when both are on the same disk
+link_or_copy() {
+  local src="$1" dest_dir="$2" dest="$2/$(basename "$1")"
+  rm -f "$dest"
+  ln "$src" "$dest" 2>/dev/null || cp -p "$src" "$dest"
+}
+
 count_files() {
   local dir="$1" pattern="$2"
   [ -d "$dir" ] || { echo 0; return; }
@@ -217,7 +224,7 @@ install_fonts() {
 
   mkdir -p "$FONT_DIR"
   if [ "$local_count" -gt 0 ]; then
-    find "$SOURCE_DIR/fonts" -maxdepth 1 -type f \( -iname '*.otf' -o -iname '*.ttf' \) -exec cp -p {} "$FONT_DIR/" \;
+    while IFS= read -r f; do link_or_copy "$f" "$FONT_DIR"; done < <(find "$SOURCE_DIR/fonts" -maxdepth 1 -type f \( -iname '*.otf' -o -iname '*.ttf' \))
     log_success "Installed $local_count SF font files from $SOURCE_DIR/fonts"
   elif [ "$ALLOW_DOWNLOAD" = true ]; then
     if ! download_apple_fonts "$FONT_DIR"; then
@@ -266,7 +273,8 @@ EOF
     name="${entry%%:*}"
     file="${entry#*:}"
     if [ -f "$src/$file" ]; then
-      cp -p "$src/$file" "$SOUND_DIR/stereo/$name.wav"
+      rm -f "$SOUND_DIR/stereo/$name.wav"
+      ln "$src/$file" "$SOUND_DIR/stereo/$name.wav" 2>/dev/null || cp -p "$src/$file" "$SOUND_DIR/stereo/$name.wav"
       found=$((found + 1))
     else
       missing=$((missing + 1))
@@ -275,7 +283,7 @@ EOF
 
   # Keep the full macOS alert set available for the Settings app's alert-sound picker
   mkdir -p "$SOUND_DIR/alerts"
-  find "$src" -maxdepth 1 -type f -iname '*.wav' -exec cp -p {} "$SOUND_DIR/alerts/" \;
+  while IFS= read -r f; do link_or_copy "$f" "$SOUND_DIR/alerts"; done < <(find "$src" -maxdepth 1 -type f -iname '*.wav')
 
   track_installed_dir "$SOUND_DIR"
   log_success "Built the '$SOUND_THEME_NAME' sound theme ($found events mapped, $missing source files missing)"
@@ -294,7 +302,7 @@ install_wallpapers() {
     return 0
   fi
   mkdir -p "$WALLPAPER_DIR"
-  find "$src" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.heic' \) -exec cp -p {} "$WALLPAPER_DIR/" \;
+  while IFS= read -r f; do link_or_copy "$f" "$WALLPAPER_DIR"; done < <(find "$src" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.heic' \))
   track_installed_dir "$WALLPAPER_DIR"
   log_success "Installed $n Apple wallpapers to $WALLPAPER_DIR"
 }

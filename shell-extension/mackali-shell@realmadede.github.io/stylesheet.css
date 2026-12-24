@@ -125,6 +125,14 @@
   padding: 6px;
   color: #fff;
 }
+/* Timer controls: filled circles, as on the iPhone timer */
+.mackali-island-button.mackali-island-round {
+  background-color: rgba(255, 255, 255, 0.16);
+  padding: 8px;
+}
+.mackali-island-button.mackali-island-round:hover {
+  background-color: rgba(255, 255, 255, 0.26);
+}
 
 .mackali-island-button:hover {
   background-color: rgba(255, 255, 255, 0.15);

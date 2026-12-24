@@ -675,16 +675,23 @@ export class TimerActivity extends Activity {
                 this._run();
             pause.child.icon_name = this._running ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
         });
-        return box([
+        // As on macOS and iPhone: the name on the left, the time and its controls on the right,
+        // so the row fills the card instead of leaving its right half empty
+        const row = box([
             icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'),
             label('Timer', 'mackali-island-title'),
+            new St.Widget({x_expand: true}),
             this._timeLabel('mackali-island-big mackali-island-warn'),
             pause,
-            button('process-stop-symbolic', () => {
+            button('window-close-symbolic', () => {
                 this._cancel();
                 this.island?.closeCard();
             }),
         ], 'mackali-island-card-row');
+        row.x_expand = true;
+        for (const b of row.get_children().slice(-2))
+            b.add_style_class_name('mackali-island-round');
+        return row;
     }
 
     _quickStart() {

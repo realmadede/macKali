@@ -319,7 +319,7 @@ A Mac-style System Settings window with a sidebar:
 | M1 | Foundation | single profile + installer flags, new manifests (GlideDock, CC, rounded corners), `apple-assets-provider.sh`, v1 → v2 upgrade path, tests, headless preview (`tests/preview-shell.sh`) | done (TUI confirm screen pending) |
 | M2 | Mac look | MacTahoe GTK/shell/icons + Golden Gate overlay, libadwaita CSS, traffic-light resize, fonts, sound theme, wallpapers, Firefox, rounded corners, Blur my Shell profile, GlideDock config | done |
 | M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | done |
-| M4 | Dynamic Island | all activities in 4.5, animations, settings schema | in progress: core, recording, VPN, media, OSD done; timer, battery, notifications, split bubble to do |
+| M4 | Dynamic Island | all activities in 4.5, animations, settings schema | done (settings UI comes with M5) |
 | M5 | Rust | `mackalid` + `mackali-settings` | XL |
 | M6 | Extras and release | ⌘ shortcuts, GDM, CI/release builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag | M |
 
@@ -355,7 +355,12 @@ M4 notes (as built so far):
   - VPN (libnm: NM VPNs, WireGuard and plain tun/tap such as openvpn's `tun0`, shown for 4 s on connect
     or disconnect, with the tunnel list and copy-IP button behind the idle pill);
   - media (MPRIS: artwork, animated bars, card with title, artist and controls);
-  - OSD (takes over `OsdWindowManager._showOsdWindow` on the primary monitor and hands it back on disable).
+  - OSD (takes over `OsdWindowManager._showOsdWindow` on the primary monitor and hands it back on disable);
+  - battery (UPower display device: plug in, unplug, 20/10/5 % warnings);
+  - timer (quick starts 1/5/10/25 min in the home card, pause/cancel, `complete` sound at the end);
+  - notifications (off by default, because Control Center already shows macOS-style banners top right).
+- Clicking the idle pill opens a "home" card (tunnels + timer). A second concurrent activity shows as
+  a bubble beside the pill (click to swap), as on iPhone.
 - `NM.Device` has its own `disconnect()` that takes the device offline. Signal handlers on NM objects are
   always removed with `GObject.signal_handler_disconnect`, and a test guards this.
 

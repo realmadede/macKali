@@ -43,7 +43,23 @@ export class Island {
         this._card = null;
         this._idleId = settings.connect('changed::island-idle-pill', () => this.sync());
 
+        // Second activity at once: a small bubble beside the pill, as on iPhone
+        this.bubble = new St.Button({
+            style_class: 'mackali-island mackali-island-bubble',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        this.bubble.set_height(PILL_HEIGHT);
+        this.bubble.connect('clicked', () => {
+            // Swap: the bubble's activity takes the pill until the next change
+            if (this._secondary) {
+                this._preferred = this._secondary;
+                this.sync();
+            }
+        });
+
         Main.panel._centerBox.insert_child_at_index(this.pill, 0);
+        Main.panel._centerBox.insert_child_at_index(this.bubble, 1);
         this.pill.set_width(IDLE_WIDTH);
         this.sync();
     }
@@ -76,16 +92,41 @@ export class Island {
         this._morph();
     }
 
-    _idleCardActivity() {
-        return this._activities.find(a => a.enabled && a.idleExpanded) ?? null;
+    // Sections shown when the idle pill is clicked (tunnels, timer quick starts...)
+    _homeSections() {
+        return this._activities.filter(a => a.enabled && a.homeSection);
+    }
+
+    _homeCard() {
+        const sections = this._homeSections();
+        if (sections.length === 0)
+            return null;
+        const col = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'mackali-island-home'});
+        sections.forEach((a, i) => {
+            if (i > 0)
+                col.add_child(new St.Widget({style_class: 'mackali-island-separator'}));
+            col.add_child(a.homeSection());
+        });
+        return col;
+    }
+
+    _active() {
+        const active = this._activities.filter(a => a.enabled && a.isActive());
+        active.sort((a, b) => b.priority - a.priority);
+        if (this._preferred && active.includes(this._preferred)) {
+            active.splice(active.indexOf(this._preferred), 1);
+            active.unshift(this._preferred);
+        } else {
+            this._preferred = null;
+        }
+        return active;
     }
 
     _pick() {
-        if (this._flash)
-            return this._flash;
-        const active = this._activities.filter(a => a.enabled && a.isActive());
-        active.sort((a, b) => b.priority - a.priority);
-        return active[0] ?? null;
+        const active = this._active();
+        const main = this._flash ?? active[0] ?? null;
+        this._secondary = active.find(a => a !== main && a.bubbleIcon) ?? null;
+        return main;
     }
 
     sync() {
@@ -100,7 +141,30 @@ export class Island {
         }
         const idleVisible = this._settings.get_boolean('island-idle-pill');
         this.pill.visible = Boolean(next) || idleVisible;
-        this.pill.reactive = Boolean(next ? next.expanded : this._idleCardActivity());
+        this.pill.reactive = Boolean(next ? next.expanded : this._homeSections().length);
+
+        const second = this._secondary;
+        if (second) {
+            const glyph = second.bubbleIcon();
+            glyph.add_style_class_name('mackali-island-icon');
+            this.bubble.set_child(glyph);
+        }
+        if (Boolean(second) !== this.bubble.visible) {
+            if (second) {
+                this.bubble.opacity = 0;
+                this.bubble.scale_x = 0.4;
+                this.bubble.set_pivot_point(0, 0.5);
+            }
+            this.bubble.visible = true;
+            this.bubble.remove_all_transitions();
+            this.bubble.ease({
+                opacity: second ? 255 : 0,
+                scale_x: second ? 1 : 0.4,
+                duration: MORPH_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_BACK,
+                onStopped: () => (this.bubble.visible = Boolean(this._secondary)),
+            });
+        }
         this._morph();
     }
 
@@ -126,7 +190,7 @@ export class Island {
             this.closeCard();
             return;
         }
-        const view = (this._current ?? this._idleCardActivity())?.expanded?.();
+        const view = this._current ? this._current.expanded?.() : this._homeCard();
         if (!view)
             return;
         this._card = new St.BoxLayout({
@@ -205,6 +269,7 @@ export class Island {
         }
         this._activities = [];
         this.pill.destroy();
+        this.bubble.destroy();
     }
 }
 

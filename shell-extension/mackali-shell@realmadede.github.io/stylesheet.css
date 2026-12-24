@@ -133,3 +133,41 @@
 .mackali-island-button-icon {
   color: #fff;
 }
+
+.mackali-island-bubble {
+  padding: 0 6px;
+  margin: 0 0 0 -2px;
+  min-width: 20px;
+}
+
+.mackali-island-low {
+  color: #ff453a;
+}
+
+.mackali-island-big {
+  font-size: 15pt;
+  font-weight: bold;
+  font-feature-settings: "tnum";
+}
+
+.mackali-island-home {
+  spacing: 10px;
+}
+
+.mackali-island-separator {
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.mackali-island-chip {
+  border-radius: 999px;
+  padding: 4px 10px;
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 9.5pt;
+  font-weight: 600;
+}
+
+.mackali-island-chip:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+}

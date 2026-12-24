@@ -5,7 +5,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {LogoMenu, AppMenu} from './menubar.js';
 import {Island} from './island/island.js';
-import {RecordingActivity, OsdActivity, MediaActivity, VpnActivity} from './island/activities.js';
+import {
+    RecordingActivity, OsdActivity, MediaActivity, VpnActivity,
+    BatteryActivity, TimerActivity, NotificationActivity,
+} from './island/activities.js';
 
 export default class MacKaliShell extends Extension {
     enable() {
@@ -32,7 +35,11 @@ export default class MacKaliShell extends Extension {
         }
         if (s.get_boolean('island-enabled')) {
             this._island = new Island(s);
-            for (const activity of [new RecordingActivity(), new VpnActivity(), new MediaActivity(), new OsdActivity()])
+            const activities = [
+                new RecordingActivity(), new VpnActivity(), new TimerActivity(), new MediaActivity(),
+                new BatteryActivity(), new NotificationActivity(), new OsdActivity(),
+            ];
+            for (const activity of activities)
                 this._island.add(activity);
         }
     }

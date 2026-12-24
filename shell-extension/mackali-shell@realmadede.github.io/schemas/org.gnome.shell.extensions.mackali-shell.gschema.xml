@@ -41,5 +41,17 @@
       <default>true</default>
       <summary>Show VPN / tunnel connects and disconnects with the tunnel IP</summary>
     </key>
+    <key name="island-battery" type="b">
+      <default>true</default>
+      <summary>Show charging, unplugging and low battery in the island</summary>
+    </key>
+    <key name="island-timer" type="b">
+      <default>true</default>
+      <summary>Offer a countdown timer in the island card</summary>
+    </key>
+    <key name="island-notifications" type="b">
+      <default>false</default>
+      <summary>Show a short notification preview in the island (Control Center already shows macOS banners)</summary>
+    </key>
   </schema>
 </schemalist>

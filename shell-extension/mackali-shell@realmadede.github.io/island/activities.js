@@ -10,7 +10,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Activity} from './island.js';
 
 // Priorities: higher wins the pill
-const PRIORITY = {recording: 100, vpn: 80, media: 50};
+const PRIORITY = {recording: 100, vpn: 80, timer: 60, media: 50, battery: 40, notification: 30};
 
 function box(children, style = 'mackali-island-row') {
     const b = new St.BoxLayout({style_class: style, y_align: Clutter.ActorAlign.CENTER});
@@ -94,6 +94,10 @@ export class RecordingActivity extends Activity {
 
     isActive() {
         return Main.screenshotUI.screencast_in_progress;
+    }
+
+    bubbleIcon() {
+        return icon('media-record-symbolic', 'mackali-island-record');
     }
 
     compact() {
@@ -184,9 +188,12 @@ export class MediaActivity extends Activity {
     start() {
         this._dbus = Gio.DBus.session;
         this._ownerId = this._dbus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus',
-            'NameOwnerChanged', '/org/freedesktop/DBus', MPRIS_PREFIX, Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE,
+            // arg0 namespace match takes the bare namespace (no trailing dot)
+            'NameOwnerChanged', '/org/freedesktop/DBus', 'org.mpris.MediaPlayer2', Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE,
             (_c, _s, _p, _i, _sig, params) => {
                 const [name, , newOwner] = params.deepUnpack();
+                if (!name.startsWith(MPRIS_PREFIX))
+                    return;
                 if (newOwner)
                     this._addPlayer(name);
                 else
@@ -251,6 +258,10 @@ export class MediaActivity extends Activity {
 
     isActive() {
         return [...this._players.values()].some(p => p.proxy.PlaybackStatus === 'Playing');
+    }
+
+    bubbleIcon() {
+        return this._art(14);
     }
 
     _meta() {
@@ -352,8 +363,8 @@ export class VpnActivity extends Activity {
         this._tunnels = [];
         this._event = null;
         this.expanded = () => this._card();
-        // Clicking the idle pill opens the tunnel list
-        this.idleExpanded = true;
+        // The tunnel list is also part of the card behind the idle pill
+        this.homeSection = () => this._card();
     }
 
     async start() {
@@ -479,5 +490,257 @@ export class VpnActivity extends Activity {
             col.add_child(box([label(t.iface, 'mackali-island-subtitle'), label(t.ip, 'mackali-island-title'), copy], 'mackali-island-card-row'));
         }
         return col;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Battery (UPower display device): plugged in / unplugged / low, shown for a few seconds
+// ---------------------------------------------------------------------------
+const UPOWER_IFACE = `<node><interface name="org.freedesktop.UPower.Device">
+  <property name="State" type="u" access="read"/>
+  <property name="Percentage" type="d" access="read"/>
+  <property name="IsPresent" type="b" access="read"/>
+  <property name="IconName" type="s" access="read"/>
+</interface></node>`;
+const UPowerProxy = Gio.DBusProxy.makeProxyWrapper(UPOWER_IFACE);
+const UP_CHARGING = 1, UP_DISCHARGING = 2, UP_FULL = 4;
+const LOW_LEVELS = [20, 10, 5];
+
+export class BatteryActivity extends Activity {
+    constructor() {
+        super('island-battery', PRIORITY.battery);
+    }
+
+    start() {
+        UPowerProxy(Gio.DBus.system, 'org.freedesktop.UPower', '/org/freedesktop/UPower/devices/DisplayDevice', (proxy, error) => {
+            if (error || !this.island)
+                return;
+            this._proxy = proxy;
+            this._lastState = proxy.State;
+            this._warned = new Set(LOW_LEVELS.filter(l => proxy.Percentage <= l));
+            this._id = proxy.connect('g-properties-changed', () => this._onChange());
+        });
+    }
+
+    stop() {
+        if (this._proxy && this._id)
+            this._proxy.disconnect(this._id);
+        this._proxy = null;
+        this._id = 0;
+    }
+
+    _onChange() {
+        const p = this._proxy;
+        if (!p?.IsPresent)
+            return;
+        const pct = Math.round(p.Percentage);
+        const charging = p.State === UP_CHARGING || p.State === UP_FULL;
+        const wasCharging = this._lastState === UP_CHARGING || this._lastState === UP_FULL;
+        let show = false;
+        if (p.State !== this._lastState && (charging !== wasCharging))
+            show = true;
+        if (charging) {
+            this._warned.clear();
+        } else {
+            for (const level of LOW_LEVELS) {
+                if (pct <= level && !this._warned.has(level)) {
+                    this._warned.add(level);
+                    show = true;
+                }
+            }
+        }
+        this._lastState = p.State;
+        if (show)
+            this.island?.flash(this, 3500);
+    }
+
+    compact() {
+        const p = this._proxy;
+        const pct = Math.round(p?.Percentage ?? 0);
+        const charging = p?.State === UP_CHARGING || p?.State === UP_FULL;
+        const low = !charging && pct <= LOW_LEVELS[0];
+        const style = charging ? 'mackali-island-ok' : (low ? 'mackali-island-low' : '');
+        return box([
+            label(charging ? 'Charging' : (low ? 'Low Battery' : 'On Battery'), 'mackali-island-text'),
+            new St.Widget({x_expand: true, width: 24}),
+            label(`${pct}%`, `mackali-island-text ${style}`),
+            icon(p?.IconName || 'battery-symbolic', `mackali-island-icon ${style}`),
+        ]);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Timer: started from the island's home card, countdown in the pill, pause / cancel in the card
+// ---------------------------------------------------------------------------
+export class TimerActivity extends Activity {
+    constructor() {
+        super('island-timer', PRIORITY.timer);
+        this._remaining = 0;
+        this._running = false;
+        this._labels = [];
+        this.expanded = () => this._card();
+        this.homeSection = () => this._quickStart();
+    }
+
+    stop() {
+        this._cancel(false);
+    }
+
+    isActive() {
+        return this._remaining > 0;
+    }
+
+    bubbleIcon() {
+        return icon('alarm-symbolic', 'mackali-island-warn');
+    }
+
+    _format() {
+        const s = Math.max(0, Math.ceil(this._remaining));
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+        const mm = h ? String(m).padStart(2, '0') : String(m);
+        return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
+    }
+
+    _timeLabel(style) {
+        const l = label(this._format(), style);
+        this._labels.push(l);
+        l.connect('destroy', () => (this._labels = this._labels.filter(x => x !== l)));
+        return l;
+    }
+
+    begin(seconds) {
+        this._remaining = seconds;
+        this._run();
+        this.island?.closeCard();
+        this.changed();
+    }
+
+    _run() {
+        this._running = true;
+        this._endAt = GLib.get_monotonic_time() + this._remaining * GLib.USEC_PER_SEC;
+        this._tick ??= GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+            if (this._running)
+                this._remaining = (this._endAt - GLib.get_monotonic_time()) / GLib.USEC_PER_SEC;
+            this._labels.forEach(l => (l.text = this._format()));
+            if (this._remaining <= 0) {
+                this._tick = 0;
+                this._done();
+                return GLib.SOURCE_REMOVE;
+            }
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _pause() {
+        this._running = false;
+        this._remaining = (this._endAt - GLib.get_monotonic_time()) / GLib.USEC_PER_SEC;
+    }
+
+    _cancel(sync = true) {
+        if (this._tick)
+            GLib.source_remove(this._tick);
+        this._tick = 0;
+        this._remaining = 0;
+        this._running = false;
+        if (sync)
+            this.changed();
+    }
+
+    _done() {
+        this._remaining = 0;
+        this._running = false;
+        try {
+            global.display.get_sound_player().play_from_theme('complete', 'Timer done', null);
+        } catch (e) {
+            // no sound theme: the visual flash is enough
+        }
+        this._finished = true;
+        this.island?.flash(this, 5000);
+        this.changed();
+    }
+
+    compact() {
+        if (this._finished && this._remaining <= 0) {
+            this._finished = false;
+            return box([icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'), label('Timer done', 'mackali-island-text')]);
+        }
+        return box([icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'), this._timeLabel('mackali-island-text mackali-island-warn')]);
+    }
+
+    _card() {
+        const pause = button(this._running ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic', () => {
+            if (this._running)
+                this._pause();
+            else
+                this._run();
+            pause.child.icon_name = this._running ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
+        });
+        return box([
+            icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'),
+            label('Timer', 'mackali-island-title'),
+            this._timeLabel('mackali-island-big mackali-island-warn'),
+            pause,
+            button('process-stop-symbolic', () => {
+                this._cancel();
+                this.island?.closeCard();
+            }),
+        ], 'mackali-island-card-row');
+    }
+
+    _quickStart() {
+        const row = box([icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'), label('Timer', 'mackali-island-title')], 'mackali-island-card-row');
+        for (const min of [1, 5, 10, 25]) {
+            const b = new St.Button({style_class: 'mackali-island-chip', label: `${min} min`, can_focus: true});
+            b.connect('clicked', () => this.begin(min * 60));
+            row.add_child(b);
+        }
+        return row;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (optional, off by default: Control Center already shows macOS banners)
+// ---------------------------------------------------------------------------
+export class NotificationActivity extends Activity {
+    constructor() {
+        super('island-notifications', PRIORITY.notification);
+        this._sources = new Map();
+    }
+
+    start() {
+        this._trayId = Main.messageTray.connect('source-added', (_t, source) => this._watch(source));
+        Main.messageTray.getSources().forEach(src => this._watch(src));
+    }
+
+    stop() {
+        if (this._trayId)
+            Main.messageTray.disconnect(this._trayId);
+        this._trayId = 0;
+        for (const [src, ids] of this._sources)
+            ids.forEach(id => src.disconnect(id));
+        this._sources.clear();
+    }
+
+    _watch(source) {
+        if (this._sources.has(source))
+            return;
+        const ids = [
+            source.connect('notification-request-banner', (_s, n) => this._show(n)),
+            source.connect('destroy', () => this._sources.delete(source)),
+        ];
+        this._sources.set(source, ids);
+    }
+
+    _show(notification) {
+        this._notification = notification;
+        this.island?.flash(this, 4000);
+    }
+
+    compact() {
+        const n = this._notification;
+        const gicon = n?.gicon ?? n?.source?.icon ?? null;
+        const glyph = new St.Icon({gicon, icon_size: 14, fallback_icon_name: 'dialog-information-symbolic', y_align: Clutter.ActorAlign.CENTER});
+        const title = label((n?.title ?? '').slice(0, 40), 'mackali-island-text');
+        return box([glyph, title]);
     }
 }

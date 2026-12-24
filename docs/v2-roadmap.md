@@ -318,8 +318,8 @@ A Mac-style System Settings window with a sidebar:
 | M0 | Groundwork | v1 bug fixes on `main`, `v2.0.0` branch, this roadmap | done |
 | M1 | Foundation | single profile + installer flags, new manifests (GlideDock, CC, rounded corners), `apple-assets-provider.sh`, v1 → v2 upgrade path, tests, headless preview (`tests/preview-shell.sh`) | done (TUI confirm screen pending) |
 | M2 | Mac look | MacTahoe GTK/shell/icons + Golden Gate overlay, libadwaita CSS, traffic-light resize, fonts, sound theme, wallpapers, Firefox, rounded corners, Blur my Shell profile, GlideDock config | done |
-| M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | in progress |
-| M4 | Dynamic Island | all activities in 4.5, animations, settings schema | XL |
+| M3 | Menu bar | CC integration, our extension skeleton, logo menu, app name, top-bar arrangement, disabling replaced Kali extensions | done |
+| M4 | Dynamic Island | all activities in 4.5, animations, settings schema | in progress: core, recording, VPN, media, OSD done; timer, battery, notifications, split bubble to do |
 | M5 | Rust | `mackalid` + `mackali-settings` | XL |
 | M6 | Extras and release | ⌘ shortcuts, GDM, CI/release builds, docs, CHANGELOG, website update (`website` branch), v2.0.0 tag | M |
 
@@ -345,5 +345,18 @@ M3 notes (as built):
   `enabled-extensions`, so it works when the shell isn't running.
 - Spotlight stays on Control Center's default Alt+Space: Super+Space is GNOME's input-source switch, so
   Cmd+Space comes with the opt-in ⌘ shortcuts (M6).
+
+M4 notes (as built so far):
+- `island/island.js`: the pill sits in `Main.panel._centerBox`. It shows the highest-priority active
+  activity, eases its width to the new content (EASE_OUT_BACK, so GNOME's reduce-animations setting
+  applies) and opens a card that grows out of the pill on click. Escape or a click elsewhere closes the card.
+- `island/activities.js`:
+  - recording (`Main.screenshotUI`, red dot, timer, stop);
+  - VPN (libnm: NM VPNs, WireGuard and plain tun/tap such as openvpn's `tun0`, shown for 4 s on connect
+    or disconnect, with the tunnel list and copy-IP button behind the idle pill);
+  - media (MPRIS: artwork, animated bars, card with title, artist and controls);
+  - OSD (takes over `OsdWindowManager._showOsdWindow` on the primary monitor and hands it back on disable).
+- `NM.Device` has its own `disconnect()` that takes the device offline. Signal handlers on NM objects are
+  always removed with `GObject.signal_handler_disconnect`, and a test guards this.
 
 Each milestone ends with a commit on `v2.0.0`, the test suite passing, and a check on the real desktop.

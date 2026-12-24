@@ -30,13 +30,15 @@ export default class PreviewHelper extends Extension {
             // Move the pointer once the overview animation is over, then give the app time to repaint
             this._move = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200, () => {
                 this._move = 0;
+                this._runEval();
                 if (hasPointer) {
                     const rect = relative ? global.display.focus_window?.get_frame_rect() : null;
                     this._movePointer(pointer[0] + (rect?.x ?? 0), pointer[1] + (rect?.y ?? 0));
                 }
                 return GLib.SOURCE_REMOVE;
             });
-            this._shot = GLib.timeout_add(GLib.PRIORITY_DEFAULT, hasPointer ? 2500 : 1500, () => {
+            const late = hasPointer || Boolean(GLib.getenv('MACKALI_PREVIEW_EVAL'));
+            this._shot = GLib.timeout_add(GLib.PRIORITY_DEFAULT, late ? 2500 : 1500, () => {
                 this._shot = 0;
                 this._capture(out);
                 return GLib.SOURCE_REMOVE;
@@ -56,18 +58,21 @@ export default class PreviewHelper extends Extension {
         this._pointer.notify_relative_motion(GLib.get_monotonic_time(), 2, 0);
     }
 
-    _capture(out) {
-        // Test-only debugging: evaluate MACKALI_PREVIEW_EVAL inside the preview shell
+    // Test-only debugging: evaluate MACKALI_PREVIEW_EVAL inside the preview shell
+    _runEval() {
         const code = GLib.getenv('MACKALI_PREVIEW_EVAL');
-        if (code) {
-            try {
-                // eslint-disable-next-line no-new-func
-                const result = new Function('Main', 'global', code)(Main, global);
-                console.warn(`MACKALI_PREVIEW_EVAL ${JSON.stringify(result)}`);
-            } catch (e) {
-                console.warn(`MACKALI_PREVIEW_EVAL_ERROR ${e}`);
-            }
+        if (!code)
+            return;
+        try {
+            // eslint-disable-next-line no-new-func
+            const result = new Function('Main', 'global', code)(Main, global);
+            console.warn(`MACKALI_PREVIEW_EVAL ${JSON.stringify(result)}`);
+        } catch (e) {
+            console.warn(`MACKALI_PREVIEW_EVAL_ERROR ${e}`);
         }
+    }
+
+    _capture(out) {
         try {
             const file = Gio.File.new_for_path(out);
             const stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);

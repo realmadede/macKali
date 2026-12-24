@@ -17,5 +17,29 @@
       <default>'Files'</default>
       <summary>Name shown when no app is focused (the Finder role on macOS)</summary>
     </key>
+    <key name="island-enabled" type="b">
+      <default>true</default>
+      <summary>Show the Dynamic Island in the centre of the menu bar</summary>
+    </key>
+    <key name="island-idle-pill" type="b">
+      <default>true</default>
+      <summary>Show a slim pill when nothing is happening (off: hide it until there is an activity)</summary>
+    </key>
+    <key name="island-media" type="b">
+      <default>true</default>
+      <summary>Show playing media (MPRIS) in the island</summary>
+    </key>
+    <key name="island-osd" type="b">
+      <default>true</default>
+      <summary>Show volume and brightness changes in the island instead of GNOME's on-screen popup</summary>
+    </key>
+    <key name="island-recording" type="b">
+      <default>true</default>
+      <summary>Show screen recording with a timer and a stop button</summary>
+    </key>
+    <key name="island-vpn" type="b">
+      <default>true</default>
+      <summary>Show VPN / tunnel connects and disconnects with the tunnel IP</summary>
+    </key>
   </schema>
 </schemalist>

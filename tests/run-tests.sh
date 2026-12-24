@@ -703,6 +703,31 @@ test_logo_provider() {
 }
 run_test "v2: Menu-bar logo is derived locally from the Kali emblem and removed on uninstall" test_logo_provider
 
+test_shell_extension_static() {
+  local dir="$REPO_ROOT/shell-extension/mackali-shell@realmadede.github.io" f
+  [ "$(jq -r .uuid "$dir/metadata.json")" = "mackali-shell@realmadede.github.io" ] || return 1
+  jq -e '."shell-version" | index("50")' "$dir/metadata.json" >/dev/null || return 1
+  [ -f "$dir/stylesheet.css" ] || return 1
+  if command -v glib-compile-schemas >/dev/null; then
+    glib-compile-schemas --strict --dry-run "$dir/schemas" || return 1
+  fi
+  # Every module parses as an ES module (GNOME Shell 45+ extensions are ESM)
+  if command -v node >/dev/null; then
+    while IFS= read -r f; do
+      node --input-type=module --check < "$f" 2>/dev/null || { echo "syntax error in $f"; return 1; }
+    done < <(find "$dir" -name '*.js')
+  fi
+  # NetworkManager objects shadow GObject's disconnect(); signal ids must go through GObject
+  ! grep -nE '(_client|\[d, id\]\) => d)\.disconnect\(' "$dir/island/activities.js" || return 1
+  # No settings key is read that the schema does not define
+  local key
+  while IFS= read -r key; do
+    grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
+  done < <(grep -rhoE "'(show|hide|island|desktop)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
+  return 0
+}
+run_test "v2: macKali Shell extension metadata, schema, ES module syntax and settings keys" test_shell_extension_static
+
 # Test 10: Isolated Backup and Restore
 test_backup_restore() {
   local backup_dest="$SANDBOX/backup_test"

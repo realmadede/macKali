@@ -25,7 +25,7 @@
   "known_conflicts": [
     "dash-to-dock corner radius styling conflict (requires corner radius matching in settings)"
   ],
-  "installation_status": "planned",
+  "installation_status": "installed",
   "license": "GPL-3.0-or-later",
   "wayland_compatible": true,
   "ego_pk": 3193,

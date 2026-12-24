@@ -1,7 +1,7 @@
 [org/gnome/desktop/interface]
 cursor-theme='WhiteSur-cursors'
 cursor-size=24
-icon-theme='WhiteSur-Icons'
+icon-theme='WhiteSur-dark'
 gtk-theme='WhiteSur-Dark'
 color-scheme='prefer-dark'
 font-antialiasing='rgba'

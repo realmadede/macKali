@@ -1,290 +1,152 @@
-/**
- * macKali Showcase Website Interactive Logic
- * Handles theming, clipboard copying with fallback, mobile navigation, FAQ accordion, and asset viewers.
- */
-
 (function () {
   'use strict';
 
-  // --------------------------------------------------------------------------
-  // Theme Management (Dark Mode Default with Light Mode Toggle)
-  // --------------------------------------------------------------------------
   const THEME_KEY = 'mackali-theme';
-  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-
-  function safeGetTheme() {
-    try {
-      return localStorage.getItem(THEME_KEY);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function safeSetTheme(theme) {
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch (e) {}
-  }
-
-  function updateThemeToggleLabel(isLight) {
-    const themeToggleBtn = document.getElementById('theme-toggle-btn');
-    if (!themeToggleBtn) return;
-    themeToggleBtn.setAttribute('aria-label', isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode');
-    themeToggleBtn.setAttribute('title', isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode');
-    themeToggleBtn.innerHTML = isLight
-      ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`
-      : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`;
-  }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  const themeBtn = document.getElementById('theme-toggle-btn');
 
   function applyTheme(theme) {
-    const isLight = (theme === 'light');
-    document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', isLight ? '#fbf9f5' : '#0d0e12');
+    const light = theme === 'light';
+    document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
+    if (metaTheme) metaTheme.setAttribute('content', light ? '#fafaf9' : '#0b0c0f');
+    if (themeBtn) {
+      themeBtn.textContent = light ? '☾' : '☀';
+      themeBtn.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
     }
-    updateThemeToggleLabel(isLight);
   }
 
-  // Initialize theme: Default to 'light'
-  const savedTheme = safeGetTheme();
-  const initialTheme = (savedTheme === 'dark') ? 'dark' : 'light';
-  applyTheme(initialTheme);
+  let initial = 'dark';
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark') initial = saved;
+  } catch (e) {}
+  applyTheme(initial);
 
-  // Delegated theme toggle listener (guarantees click capture)
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('#theme-toggle-btn');
-    if (!btn) return;
-    e.preventDefault();
-    const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
-    const nextTheme = (currentTheme === 'dark') ? 'light' : 'dark';
-    safeSetTheme(nextTheme);
-    applyTheme(nextTheme);
-  });
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+      applyTheme(next);
+    });
+  }
 
-  // --------------------------------------------------------------------------
-  // Mobile Navigation Menu (with Click-Outside and Escape)
-  // --------------------------------------------------------------------------
-  const mobileToggleBtn = document.getElementById('mobile-toggle-btn');
-  const navLinks = document.getElementById('nav-links');
-
-  if (mobileToggleBtn && navLinks) {
-    mobileToggleBtn.addEventListener('click', function (e) {
+  // Mobile nav
+  const mobileBtn = document.getElementById('mobile-toggle-btn');
+  const nav = document.getElementById('nav-links');
+  if (mobileBtn && nav) {
+    mobileBtn.addEventListener('click', function (e) {
       e.stopPropagation();
-      const isExpanded = mobileToggleBtn.getAttribute('aria-expanded') === 'true';
-      mobileToggleBtn.setAttribute('aria-expanded', !isExpanded);
-      navLinks.classList.toggle('active');
+      const open = nav.classList.toggle('active');
+      mobileBtn.setAttribute('aria-expanded', String(open));
     });
-
-    // Close mobile menu when clicking a link
-    navLinks.querySelectorAll('a').forEach(function (link) {
-      link.addEventListener('click', function () {
-        navLinks.classList.remove('active');
-        mobileToggleBtn.setAttribute('aria-expanded', 'false');
+    nav.querySelectorAll('a').forEach(function (a) {
+      a.addEventListener('click', function () {
+        nav.classList.remove('active');
+        mobileBtn.setAttribute('aria-expanded', 'false');
       });
     });
-
-    // Close on click outside
     document.addEventListener('click', function (e) {
-      if (navLinks.classList.contains('active') && !navLinks.contains(e.target) && e.target !== mobileToggleBtn) {
-        navLinks.classList.remove('active');
-        mobileToggleBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
-
-    // Close on Escape key
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && navLinks.classList.contains('active')) {
-        navLinks.classList.remove('active');
-        mobileToggleBtn.setAttribute('aria-expanded', 'false');
-        mobileToggleBtn.focus();
+      if (nav.classList.contains('active') && !nav.contains(e.target) && e.target !== mobileBtn) {
+        nav.classList.remove('active');
+        mobileBtn.setAttribute('aria-expanded', 'false');
       }
     });
   }
 
-  // --------------------------------------------------------------------------
-  // Accessible Copy to Clipboard with Fallback
-  // --------------------------------------------------------------------------
-  const copyButtons = document.querySelectorAll('.copy-btn, .btn-copy, .btn-sm-copy');
-
-  copyButtons.forEach(function (btn) {
+  // Hero Dark / Light desktop screenshot toggle
+  const heroImg = document.getElementById('hero-img');
+  const heroCaption = document.getElementById('hero-caption');
+  document.querySelectorAll('[data-hero-mode]').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      const targetId = btn.getAttribute('data-target');
-      const targetEl = document.getElementById(targetId);
-      if (!targetEl) return;
-
-      const textToCopy = targetEl.innerText || targetEl.textContent;
-
-      function onCopySuccess() {
-        btn.classList.add('copied');
-        const originalHtml = btn.innerHTML;
-        btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg> Copied!`;
-
-        const liveRegion = document.getElementById('a11y-live-region');
-        if (liveRegion) {
-          liveRegion.textContent = 'Command copied to clipboard successfully.';
-        }
-
-        setTimeout(function () {
-          btn.classList.remove('copied');
-          btn.innerHTML = originalHtml;
-          if (liveRegion) {
-            liveRegion.textContent = '';
-          }
-        }, 2500);
-      }
-
-      function onCopyFailure() {
-        if (window.getSelection && document.createRange) {
-          const range = document.createRange();
-          range.selectNodeContents(targetEl);
-          const selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        }
-        btn.innerText = 'Press Ctrl+C';
-        setTimeout(function () {
-          btn.innerText = 'Copy';
-        }, 3000);
-      }
-
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(textToCopy.trim())
-          .then(onCopySuccess)
-          .catch(function () {
-            fallbackCopy(textToCopy, onCopySuccess, onCopyFailure);
-          });
-      } else {
-        fallbackCopy(textToCopy, onCopySuccess, onCopyFailure);
-      }
-    });
-  });
-
-  function fallbackCopy(text, onSuccess, onFailure) {
-    try {
-      const textArea = document.createElement('textarea');
-      textArea.value = text.trim();
-      textArea.style.position = 'fixed';
-      textArea.style.top = '-9999px';
-      textArea.style.left = '-9999px';
-      textArea.setAttribute('readonly', '');
-      document.body.appendChild(textArea);
-      textArea.select();
-      const successful = document.execCommand('copy');
-      document.body.removeChild(textArea);
-      if (successful) {
-        onSuccess();
-      } else {
-        onFailure();
-      }
-    } catch (err) {
-      onFailure();
-    }
-  }
-
-  // --------------------------------------------------------------------------
-  // Wallpaper Showcase Switcher (4K Light Sunrise / 4K Dark Midnight)
-  // --------------------------------------------------------------------------
-  function switchWallpaper(variant) {
-    const wallpaperImg = document.getElementById('showcase-wallpaper-img');
-    const wallpaperCaption = document.getElementById('showcase-wallpaper-caption');
-    const allBtns = document.querySelectorAll('.segment-pill-btn, .segment-btn');
-
-    allBtns.forEach(function (b) {
-      if (b.getAttribute('data-variant') === variant) {
-        b.classList.add('active');
-        b.setAttribute('aria-selected', 'true');
-      } else {
-        b.classList.remove('active');
-        b.setAttribute('aria-selected', 'false');
-      }
-    });
-
-    if (wallpaperImg) {
-      wallpaperImg.style.opacity = '0.35';
-      setTimeout(function () {
-        if (variant === 'light') {
-          wallpaperImg.src = 'assets/macOS-macKali-Light.png';
-          wallpaperImg.onerror = function () {
-            this.onerror = null;
-            this.src = '../themes/wallpapers/macOS-macKali-Light.png';
-          };
-          wallpaperImg.alt = 'macKali 4K UHD Light Mode Sunrise Abstract Wallpaper Preview';
-          if (wallpaperCaption) {
-            wallpaperCaption.textContent = 'macOS-macKali-Light.png • 3840×2160 UHD • Dynamic Sunrise Abstract';
-          }
-        } else {
-          wallpaperImg.src = 'assets/macOS-macKali-Dark.png';
-          wallpaperImg.onerror = function () {
-            this.onerror = null;
-            this.src = '../themes/wallpapers/macOS-macKali-Dark.png';
-          };
-          wallpaperImg.alt = 'macKali 4K UHD Dark Mode Midnight Abstract Wallpaper Preview';
-          if (wallpaperCaption) {
-            wallpaperCaption.textContent = 'macOS-macKali-Dark.png • 3840×2160 UHD • Dynamic Midnight Abstract';
-          }
-        }
-        wallpaperImg.style.opacity = '1';
-      }, 100);
-    }
-  }
-
-  // Delegated click handler for wallpaper preview switcher
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('.segment-pill-btn, .segment-btn');
-    if (!btn) return;
-    const variant = btn.getAttribute('data-variant');
-    if (variant) {
-      e.preventDefault();
-      switchWallpaper(variant);
-    }
-  });
-
-  // --------------------------------------------------------------------------
-  // FAQ Accordion Interaction
-  // --------------------------------------------------------------------------
-  const faqCards = document.querySelectorAll('.faq-card');
-  faqCards.forEach(function (card) {
-    const trigger = card.querySelector('.faq-question');
-    if (!trigger) return;
-    trigger.addEventListener('click', function () {
-      const isOpen = card.classList.contains('open');
-      // Close other cards for clean accordion feel
-      faqCards.forEach(function (c) {
-        c.classList.remove('open');
-        const t = c.querySelector('.faq-question');
-        if (t) t.setAttribute('aria-expanded', 'false');
+      const mode = btn.getAttribute('data-hero-mode');
+      document.querySelectorAll('[data-hero-mode]').forEach(function (b) {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
       });
-      if (!isOpen) {
-        card.classList.add('open');
-        trigger.setAttribute('aria-expanded', 'true');
+      if (heroImg) {
+        heroImg.src = mode === 'light' ? 'assets/desktop-light.png' : 'assets/desktop-dark.png';
+      }
+      if (heroCaption) {
+        heroCaption.textContent = mode === 'light'
+          ? 'Kali Linux GNOME 50 · Light mode'
+          : 'Kali Linux GNOME 50 · Dark mode';
       }
     });
   });
 
-  // --------------------------------------------------------------------------
-  // macOS-Inspired System Preloader
-  // --------------------------------------------------------------------------
-  function dismissPreloader() {
-    var preloader = document.getElementById('system-preloader');
-    if (!preloader || preloader.classList.contains('loaded')) return;
-
-    preloader.classList.add('loaded');
-    setTimeout(function () {
-      if (preloader.parentNode) {
-        preloader.parentNode.removeChild(preloader);
-      }
-    }, 600);
-  }
-
-  // Dismiss on window complete load or safe fallback
-  if (document.readyState === 'complete') {
-    setTimeout(dismissPreloader, 350);
-  } else {
-    window.addEventListener('load', function () {
-      setTimeout(dismissPreloader, 300);
+  // Install method tabs
+  document.querySelectorAll('[data-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const id = btn.getAttribute('data-tab');
+      document.querySelectorAll('[data-tab]').forEach(function (b) {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('[data-pane]').forEach(function (pane) {
+        pane.classList.toggle('active', pane.getAttribute('data-pane') === id);
+      });
     });
-    // Fallback maximum display time so users are never blocked
-    setTimeout(dismissPreloader, 1400);
+  });
+
+  // Copy buttons
+  document.querySelectorAll('.copy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const el = document.getElementById(btn.getAttribute('data-target'));
+      if (!el) return;
+      const text = el.textContent.trim();
+      const done = function () {
+        const prev = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = prev; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(fallback);
+      } else {
+        fallback();
+      }
+      function fallback() {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        done();
+      }
+    });
+  });
+
+  // Screenshot lightbox
+  const lb = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lightbox-img');
+  const lbCap = document.getElementById('lightbox-caption');
+  const lbClose = document.getElementById('lightbox-close');
+
+  function closeLightbox() {
+    if (lb) lb.hidden = true;
   }
 
+  document.querySelectorAll('[data-lightbox]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (!lb || !lbImg) return;
+      lbImg.src = btn.getAttribute('data-lightbox');
+      lbImg.alt = btn.getAttribute('data-caption') || '';
+      if (lbCap) lbCap.textContent = btn.getAttribute('data-caption') || '';
+      lb.hidden = false;
+    });
+  });
+
+  if (lbClose) lbClose.addEventListener('click', closeLightbox);
+  if (lb) {
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb) closeLightbox();
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && lb && !lb.hidden) closeLightbox();
+  });
 })();

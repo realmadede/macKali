@@ -1,1171 +1,324 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>macKali — A macOS-inspired desktop. The power of Kali Linux.</title>
-  <meta name="description" content="Open-source macOS-inspired desktop appearance customization for Kali Linux GNOME. Dynamic compatibility, interactive setup wizard, and non-destructive styling.">
-  <meta name="keywords" content="Kali Linux, GNOME Shell, macOS Tahoe theme, MacTahoe, Dynamic Island, GlideDock, Control Center, desktop customization, open source">
-  <meta name="theme-color" content="#fbf9f5">
+  <title>macKali — macOS look and feel for Kali GNOME</title>
+  <meta name="description" content="Menu bar, Dynamic Island, Control Center, GlideDock, circular traffic lights, and a GTK4 Settings app for Kali Linux GNOME. Rootless by default.">
+  <meta name="theme-color" content="#0b0c0f">
   <link rel="canonical" href="https://mackali.madede.workers.dev/">
   <meta name="google-site-verification" content="googleba0b552605fc629e">
 
-  <!-- Open Graph / Social Media -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mackali.madede.workers.dev/">
-  <meta property="og:title" content="macKali — A macOS-inspired desktop. The power of Kali Linux.">
-  <meta property="og:description" content="Transform GNOME on Kali Linux with modular appearance customization, an interactive terminal wizard, and compatibility-aware GNOME extension management.">
+  <meta property="og:title" content="macKali — macOS look and feel for Kali GNOME">
+  <meta property="og:description" content="Menu bar, Dynamic Island, Control Center, GlideDock, circular traffic lights, and a GTK4 Settings app for Kali Linux GNOME.">
   <meta property="og:image" content="assets/desktop-dark.png">
 
-  <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:url" content="https://mackali.madede.workers.dev/">
-  <meta name="twitter:title" content="macKali — A macOS-inspired desktop. The power of Kali Linux.">
-  <meta name="twitter:description" content="Transform GNOME on Kali Linux with modular appearance customization, an interactive terminal wizard, and compatibility-aware GNOME extension management.">
+  <meta name="twitter:title" content="macKali — macOS look and feel for Kali GNOME">
+  <meta name="twitter:description" content="Menu bar, Dynamic Island, Control Center, GlideDock, circular traffic lights, and a GTK4 Settings app for Kali Linux GNOME.">
   <meta name="twitter:image" content="assets/desktop-dark.png">
 
-  <!-- Sofia Sans Google Font -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:ital,wght@0,300..900;1,300..900&display=swap" rel="stylesheet">
-
-  <!-- Favicon & Stylesheet -->
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261016d">
-
-  <!-- Immediate Theme Initializer (prevents theme flash on preloader) -->
+  <link rel="stylesheet" href="styles.css?v=20261225">
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem('mackali-theme');
-        if (saved === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        } else if (saved === 'light') {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
+        var t = localStorage.getItem('mackali-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
       } catch (e) {}
     })();
   </script>
 </head>
 <body>
-  <!-- macOS-Inspired System Preloader / Loading Screen -->
-  <div id="system-preloader" class="system-preloader" aria-hidden="true" role="status" aria-label="Loading macKali portal">
-    <div class="preloader-content">
-      <div class="preloader-logo-wrap">
-        <img src="favicon.svg" alt="macKali Logo" class="preloader-logo" width="64" height="64">
-        <div class="preloader-glow"></div>
-      </div>
-      <div class="preloader-bar-wrap" aria-hidden="true">
-        <div id="preloader-progress-bar" class="preloader-bar"></div>
-      </div>
-      <div class="preloader-status-text" id="preloader-status">Loading macKali…</div>
-    </div>
-  </div>
+  <a href="#main" class="skip-link">Skip to content</a>
 
-  <!-- Accessibility Skip Link -->
-  <a href="#main-content" class="skip-link">Skip to main content</a>
-  <div id="a11y-live-region" aria-live="polite" style="position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden;"></div>
-
-  <!-- Craft-Style Floating Pill Navigation -->
-  <div class="nav-outer-wrap">
-    <header class="site-nav-pill">
-      <a href="index.html" class="brand" aria-label="macKali Home">
-        <img src="favicon.svg" alt="macKali logo" class="brand-icon" width="28" height="28">
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="index.html" class="brand">
+        <img src="favicon.svg" alt="" width="22" height="22">
         <span>macKali</span>
+        <span class="ver">v2.0</span>
       </a>
 
-      <nav aria-label="Main Navigation">
-        <ul id="nav-links" class="nav-links">
-          <li><a href="#capabilities" class="nav-link">Capabilities</a></li>
-          <li><a href="#showcase" class="nav-link">Showcase</a></li>
-          <li><a href="#presets" class="nav-link">Presets</a></li>
-          <li><a href="#compatibility" class="nav-link">Compatibility</a></li>
-          <li><a href="#app-setup" class="nav-link">App Setup</a></li>
-          <li><a href="#installation" class="nav-link">Install</a></li>
-          <li><a href="https://github.com/realmadede/macKali/releases" class="nav-link" target="_blank" rel="noopener noreferrer">Releases</a></li>
-          <li><a href="#faq" class="nav-link">FAQ</a></li>
-          <li><a href="#docs" class="nav-link">Docs</a></li>
-        </ul>
+      <nav class="nav" id="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/realmadede/macKali/releases" target="_blank" rel="noopener noreferrer">Releases</a>
       </nav>
 
-      <div class="nav-actions">
-        <button id="theme-toggle-btn" class="btn-icon" aria-label="Switch to Dark Mode" title="Switch to Dark Mode">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-        </button>
-        <a href="https://github.com/realmadede/macKali" class="btn-pill-cta" target="_blank" rel="noopener noreferrer" aria-label="Explore macKali on GitHub">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-          <span>GitHub</span>
-        </a>
-        <button id="mobile-toggle-btn" class="mobile-menu-btn" aria-label="Toggle Mobile Menu" aria-expanded="false">
-          ☰
-        </button>
+      <div class="topbar-actions">
+        <button id="theme-toggle-btn" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle color theme"></button>
+        <a href="https://github.com/realmadede/macKali" class="gh-link" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button id="mobile-toggle-btn" class="icon-btn mobile-only" type="button" aria-label="Menu" aria-expanded="false">☰</button>
       </div>
-    </header>
-  </div>
+    </div>
+  </header>
 
-  <!-- Main Content -->
-  <main id="main-content">
-    <!-- Hero Section -->
-    <section class="hero-section">
-      <div class="container">
-        <div class="hero-pill-badge" style="gap: 8px;">
-          <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: var(--success);"></span>
-          <strong>macKali v2.0.0</strong> • MacTahoe Look • Dynamic Island • Native GTK4 Settings App
-        </div>
-        <h1 class="hero-title">
-          A macOS-inspired desktop.<br>
-          The power of Kali Linux.
-        </h1>
-        <p class="hero-subtitle">
-          Transform Kali Linux GNOME into a macOS Tahoe desktop with a Mac menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native Rust GTK4 Settings app — rootless by default.
-        </p>
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap">
+        <div class="hero-copy">
+          <h1>macOS look and feel<br>for Kali GNOME.</h1>
+          <p class="lead">
+            A Mac menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native GTK4 Settings app. Rootless by default, backed up before every change, and never touches your Kali tools.
+          </p>
 
-        <!-- Installation Timing & Safety Metrics -->
-        <div style="display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 22px; font-size: 0.88rem; color: var(--text-muted);">
-          <span style="display: inline-flex; align-items: center; gap: 5px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-            <strong>~15-30s Full Install</strong>
-          </span>
-          <span style="color: var(--border-medium);">•</span>
-          <span style="display: inline-flex; align-items: center; gap: 5px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            <strong>~2s Cursors Only</strong>
-          </span>
-          <span style="color: var(--border-medium);">•</span>
-          <span style="display: inline-flex; align-items: center; gap: 5px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-            <strong>100% Rootless &amp; Safe</strong>
-          </span>
-          <span style="color: var(--border-medium);">•</span>
-          <span style="display: inline-flex; align-items: center; gap: 5px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>
-            <strong>~1s Instant Rollback</strong>
-          </span>
-        </div>
-
-        <div class="hero-actions">
-          <a href="#installation" class="btn-lg-primary">
-            <span>Get Started</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-          </a>
-          <a href="https://github.com/realmadede/macKali" class="btn-lg-secondary" target="_blank" rel="noopener noreferrer">
-            <span>Explore on GitHub</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-          </a>
-        </div>
-
-        <div class="hero-quick-command">
-          <code id="hero-quick-cmd" class="hero-quick-code">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
-          <button class="btn-sm-copy" data-target="hero-quick-cmd" aria-label="Copy quick installation command">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-            <span class="copy-label">Copy</span>
-          </button>
-        </div>
-
-        <!-- Fully Responsive Terminal Window Mockup (Wraps Flawlessly on All Devices) -->
-        <div class="terminal-window">
-          <div class="terminal-topbar">
-            <div class="traffic-dots">
-              <span class="dot dot-red"></span>
-              <span class="dot dot-yellow"></span>
-              <span class="dot dot-green"></span>
-            </div>
-            <span class="terminal-title">macKali Interactive Terminal Setup Wizard</span>
-            <span style="width: 44px;"></span>
+          <div class="cmd-box">
+            <code id="hero-cmd">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
+            <button class="copy-btn" type="button" data-target="hero-cmd">Copy</button>
           </div>
 
-          <div class="terminal-content">
-            <div class="term-card-row">
-              <div>
-                <strong>Environment:</strong> Kali Linux Rolling • Dynamic GNOME Shell Detection • Wayland / X11
-              </div>
-              <span class="term-tag tag-ready">Ready</span>
-            </div>
+          <div class="hero-meta">
+            <a href="#install">Release tarball &amp; v1 upgrade</a>
+            <span>·</span>
+            <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md" target="_blank" rel="noopener noreferrer">Dynamic Island guide</a>
+            <span>·</span>
+            <span>Kali Rolling · GNOME 50 Wayland · GPL-3.0</span>
+          </div>
+        </div>
 
-            <div class="term-card-row">
-              <div>
-                <strong>Profile:</strong> macKali v2 Default (MacTahoe + Light/Dark Daemon)
-              </div>
-              <span class="term-tag tag-ready">v2.0.0</span>
+        <div class="hero-stage">
+          <div class="stage-bar">
+            <span class="stage-caption" id="hero-caption">Kali Linux GNOME 50 · Dark mode</span>
+            <div class="seg" role="tablist" aria-label="Desktop appearance preview">
+              <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-hero-mode="dark">Dark</button>
+              <button type="button" class="seg-btn" role="tab" aria-selected="false" data-hero-mode="light">Light</button>
             </div>
+          </div>
+          <img
+            id="hero-img"
+            src="assets/desktop-dark.png"
+            alt="macKali v2 desktop on Kali Linux GNOME showing the menu bar, Dynamic Island, and GlideDock"
+            class="hero-shot"
+            width="1920"
+            height="1080"
+          >
+        </div>
+      </div>
+    </section>
 
-            <div class="term-card-row">
-              <div>
-                <strong>Settings App:</strong> macKali Settings (Rust + GTK4/libadwaita)
-              </div>
-              <span class="term-tag tag-verified">Included</span>
-            </div>
+    <!-- Features -->
+    <section id="features" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>What it changes — and what it leaves alone</h2>
+          <p>Everything lives in <code>~/.local</code>, <code>~/.config</code>, and user <code>dconf</code>. Your pentest tools, APT packages, and pinned dock apps stay untouched.</p>
+        </div>
 
-            <div style="margin: 18px 0 12px; display: flex; flex-direction: column; gap: 8px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• MacTahoe GTK, Libadwaita, Icons, Cursors &amp; Circular Traffic Lights</span>
-                <span class="term-tag tag-ready">Default On</span>
-              </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• Mac Menu Bar + Dynamic Island (VPN, Listeners, Media, Tabs)</span>
-                <span class="term-tag tag-verified">Bundled</span>
-              </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• GlideDock (Magnifying macOS dock) &amp; Control Center + Spotlight</span>
-                <span class="term-tag tag-verified">Pinned &amp; Verified</span>
-              </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• Blur My Shell, Rounded Corners &amp; Magic Lamp Minimize</span>
-                <span class="term-tag tag-verified">Verified Compatible</span>
-              </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <span>• Liquid Glass &amp; MacTahoe GDM Login Screen</span>
-                <span class="term-tag tag-optin">Optional Opt-In</span>
-              </div>
-            </div>
+        <div class="feature-list">
+          <div class="feature-item">
+            <h3>Menu bar &amp; Dynamic Island</h3>
+            <p>
+              Logo menu and focused app name on the left; Dynamic Island in the center for VPN/<code>tun0</code>, reverse-shell listeners (<code>nc</code>, <code>socat</code>, <code>pwncat</code>, Metasploit), media, downloads, screenshots, timer, system monitor, and memory-only clipboard history. Disable the island and clipboard history automatically moves to a menu bar icon (<code>Super+Shift+V</code>).
+            </p>
+          </div>
 
-            <div style="border-top: 1px solid var(--border-light); padding-top: 14px; font-size: 0.84rem; color: var(--text-muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-              <span>Safety Backup: Enabled (~/.config/macKali/backups)</span>
-              <span style="color: var(--accent-blue); font-weight: 700;">Zero root required</span>
-            </div>
+          <div class="feature-item">
+            <h3>MacTahoe look &amp; auto Light/Dark</h3>
+            <p>
+              Pinned MacTahoe GTK3, GTK4/libadwaita, icons, cursors, and GNOME Shell themes, kept in sync by <code>mackalid</code> (a small Rust user service). WhiteSur stays available in Settings. SF Pro and SF Mono download straight from Apple on your machine and are never redistributed.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Circular traffic lights everywhere</h3>
+            <p>
+              14px red, yellow, and green circles with a soft hover glow and no glyphs inside — matching across GTK3 (including GNOME Terminal and maximized windows), GTK4/libadwaita, and Firefox. Switch left or right anytime in Settings.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>GlideDock &amp; Control Center</h3>
+            <p>
+              Magnifying bottom dock via GlideDock (keeping your pinned Kali apps), paired with Control Center pinned to the top-right corner, Notification Center, and Spotlight on <code>Alt+Space</code>.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>macKali Settings app</h3>
+            <p>
+              A native Rust + GTK4/libadwaita window to toggle Light/Dark, theme family, GTK4 theming, Liquid Glass, menu bar auto-hide, every Dynamic Island activity, animations, fonts &amp; sounds, opt-in GDM login screen, backups, and uninstall — live without editing config files.
+            </p>
+          </div>
+
+          <div class="feature-item">
+            <h3>Safe rollback &amp; opt-in extras</h3>
+            <p>
+              Every install takes a timestamped backup first. <code>--dry-run</code> writes zero files and changes zero settings. Heavy or root extras — Liquid Glass, Wobbly Windows, Desktop Cube, GDM login screen, and ⌘ shortcuts — stay off unless you opt in.
+            </p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Capabilities Section (Craft Bento Grid) -->
-    <section id="capabilities" class="section section-subtle">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">Modular Architecture</p>
-          <h2 class="section-title">Engineered for Kali Linux GNOME</h2>
-          <p class="section-desc">
-            macKali decouples visual styling from system packages, giving you complete macOS elegance without modifying Kali penetration testing tools or core services.
-          </p>
+    <!-- Screenshots -->
+    <section id="screenshots" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Screenshots</h2>
+          <p>Captured directly from Kali Linux GNOME 50 on Wayland. Click any image to inspect full size.</p>
         </div>
 
-        <div class="cards-grid">
-          <!-- Card 1: Appearance (Span 7) -->
-          <article class="craft-card card-span-7">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-            </div>
-            <h3 class="card-title">MacTahoe Look &amp; Circular Traffic Lights</h3>
-            <p class="card-body-text">
-              Automatic Light and Dark switching powered by <code>mackalid</code> (Rust), pinned MacTahoe GTK3/GTK4/libadwaita themes, bundled 4K Day/Night wallpapers, automatic SF Pro &amp; SF Mono font setup, and exact 14px circular traffic lights across GTK3 (Terminal), GTK4, and Firefox.
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item">MacTahoe themes, icons &amp; cursors (WhiteSur switchable in Settings)</li>
-              <li class="feature-bullet-item">Exact 14px circular traffic lights with hover glow and no glyphs</li>
-              <li class="feature-bullet-item">SF Pro &amp; SF Mono fetched directly from Apple (never redistributed)</li>
-            </ul>
-          </article>
+        <div class="shot-grid">
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox="assets/control-center.png" data-caption="Control Center and Notification Center">
+              <img src="assets/control-center.png" alt="macKali Control Center in dark mode" loading="lazy">
+            </button>
+            <figcaption>Control Center</figcaption>
+          </figure>
 
-          <!-- Card 2: macOS Dock & Control Center (Span 5) -->
-          <article class="craft-card card-span-5">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="16" width="20" height="5" rx="2"></rect><line x1="6" y1="18.5" x2="6.01" y2="18.5"></line><line x1="10" y1="18.5" x2="10.01" y2="18.5"></line><line x1="14" y1="18.5" x2="14.01" y2="18.5"></line></svg>
-            </div>
-            <h3 class="card-title">GlideDock &amp; Control Center</h3>
-            <p class="card-body-text">
-              Magnifying bottom dock with running indicators and intellihide (preserving all pinned Kali security tools), paired with macOS Control Center, Notification Center, and Spotlight (<code>Alt+Space</code>).
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item">GlideDock with magnification &amp; Kali launcher preservation</li>
-              <li class="feature-bullet-item">Control Center pinned to the far-right corner + Spotlight</li>
-            </ul>
-          </article>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox="assets/desktop-light.png" data-caption="Light mode with automatic MacTahoe theme switching">
+              <img src="assets/desktop-light.png" alt="macKali Light mode desktop" loading="lazy">
+            </button>
+            <figcaption>Light mode</figcaption>
+          </figure>
 
-          <!-- Card 3: Dynamic Island & Menu Bar (Span 5) -->
-          <article class="craft-card card-span-5">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 9.4 7.55 4.24a1.78 1.78 0 0 0-2.5 1.55v12.42a1.78 1.78 0 0 0 2.5 1.55L16.5 14.6a1.78 1.78 0 0 0 0-3.2z"></path></svg>
-            </div>
-            <h3 class="card-title">Menu Bar &amp; Dynamic Island</h3>
-            <p class="card-body-text">
-              Custom GNOME Shell extension with logo menu, focused app menu, and a centered Dynamic Island showing VPN/<code>tun0</code>, listener callbacks, downloads, screenshots, media, timer, system monitor, and memory-only clipboard history.
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item">Auto-closes when you move the cursor away</li>
-              <li class="feature-bullet-item">Menu bar clipboard icon fallback if the island is disabled</li>
-            </ul>
-          </article>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox="assets/menu-bar.png" data-caption="Top-left logo menu with Force Quit and power actions">
+              <img src="assets/menu-bar.png" alt="macKali top-left logo menu" loading="lazy">
+            </button>
+            <figcaption>Logo menu</figcaption>
+          </figure>
 
-          <!-- Card 4: Native macKali Settings App (Span 7) -->
-          <article class="craft-card card-span-7">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
-            </div>
-            <h3 class="card-title">macKali Settings App &amp; Interactive Wizard</h3>
-            <p class="card-body-text">
-              The dedicated terminal UI adapts automatically to <code>whiptail</code>, <code>dialog</code>, or clean ANSI text mode. It performs system detection, explains compatibility per extension, offers granular component toggles, and requires explicit user confirmation before applying any changes.
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item">Safe dry-run mode and clean cancellation at any point</li>
-              <li class="feature-bullet-item">Zero sudo requirement for user customizations</li>
-            </ul>
-          </article>
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-lightbox="assets/mackali-settings.png" data-caption="Native GTK4 macKali Settings app">
+              <img src="assets/mackali-settings.png" alt="macKali Settings GTK4 app" loading="lazy">
+            </button>
+            <figcaption>macKali Settings</figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <!-- Visual Showcase Section -->
-    <section id="showcase" class="section">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">Visual Showcase</p>
-          <h2 class="section-title">Live Kali GNOME 50 Screenshots &amp; Assets</h2>
-          <p class="section-desc">
-            Real captures from Kali Linux GNOME 50 running macKali v2 — plus our bundled 4K Day/Night wallpapers and vector cursors.
-          </p>
+    <!-- Install -->
+    <section id="install" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Install or upgrade</h2>
+          <p>One profile with sensible defaults. Log out and back in once after installing so GNOME Shell loads the new extensions.</p>
         </div>
 
-        <!-- Live v2 Desktop Screenshot Gallery -->
-        <div class="showcase-block" style="margin-bottom: 28px;">
-          <div class="image-frame" style="margin-bottom: 14px;">
-            <img src="assets/desktop-dark.png" alt="macKali v2 Dark desktop on Kali Linux GNOME showing the menu bar, Dynamic Island, and GlideDock" class="showcase-wallpaper" loading="lazy">
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px;">
-            <figure style="margin: 0;">
-              <div class="image-frame"><img src="assets/control-center.png" alt="macKali v2 Control Center in Dark Mode" class="showcase-wallpaper" loading="lazy"></div>
-              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">Control Center (Dark Mode)</figcaption>
-            </figure>
-            <figure style="margin: 0;">
-              <div class="image-frame"><img src="assets/desktop-light.png" alt="macKali v2 Light Mode desktop with Control Center" class="showcase-wallpaper" loading="lazy"></div>
-              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">Light Mode Desktop &amp; Control Center</figcaption>
-            </figure>
-            <figure style="margin: 0;">
-              <div class="image-frame"><img src="assets/menu-bar.png" alt="macKali v2 top-left logo menu bar" class="showcase-wallpaper" loading="lazy"></div>
-              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">macKali Top-Left Logo Menu</figcaption>
-            </figure>
-            <figure style="margin: 0;">
-              <div class="image-frame"><img src="assets/mackali-settings.png" alt="Native GTK4 macKali Settings app with circular traffic lights" class="showcase-wallpaper" loading="lazy"></div>
-              <figcaption style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; font-weight: 600;">macKali Settings App (Rust + GTK4/libadwaita)</figcaption>
-            </figure>
-          </div>
-        </div>
-
-        <div class="showcase-block">
-          <!-- Segmented Pill Bar -->
-          <div class="segmented-pill-bar" role="tablist" aria-label="Wallpaper Variant Preview">
-            <button id="wp-btn-light" class="segment-pill-btn segment-btn active" role="tab" aria-selected="true" data-variant="light">4K Light Sunrise</button>
-            <button id="wp-btn-dark" class="segment-pill-btn segment-btn" role="tab" aria-selected="false" data-variant="dark">4K Dark Midnight</button>
+        <div class="install-panel">
+          <div class="tab-bar" role="tablist" aria-label="Installation method">
+            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="git">Git clone</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="release">Release tarball</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="upgrade">Upgrade from v1.0.0</button>
           </div>
 
-          <!-- Wallpaper Image Viewer -->
-          <div class="image-frame">
-            <img id="showcase-wallpaper-img" src="assets/macOS-macKali-Light.png" onerror="this.onerror=null; this.src='../themes/wallpapers/macOS-macKali-Light.png';" alt="macKali 4K UHD Light Mode Sunrise Abstract Wallpaper Preview" class="showcase-wallpaper" loading="lazy">
-          </div>
-
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.9rem; color: var(--text-muted);">
-            <span id="showcase-wallpaper-caption">macOS-macKali-Light.png • 3840×2160 UHD • Dynamic Sunrise Abstract</span>
-            <span style="font-weight: 700; color: var(--text-main);">Bundled 4K Asset</span>
-          </div>
-
-          <!-- Cursor Suite Row -->
-          <div class="cursor-preview-grid">
-            <div class="cursor-img-wrap">
-              <img src="assets/preview.png" onerror="this.onerror=null; this.src='../assets/preview.png';" alt="macKali WhiteSur Vector Cursor Theme Preview displaying arrows, hand pointers, resize handles, and busy spinners" loading="lazy">
+          <div class="tab-pane active" data-pane="git">
+            <div class="cmd-box">
+              <code id="cmd-git">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
+              <button class="copy-btn" type="button" data-target="cmd-git">Copy</button>
             </div>
-            <div style="flex: 2 1 320px;">
-              <h3 style="font-size: 1.3rem; font-weight: 800; margin-bottom: 8px;">WhiteSur Vector Cursor Suite</h3>
-              <p style="font-size: 0.95rem; color: var(--text-muted); line-height: 1.55; margin-bottom: 16px;">
-                Pixel-crisp macOS cursor themes rendered from scalable SVGs. Includes light and dark variants, smooth busy spinners, text selectors, and precision crosshairs designed for high-resolution displays.
-              </p>
-              <code style="font-size: 0.84rem; background: var(--bg-subtle); border: 1px solid var(--border-light); padding: 8px 12px; border-radius: var(--radius-sm); display: block; overflow-x: auto;">
-                Installed to: ~/.local/share/icons/WhiteSur-cursors
-              </code>
-            </div>
+            <p class="pane-note">Non-interactive install: <code>./install.sh --all</code> · Optional flags: <code>--with liquid-glass</code>, <code>--with gdm</code>, <code>--without blur</code>.</p>
           </div>
 
-          <!-- Authentic Disclosure Note -->
-          <aside class="authentic-note" aria-label="Authenticity note">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+          <div class="tab-pane" data-pane="release">
+            <div class="cmd-box">
+              <code id="cmd-rel">curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/macKali-v2.0.0.tar.gz &amp;&amp; curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/SHA256SUMS &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; tar -xzf macKali-v2.0.0.tar.gz &amp;&amp; cd macKali-v2.0.0 &amp;&amp; ./install.sh --interactive</code>
+              <button class="copy-btn" type="button" data-target="cmd-rel">Copy</button>
+            </div>
+            <p class="pane-note">Standalone release archives ship prebuilt <code>x86_64</code> binaries for <code>mackalid</code> and <code>mackali-settings</code> — no Rust toolchain required.</p>
+          </div>
+
+          <div class="tab-pane" data-pane="upgrade">
+            <div class="cmd-box">
+              <code id="cmd-upg">cd macKali &amp;&amp; git pull origin main &amp;&amp; ./install.sh --interactive</code>
+              <button class="copy-btn" type="button" data-target="cmd-upg">Copy</button>
+            </div>
+            <p class="pane-note">No need to uninstall v1.0.0 first. v2 takes a fresh backup, migrates Dash to Dock → GlideDock while keeping your pinned apps, and keeps WhiteSur switchable in Settings. Tarball users can download v2.0.0 directly or run <code>./install.sh --update</code>.</p>
+          </div>
+
+          <div class="quick-row">
             <div>
-              <strong>Real Hardware Verification:</strong> All desktop screenshots above are unedited live captures from Kali Linux GNOME 50 Wayland running macKali v2.
+              <span class="q-label">Try without changing anything</span>
+              <code>./install.sh --dry-run</code>
             </div>
-          </aside>
-        </div>
-      </div>
-    </section>
-
-    <!-- Profile & Opt-in Section (keeps #presets anchor) -->
-    <section id="presets" class="section section-subtle">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">One Profile, Modular Opt-Ins</p>
-          <h2 class="section-title">Everything Ready Out of the Box</h2>
-          <p class="section-desc">
-            macKali v2 replaces old preset tiers with one clean profile (<code>profiles/default.json</code>). Toggle any component during install with <code>--with</code> / <code>--without</code>, or live afterward in <strong>macKali Settings</strong>.
-          </p>
-        </div>
-
-        <div class="presets-grid">
-          <!-- Default Profile -->
-          <div class="preset-box recommended">
-            <span class="badge-recommended">Default Profile</span>
-            <h3 class="preset-heading">macKali v2 Core</h3>
-            <p class="preset-summary">The complete macOS Tahoe desktop experience, rootless and backed up automatically.</p>
-            <ul class="preset-check-list">
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>MacTahoe Themes, Icons, Cursors &amp; SF Fonts</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Mac Menu Bar, Dynamic Island &amp; Control Center</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>GlideDock, Rounded Corners, Blur &amp; Magic Lamp</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>macKali Settings (GTK4) &amp; mackalid Daemon</span>
-              </li>
-            </ul>
-            <div class="preset-code-badge">
-              <code class="code-pill">./install.sh --interactive</code>
-            </div>
-          </div>
-
-          <!-- Liquid Glass & Visual Extras -->
-          <div class="preset-box">
-            <h3 class="preset-heading">Liquid Glass &amp; 3D FX</h3>
-            <p class="preset-summary">Opt-in refractive glass and classic Compiz animations for dedicated GPUs.</p>
-            <ul class="preset-check-list">
-              <li class="check-item optional">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <span>Liquid Glass Menu Bar &amp; Overview Refraction</span>
-              </li>
-              <li class="check-item optional">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <span>Compiz Wobbly Windows (Opt-in)</span>
-              </li>
-              <li class="check-item optional">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <span>Desktop Cube 3D Workspace Switcher</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Toggle Anytime Live in macKali Settings</span>
-              </li>
-            </ul>
-            <div class="preset-code-badge">
-              <code class="code-pill">./install.sh --with liquid-glass</code>
-            </div>
-          </div>
-
-          <!-- Opt-in GDM Login Screen -->
-          <div class="preset-box">
-            <h3 class="preset-heading">Login Screen (GDM)</h3>
-            <p class="preset-summary">Optional MacTahoe GDM login theme with the macKali night wallpaper.</p>
-            <ul class="preset-check-list">
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Built Completely as Your Regular User</span>
-              </li>
-              <li class="check-item optional">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <span>One Password Prompt to Back Up &amp; Install</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Byte-for-Byte Revert via Settings or Uninstall</span>
-              </li>
-              <li class="check-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                <span>Zero Upstream Scripts Run as Root</span>
-              </li>
-            </ul>
-            <div class="preset-code-badge">
-              <code class="code-pill">./install.sh --with gdm</code>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Compatibility Section (Mobile-Safe Scrollable Table) -->
-    <section id="compatibility" class="section">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">Dynamic Compatibility</p>
-          <h2 class="section-title">Built for Kali Linux Rolling</h2>
-          <p class="section-desc">
-            macKali does not treat GNOME 50 as a hard ceiling. It evaluates each component independently and adheres to strict safety boundaries.
-          </p>
-        </div>
-
-        <div class="table-scroll-container">
-          <table class="craft-table">
-            <thead>
-              <tr>
-                <th>Extension / Component</th>
-                <th>Classification</th>
-                <th>Tested Baseline</th>
-                <th>Safety Behavior</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Universal Components</strong> (MacTahoe GTK/Icons/Cursors, 4K Wallpapers, SF Fonts)</td>
-                <td><span class="term-tag tag-ready">Verified Compatible</span></td>
-                <td>GNOME 45 – Future Releases</td>
-                <td>Universal user-space assets; never blocked by GNOME version checks.</td>
-              </tr>
-              <tr>
-                <td><strong>macKali Shell</strong> (Mac Menu Bar + Dynamic Island + Clipboard)</td>
-                <td><span class="term-tag tag-ready">Bundled</span></td>
-                <td>Tested: GNOME 50.4 Wayland</td>
-                <td>Memory-only clipboard clears on lock; reverts Kali menus on uninstall.</td>
-              </tr>
-              <tr>
-                <td><strong>GlideDock</strong> (Magnifying macOS dock)</td>
-                <td><span class="term-tag tag-ready">Pinned Commit</span></td>
-                <td>Tested: GNOME 50.4 • Wayland</td>
-                <td>Preserves favorite Kali apps; replaces Dash to Dock cleanly.</td>
-              </tr>
-              <tr>
-                <td><strong>MacOs Control Center</strong> (Control Center, Notifications &amp; Spotlight)</td>
-                <td><span class="term-tag tag-ready">SHA-256 Pinned</span></td>
-                <td>Tested: GNOME 50.4 • Wayland</td>
-                <td>Paired with <code>mackalid</code> for consistent light/dark switching.</td>
-              </tr>
-              <tr>
-                <td><strong>Blur My Shell &amp; Rounded Corners</strong> (+ opt-in Liquid Glass)</td>
-                <td><span class="term-tag tag-ready">Verified Compatible</span></td>
-                <td>Tested: GNOME 50.4 • Dynamic Forward Check</td>
-                <td>Liquid Glass and see-through windows toggle live in macKali Settings.</td>
-              </tr>
-              <tr>
-                <td><strong>Compiz Magic Lamp / Wobbly / Desktop Cube</strong></td>
-                <td><span class="term-tag tag-optin">Magic Lamp On • 3D Opt-In</span></td>
-                <td>Tested: GNOME 50.4 • Dynamic Forward Check</td>
-                <td>Wobbly windows and Desktop Cube stay off until opted in.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- Installation Section -->
-    <section id="installation" class="section section-subtle">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">Installation</p>
-          <h2 class="section-title">Install macKali in Seconds</h2>
-          <p class="section-desc">
-            Choose Automatic (Guided Terminal Wizard) or Manual (Step-by-Step Package Control). Completely rootless, non-destructive, and reversible anytime.
-          </p>
-        </div>
-
-        <!-- Speed & Safety Summary Banner -->
-        <div style="background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 18px 24px; margin-bottom: 24px; display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap; gap: 16px; text-align: center;">
-          <div>
-            <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent-blue);">~15–30 sec</div>
-            <div style="font-size: 0.85rem; color: var(--text-muted);">Full Preset Setup</div>
-          </div>
-          <div style="width: 1px; height: 32px; background: var(--border-light);"></div>
-          <div>
-            <div style="font-size: 1.4rem; font-weight: 800; color: var(--success);">~2 sec</div>
-            <div style="font-size: 0.85rem; color: var(--text-muted);">Cursors Only</div>
-          </div>
-          <div style="width: 1px; height: 32px; background: var(--border-light);"></div>
-          <div>
-            <div style="font-size: 1.4rem; font-weight: 800; color: var(--text-main);">100% Safe</div>
-            <div style="font-size: 0.85rem; color: var(--text-muted);">Zero Sudo / User Space</div>
-          </div>
-          <div style="width: 1px; height: 32px; background: var(--border-light);"></div>
-          <div>
-            <div style="font-size: 1.4rem; font-weight: 800; color: var(--warning);">~1 sec</div>
-            <div style="font-size: 0.85rem; color: var(--text-muted);">Instant 1-Click Rollback</div>
-          </div>
-        </div>
-
-        <div class="install-block">
-          <!-- Method 1: Automatic Interactive Installation -->
-          <div style="margin-bottom: 28px;">
-            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
-              <span class="term-tag tag-ready" style="font-size: 0.8rem; padding: 4px 10px;">Recommended</span>
-              <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-main);">Method A: Automatic Installation (Interactive Terminal Wizard)</h3>
-            </div>
-            <p style="font-size: 0.92rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.55;">
-              Runs with a single command. The wizard automatically detects your environment, checks for new releases on GitHub, creates a timestamped safety backup, and guides you through preset choices in ~15 to 30 seconds:
-            </p>
-            <div class="command-bar" style="margin-bottom: 10px;">
-              <code id="install-auto-cmd" class="command-text">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
-              <button class="btn-copy copy-btn" data-target="install-auto-cmd" aria-label="Copy automatic installation command to clipboard">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                <span>Copy</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Method 2: Manual Download & Verification -->
-          <div style="margin-bottom: 28px; padding-top: 22px; border-top: 1px dashed var(--border-light);">
-            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
-              <span class="term-tag tag-optin" style="font-size: 0.8rem; padding: 4px 10px;">Release Packages</span>
-              <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-main);">Method B: Standalone Release Archive &amp; Cryptographic Verification</h3>
-            </div>
-            <p style="font-size: 0.92rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.55;">
-              Official verified standalone packages (including prebuilt <code>x86_64</code> binaries for <code>mackalid</code> and <code>mackali-settings</code>) and SHA-256 checksum manifests are published on <a href="https://github.com/realmadede/macKali/releases" target="_blank" rel="noopener noreferrer" style="color: var(--accent); font-weight: 600; text-decoration: underline;">GitHub Releases</a>:
-            </p>
-            
-            <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;">Step 1: Download &amp; Verify SHA-256 Integrity (v2.0.0)</div>
-            <div class="command-bar" style="margin-bottom: 14px;">
-              <code id="install-manual-dl" class="command-text">curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/macKali-v2.0.0.tar.gz &amp;&amp; curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/SHA256SUMS &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; tar -xzf macKali-v2.0.0.tar.gz &amp;&amp; cd macKali-v2.0.0</code>
-              <button class="btn-copy copy-btn" data-target="install-manual-dl" aria-label="Copy manual download and verification command">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                <span>Copy</span>
-              </button>
-            </div>
-
-            <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;">Step 2: Install Select Components on Demand</div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-bottom: 12px;">
-              <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; min-width: 0;">
-                <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">• Cursors Only (~2 sec)</div>
-                <code style="font-size: 0.82rem; color: var(--accent-blue);">./install.sh</code>
-              </div>
-              <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; min-width: 0;">
-                <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">• macOS Dock Only (~3 sec)</div>
-                <code style="font-size: 0.82rem; color: var(--accent-blue);">./scripts/install.sh --dock-only</code>
-              </div>
-              <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; min-width: 0;">
-                <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">• Check Upstream Updates (~1 sec)</div>
-                <code style="font-size: 0.82rem; color: var(--accent-blue);">./install.sh --check-update</code>
-              </div>
-            </div>
-            <div style="font-size: 0.82rem; color: var(--text-faint);">
-              Explore advanced flags and dconf schemas in the <a href="https://github.com/realmadede/macKali/blob/main/docs/manual-configuration.md" target="_blank" rel="noopener noreferrer" style="color: var(--accent); text-decoration: underline;">Manual Configuration Guide</a>.
-            </div>
-          </div>
-
-          <!-- Method C: Test Drive Before Installing (Zero-Touch Dry-Run & Sandbox) -->
-          <div style="margin-bottom: 28px; padding-top: 22px; border-top: 1px dashed var(--border-light);">
-            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
-              <span class="term-tag tag-ready" style="font-size: 0.8rem; padding: 4px 10px;">v1.0.0 → v2.0.0</span>
-              <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-main);">Upgrading from macKali v1.0.0</h3>
-            </div>
-            <p style="font-size: 0.92rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.55;">
-              Already have <strong>macKali v1.0.0</strong> installed? No need to uninstall first — v2 backs up your current setup, migrates Dash to Dock to GlideDock while keeping your pinned Kali tools, and keeps WhiteSur available in Settings. Pull the latest branch (or download the v2.0.0 release archive) and run the installer:
-            </p>
-            <div class="command-bar" style="margin-bottom: 10px;">
-              <code id="install-upgrade-cmd" class="command-text">cd macKali &amp;&amp; git pull origin main &amp;&amp; ./install.sh --interactive</code>
-              <button class="btn-copy copy-btn" data-target="install-upgrade-cmd" aria-label="Copy upgrade command">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                <span>Copy</span>
-              </button>
-            </div>
-            <div style="font-size: 0.82rem; color: var(--text-faint);">
-              Using a v1.0.0 release tarball? Run <code>./install.sh --check-update</code>, download <code>macKali-v2.0.0.tar.gz</code> from Method B above, and run <code>./install.sh --interactive</code> directly. Log out and back in once after upgrading.
-            </div>
-          </div>
-
-          <div style="margin-bottom: 28px; padding-top: 22px; border-top: 1px dashed var(--border-light);">
-            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
-              <span class="term-tag tag-verified" style="font-size: 0.8rem; padding: 4px 10px;">Zero-Risk Preview</span>
-              <h3 style="font-size: 1.15rem; font-weight: 700; color: var(--text-main);">Method C: Test Drive Before Installing (Zero-Touch Dry-Run &amp; Sandbox)</h3>
-            </div>
-            <p style="font-size: 0.92rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.55;">
-              Want to inspect everything macKali does before touching your desktop? Run a <strong>100% read-only simulation</strong>—or test live in a secondary Linux user account or VM snapshot without affecting your primary workspace:
-            </p>
-
-            <div class="command-bar" style="margin-bottom: 14px;">
-              <code id="install-dryrun-cmd" class="command-text">./install.sh --check &amp;&amp; ./install.sh --interactive --dry-run</code>
-              <button class="btn-copy copy-btn" data-target="install-dryrun-cmd" aria-label="Copy zero-touch dry-run preview command">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                <span>Copy</span>
-              </button>
-            </div>
-
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-bottom: 10px;">
-              <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; min-width: 0;">
-                <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">• 1. Read-Only Audit (0 changes)</div>
-                <code style="font-size: 0.82rem; color: var(--accent-blue);">./install.sh --dry-run --full</code>
-              </div>
-              <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; min-width: 0;">
-                <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">• 2. Traffic-Lights Preview</div>
-                <code style="font-size: 0.82rem; color: var(--accent-blue);">./scripts/appearance.sh --preview</code>
-              </div>
-              <div style="background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 12px; min-width: 0;">
-                <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-main); margin-bottom: 4px;">• 3. Automated Sandbox Suite</div>
-                <code style="font-size: 0.82rem; color: var(--accent-blue);">./tests/run-tests.sh</code>
-              </div>
-            </div>
-            <div style="font-size: 0.82rem; color: var(--text-faint);">
-              Because macKali is 100% user-scoped (no <code>sudo</code>), you can also test a live install inside a <strong>secondary Linux user account</strong> or <strong>VM snapshot</strong> while keeping your main account untouched.
-            </div>
-          </div>
-
-          <!-- Steps -->
-          <div class="steps-row">
-            <div class="step-item">
-              <div class="step-badge">STEP 01</div>
-              <h3 class="step-name">Environment Check</h3>
-              <p class="step-info">The wizard detects your Linux distribution, GNOME version, and Wayland/X11 session.</p>
-            </div>
-            <div class="step-item">
-              <div class="step-badge">STEP 02</div>
-              <h3 class="step-name">Choose Preset</h3>
-              <p class="step-info">Select Minimal, Balanced, or Full, and toggle individual visual components.</p>
-            </div>
-            <div class="step-item">
-              <div class="step-badge">STEP 03</div>
-              <h3 class="step-name">Safety Review</h3>
-              <p class="step-info">Inspect the compatibility report and create a timestamped configuration backup.</p>
-            </div>
-            <div class="step-item">
-              <div class="step-badge">STEP 04</div>
-              <h3 class="step-name">Clean Rollback</h3>
-              <p class="step-info">Cancel cleanly at any time, or restore anytime with single-command rollback.</p>
-            </div>
-          </div>
-
-          <div style="border-top: 1px solid var(--border-light); padding-top: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; font-size: 0.92rem; color: var(--text-muted);">
             <div>
-              <strong>Emergency recovery:</strong> Run <code>./scripts/restore.sh</code> or switch to TTY (<code>Ctrl+Alt+F3</code>).
+              <span class="q-label">Scoped uninstall</span>
+              <code>./scripts/uninstall.sh</code>
             </div>
-            <a href="https://github.com/realmadede/macKali/blob/main/docs/safety-and-removal.md" class="btn-lg-secondary" target="_blank" rel="noopener noreferrer" style="font-size: 0.85rem; padding: 6px 16px;">
-              Recovery Guide
-            </a>
+            <div>
+              <span class="q-label">Restore backup snapshot</span>
+              <code>./scripts/restore.sh</code>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Application Setup & Troubleshooting Section -->
-    <section id="app-setup" class="section section-subtle">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">Toolkit Integration &amp; Troubleshooting</p>
-          <h2 class="section-title">App-Specific Traffic Lights Setup</h2>
-          <p class="section-desc">
-            While GTK 4, Libadwaita, and GTK 3 applications display circular traffic lights automatically, browsers, Electron suites, and Qt apps require one-time toggles to adopt native system window controls.
-          </p>
-        </div>
-
-        <div class="cards-grid">
-          <!-- Chrome / Chromium / Brave -->
-          <article class="craft-card card-span-6">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle><line x1="21.17" y1="8" x2="12" y2="8"></line><line x1="3.95" y1="6.06" x2="8.54" y2="14"></line><line x1="10.88" y1="21.94" x2="15.46" y2="14"></line></svg>
-            </div>
-            <h3 class="card-title">Google Chrome, Brave &amp; Chromium</h3>
-            <p class="card-body-text">
-              Chromium-based browsers draw custom titlebars by default with their own window buttons. To enable native macOS traffic lights:
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item"><strong>Method 1:</strong> Right-click an empty space in the top tab strip (beside the <code>+</code> button) and check <strong>&ldquo;Use system title bar and borders&rdquo;</strong>.</li>
-              <li class="feature-bullet-item"><strong>Method 2:</strong> Go to <strong>Settings &rarr; Appearance</strong> and toggle on <strong>&ldquo;Use system title bar and borders&rdquo;</strong>.</li>
-              <li class="feature-bullet-item"><strong>Result:</strong> Traffic lights immediately move to the top-left in authentic macOS Red, Yellow, and Green circles.</li>
-            </ul>
-          </article>
-
-          <!-- Firefox / LibreWolf -->
-          <article class="craft-card card-span-6">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 10 10 0 0 0 9.4-6.6"></path><path d="M12 6a6 6 0 0 1 6 6 9.8 9.8 0 0 1-1.6 5.4"></path></svg>
-            </div>
-            <h3 class="card-title">Mozilla Firefox &amp; LibreWolf</h3>
-            <p class="card-body-text">
-              Firefox can be switched from internal CSD tab drawing to full native GTK titlebars in three clicks:
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item"><strong>Step 1:</strong> Right-click any blank area of the navigation or tab bar and select <strong>&ldquo;Customize Toolbar&hellip;&rdquo;</strong>.</li>
-              <li class="feature-bullet-item"><strong>Step 2:</strong> In the bottom-left corner of the customization screen, check the <strong>&ldquo;Title Bar&rdquo;</strong> checkbox.</li>
-              <li class="feature-bullet-item"><strong>Step 3:</strong> Click <strong>&ldquo;Done&rdquo;</strong> to apply. Firefox will now use the native system header with top-left circular controls.</li>
-            </ul>
-          </article>
-
-          <!-- VS Code / VSCodium / Cursor -->
-          <article class="craft-card card-span-6">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-            </div>
-            <h3 class="card-title">VS Code, VSCodium &amp; Cursor</h3>
-            <p class="card-body-text">
-              Modern code editors render an Electron custom titlebar by default. Switching to native window styling restores system controls:
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item"><strong>Step 1:</strong> Open Settings with <kbd>Ctrl</kbd> + <kbd>,</kbd> (or File &rarr; Preferences &rarr; Settings).</li>
-              <li class="feature-bullet-item"><strong>Step 2:</strong> Search for <code>window.titleBarStyle</code> in the search bar.</li>
-              <li class="feature-bullet-item"><strong>Step 3:</strong> Change the value from <code>custom</code> to <strong><code>native</code></strong>. Restart or reload the editor window to enjoy authentic window controls.</li>
-            </ul>
-          </article>
-
-          <!-- Electron Apps (Discord, Slack, Obsidian) -->
-          <article class="craft-card card-span-6">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line></svg>
-            </div>
-            <h3 class="card-title">Discord, Slack, Obsidian &amp; Electron</h3>
-            <p class="card-body-text">
-              Electron applications offer native window options or Wayland ozone platform flags for clean window integration:
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item"><strong>In-App Setting:</strong> Look under <em>Appearance</em> or <em>Window</em> settings and switch the title bar style to <strong>Native</strong>.</li>
-              <li class="feature-bullet-item"><strong>Wayland Native Launch:</strong> Start the app with <code>--enable-features=UseOzonePlatform --ozone-platform=wayland</code> for native compositor integration.</li>
-              <li class="feature-bullet-item"><strong>Frameless Window Toggle:</strong> In Obsidian, switch <em>Window frame style</em> to <strong>Native</strong> (under <em>Appearance &rarr; Window</em>).</li>
-            </ul>
-          </article>
-
-          <!-- Sandboxed Flatpak & Snap -->
-          <article class="craft-card card-span-6">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-            </div>
-            <h3 class="card-title">Sandboxed Flatpak &amp; Snap Applications</h3>
-            <p class="card-body-text">
-              Containerized applications are sandboxed from reading host desktop configurations by default. Grant theming permissions with:
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item"><strong>Flatpak Theming:</strong> Run <code>flatpak override --user --filesystem=xdg-config/gtk-4.0:ro</code> to grant GTK and traffic lights stylesheet access.</li>
-              <li class="feature-bullet-item"><strong>Snap Theming:</strong> Connect the theme slot with <code>sudo snap connect &lt;app&gt;:gtk-3-themes whitesur-gtk-theme</code>.</li>
-              <li class="feature-bullet-item"><strong>GUI Management:</strong> In <strong>Flatseal</strong>, select any app and toggle on <em>Filesystem &rarr; User Configuration</em> read access.</li>
-            </ul>
-          </article>
-
-          <!-- Qt Apps (Wireshark, VirtualBox) -->
-          <article class="craft-card card-span-6">
-            <div class="card-pill-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
-            </div>
-            <h3 class="card-title">Qt 5 &amp; Qt 6 Applications (Wireshark, VirtualBox)</h3>
-            <p class="card-body-text">
-              Qt applications leverage the Kvantum engine for macOS widgets while aligning buttons to the top-left:
-            </p>
-            <ul class="card-feature-list">
-              <li class="feature-bullet-item"><strong>Interior Widget Theming:</strong> Run <code>./scripts/providers/qt-provider.sh --install</code> to style buttons, tabs, tables, and dialogs.</li>
-              <li class="feature-bullet-item"><strong>Top-Left Controls:</strong> Window buttons automatically adopt top-left macOS placement (<code>close,minimize,maximize:</code>).</li>
-              <li class="feature-bullet-item"><strong>Server-Side Decorations:</strong> Launch via <code>QT_QPA_PLATFORM=xcb &lt;app&gt;</code> to route titlebars through Mutter on Xwayland.</li>
-            </ul>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Frequently Asked Questions Section -->
+    <!-- FAQ -->
     <section id="faq" class="section">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">Questions &amp; Answers</p>
-          <h2 class="section-title">Frequently Asked Questions</h2>
-          <p class="section-desc">
-            Everything you need to know about safety, rolling updates, security tools, and rollback mechanisms.
-          </p>
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Questions</h2>
         </div>
 
-        <div class="faq-stack">
-          <!-- FAQ Item 1 -->
-          <article class="faq-card open">
-            <button class="faq-question" aria-expanded="true">
-              <span>Does macKali affect Kali's penetration testing tools or security services?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              No. macKali is strictly a user-space desktop appearance suite. It never alters system packages, APT repositories, network services, penetration testing utilities, security daemons, or <code>/etc</code>. All changes reside inside your home directory (<code>~/.local/share</code>, <code>~/.config</code>) and user dconf keys.
-            </div>
-          </article>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Will this break Kali tools, APT, or my GNOME upgrades?</summary>
+            <p>No. macKali never modifies APT repositories, system packages, network settings, or pentest tools. Extensions are checked dynamically against your GNOME version and never forced if incompatible.</p>
+          </details>
 
-          <!-- FAQ Item 1b: Safe Testing Before Installing -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>How can I test macKali safely before installing it on my main desktop?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              You can evaluate macKali with <strong>zero risk</strong> in four progressive ways: (1) <strong>Read-Only Dry-Run &amp; Check:</strong> Run <code>./install.sh --check</code> or <code>./install.sh --interactive --dry-run</code> to inspect compatibility and every planned action without modifying a single file or setting; (2) <strong>Temporary Sandbox:</strong> Run <code>./tests/run-tests.sh</code> to verify all 89 automated checks in an isolated <code>/tmp</code> directory; (3) <strong>Secondary Linux User Account:</strong> Because macKali is rootless and user-scoped by default, testing it in a separate Linux user account leaves your primary account completely untouched; or (4) <strong>Virtual Machine Snapshot:</strong> Take a snapshot in VirtualBox/VMware, test the full v2 profile, and revert in one click.
-            </div>
-          </article>
+          <details class="faq-item">
+            <summary>What can the Dynamic Island detect, and what are its limits?</summary>
+            <p>It reads everything locally inside GNOME Shell (nothing is sent anywhere, and clipboard history stays in RAM and clears on lock). Limits: listeners started with <code>sudo</code> (e.g. <code>sudo nc -lvnp 443</code>) are not visible to your user; non-root listeners (<code>nc -lvnp 4444</code>) are. Watched tools are <code>nc</code>/<code>ncat</code>/<code>netcat</code>, <code>socat</code>, <code>pwncat</code>, Metasploit (<code>ruby</code>), and <code>penelope</code>. Full details in the <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md#limits" target="_blank" rel="noopener noreferrer">Dynamic Island guide</a>.</p>
+          </details>
 
-          <!-- FAQ Item 1c: v2 Dynamic Island limits -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>macKali v2: what can the Dynamic Island detect, and what if I disable it?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              macKali v2 adds a centered Dynamic Island showing VPN/<code>tun0</code> tunnels, reverse-shell callbacks to your listeners, downloads, screenshots, media, timer, calendar events, clipboard history, and system load. Moving the cursor away closes the expanded card automatically. If you disable the Dynamic Island while keeping Clipboard history on, clipboard history automatically moves to a compact menu bar icon (and <code>Super+Shift+V</code> still opens it). Everything stays local inside GNOME Shell and clipboard history clears on screen lock. Known limits: <strong>(1) Listeners started with <code>sudo</code> are not detected</strong> (e.g. <code>sudo nc -lvnp 443</code>), whereas non-root listeners like <code>nc -lvnp 4444</code> are detected. <strong>(2) Metasploit is recognised by its process name, <code>ruby</code></strong>. <strong>(3)</strong> Watched tools are <code>nc</code>/<code>ncat</code>/<code>netcat</code>, <code>socat</code>, <code>pwncat</code>, Metasploit, and <code>penelope</code>. <strong>(4)</strong> Wayland does not let the top bar receive dragged files, so Files shows recent files &amp; downloads. Full details: <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md#limits">Dynamic Island guide</a>.
-            </div>
-          </article>
+          <details class="faq-item">
+            <summary>Where do I see copied text if I turn off the Dynamic Island?</summary>
+            <p>Leave <strong>Clipboard history</strong> enabled in macKali Settings → Dynamic Island. When the island is turned off, clipboard history moves to a compact icon in the top-right menu bar and still opens with <code>Super+Shift+V</code>.</p>
+          </details>
 
-          <!-- FAQ Item 2 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>What happens when Kali Linux or GNOME Shell updates?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              macKali is architected for rolling distributions. It never pins packages or blocks GNOME updates. When your system updates, running <code>./install.sh --recheck</code> re-evaluates extension compatibility against the new GNOME version and official GNOME Extensions metadata, gracefully skipping unsupported extensions without breaking your themes or wallpapers.
-            </div>
-          </article>
+          <details class="faq-item">
+            <summary>Does it need sudo?</summary>
+            <p>Not by default. Everything installs under <code>~/.local</code> and <code>~/.config</code>. Only two opt-in extras ask for elevation once: the MacTahoe GDM login screen (<code>--with gdm</code>) and system-wide ⌘ shortcuts (<code>--with cmd-shortcuts</code>). Both revert cleanly.</p>
+          </details>
 
-          <!-- FAQ Item 3 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>Does macKali require root or sudo privileges?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              No. The interactive installer and customization scripts run entirely rootless as a standard user. You do not need <code>sudo</code> to install cursors, wallpapers, themes, or extensions. If optional utilities like <code>curl</code> or <code>unzip</code> are missing, macKali detects them and explains how to install them rather than escalating privileges automatically.
-            </div>
-          </article>
+          <details class="faq-item">
+            <summary>How are Apple fonts and sounds handled?</summary>
+            <p>Apple's files are never committed or shipped in releases. During install, <code>apple-assets-provider.sh</code> fetches SF Pro and SF Mono directly from Apple onto your own machine, and falls back to open fonts and macKali's own open-licensed UI sound theme when offline. If you have your own macOS sounds or wallpapers, import them with <code>--from DIR</code>.</p>
+          </details>
 
-          <!-- FAQ Item 4 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>Instead of Kali Linux GNOME, which Linux distributions and desktops does macKali support?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              While engineered and optimized for Kali Linux, macKali is built entirely on POSIX shell standards, FreeDesktop specifications (<code>~/.config</code>, <code>~/.local/share</code>), and standard GSettings/dconf schemas. Because it avoids distro-locked binaries, it works cleanly across <strong>Debian (12 Bookworm, 13 Trixie, Testing, Sid)</strong>, <strong>Ubuntu (22.04, 24.04, 24.10)</strong>, <strong>Fedora Workstation (39 to 42+)</strong>, <strong>Arch Linux / Manjaro</strong>, and <strong>Pop!_OS</strong>. On desktop environments: GNOME Shell (42 to 50+) offers the full experience; XFCE is supported via built-in <code>xfwm4</code> fallback hooks; and KDE/Cinnamon receive cursor, wallpaper, and GTK application theming.
-            </div>
-          </article>
-
-          <!-- FAQ Item 5 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>What comes applied by default versus what requires custom settings or presets?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              <strong>By default</strong>, the v2 profile installs the MacTahoe look (GTK3/GTK4/libadwaita, icons, cursors), circular 14px traffic lights (GTK3/Terminal, GTK4, Firefox), automatic SF Pro/SF Mono font download, Mac Menu Bar + Dynamic Island, GlideDock, Control Center + Spotlight, Blur My Shell, Rounded Corners, Magic Lamp, <code>mackalid</code>, and the <strong>macKali Settings</strong> app. <strong>Opt-in extras</strong> (<code>--with liquid-glass</code>, <code>--with gdm</code>, <code>--with wobbly</code>, <code>--with cube</code>) stay off until you enable them at install time or in macKali Settings.
-            </div>
-          </article>
-
-          <!-- FAQ Item 6 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>macKali includes a Qt Provider, so why do apps like Wireshark retain default titlebar icons?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              This is due to the architectural division between <em>interior widget styling</em> and <em>window decorations</em> on Wayland. The Qt Provider (<code>qt-provider.sh</code>) configures the <strong>Kvantum (QStyle) engine</strong>, which styles all interior controls (menus, buttons, tabs, tables, packet lists) in WhiteSur macOS style. On GNOME Wayland, however, the window manager does not provide server-side window frames; Qt 6 uses its internal Wayland decoration client with hardcoded monochrome icons (<code>_</code>, <code>&square;</code>, <code>&cross;</code>). macKali guarantees the buttons are on the <strong>top-left</strong> in macOS order (<code>close,minimize,maximize:</code>). If server-side decorations are desired, launching via Xwayland (<code>QT_QPA_PLATFORM=xcb wireshark</code>) routes window framing to Mutter.
-            </div>
-          </article>
-
-          <!-- FAQ Item 7 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>Why does macKali not replace the top panel with a macOS-style Global Menu (AppMenu)?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              GNOME Shell retired the global application menu infrastructure in GNOME 40+. Third-party global menu extensions are notoriously fragile and frequently break across GNOME point updates. macKali prioritizes <strong>system stability and security tool availability</strong>: keeping Kali's native top panel ensures your network monitors, VPN controls, workspace switchers, and Kali security menus remain rock-solid and accessible.
-            </div>
-          </article>
-
-          <!-- FAQ Item 8 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>Will macKali modify my terminal shell, aliases, or pentesting scripts?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              No. macKali strictly touches desktop styling (GTK stylesheets, cursor sets, wallpaper keys, and dock settings). It <strong>never</strong> modifies <code>~/.zshrc</code>, <code>~/.bashrc</code>, shell aliases, environment paths, custom scripts, or security tool configurations.
-            </div>
-          </article>
-
-          <!-- FAQ Item 9 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>How do I restore my previous desktop or completely uninstall?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              Before applying any modifications, macKali automatically creates an isolated backup in <code>~/.config/mackali/backups/</code>. You can restore your previous appearance anytime with <code>./scripts/restore.sh</code>, or run <code>./scripts/uninstall.sh --purge</code> to remove all macKali assets and configurations cleanly without affecting your personal files.
-            </div>
-          </article>
-
-          <!-- FAQ Item 10 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>Does macKali support both Wayland and X11 sessions?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              Yes. Wallpapers, GTK themes, WhiteSur cursors, and Dash to Dock function identically on both Wayland and X11 sessions. Optional 3D desktop effects (such as Compiz Windows Effect or Desktop Cube) require compatible compositing and are guarded by explicit opt-in checks.
-            </div>
-          </article>
-
-          <!-- FAQ Item 11 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>How long does macKali take to install?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              macKali is designed for near-instant installation without bloated compile cycles. Installing only the WhiteSur cursors takes approximately <strong>2 seconds</strong>. Running the complete interactive wizard with the recommended Balanced preset takes <strong>15 to 30 seconds</strong> (including wallpapers, dock styling, and verified extension bundle fetching). If extension archives are already cached, applying the complete desktop environment takes <strong>under 3 seconds</strong>. Single-command rollback to original defaults takes <strong>1 second</strong>.
-            </div>
-          </article>
-
-          <!-- FAQ Item 12 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>How do macKali updates work and how do they reach my desktop?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              macKali features an automated in-app release update checker. Every time you run the installer or customization wizard, macKali performs an unobtrusive 2-second check against the official GitHub Releases API. If a newer release or security patch is available, an alert banner is displayed with instant upgrade instructions. You can also run <code>./install.sh --check-update</code> at any time. When Kali Linux upgrades GNOME, running <code>./install.sh --recheck</code> re-evaluates extension compatibility dynamically without reinstalling your wallpapers or themes.
-            </div>
-          </article>
-
-          <!-- FAQ Item 13 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>Can macKali run inside VirtualBox or other virtual machines?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              Yes, macKali runs completely inside VirtualBox, VMware, and QEMU/KVM. For the smoothest experience, enable <strong>3D Acceleration</strong> in VirtualBox VM settings (allocate 128MB or 256MB VRAM) and install guest integration (<code>sudo apt install -y virtualbox-guest-x11</code>). The recommended preset for virtual machines is <strong>Balanced</strong> (or <strong>Minimal</strong> for 2GB–4GB RAM VMs). In addition, if you run the VirtualBox manager application inside macKali, the Qt Provider (<code>qt-provider.sh</code>) themes its interface and dialogs with the WhiteSur macOS look.
-            </div>
-          </article>
-
-          <!-- FAQ Item 14 -->
-          <article class="faq-card">
-            <button class="faq-question" aria-expanded="false">
-              <span>What background activities or system modifications does macKali perform, and does it collect telemetry?</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </button>
-            <div class="faq-answer">
-              macKali contains <strong>zero telemetry, zero tracking, zero background daemons, and zero credential scrapers</strong>. It runs rootless in user space. During installation, it performs a 2-second check against the official GitHub Releases API (disable with <code>--no-update-check</code> for air-gapped environments). It sets user configuration files (<code>~/.config/gtk-4.0/gtk.css</code>, <code>~/.config/environment.d/10-mackali-qt.conf</code>) and applies standard GSettings D-Bus window layouts. It <strong>never</strong> touches shell configs (<code>~/.zshrc</code>), Metasploit, Wireshark packet engines, proxies, or network interfaces.
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Documentation Hub Section -->
-    <section id="docs" class="section">
-      <div class="container">
-        <div class="section-heading-wrap">
-          <p class="section-label">Documentation</p>
-          <h2 class="section-title">Comprehensive Guides &amp; Specs</h2>
-          <p class="section-desc">
-            Read complete technical documentation, architecture blueprints, and recovery instructions directly in the repository.
-          </p>
-        </div>
-
-        <div class="docs-row">
-          <a href="https://github.com/realmadede/macKali/blob/main/docs/installation.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
-            <h3 class="doc-tile-title">
-              <span>Installation Guide</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </h3>
-            <p class="doc-tile-desc">Detailed walkthrough for the interactive wizard, non-interactive CLI flags, and manual configuration.</p>
-          </a>
-
-          <a href="https://github.com/realmadede/macKali/blob/main/docs/architecture.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
-            <h3 class="doc-tile-title">
-              <span>Architecture Blueprint</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </h3>
-            <p class="doc-tile-desc">Decoupled component architecture, 4-tier compatibility engine, and safety design principles.</p>
-          </a>
-
-          <a href="https://github.com/realmadede/macKali/blob/main/docs/extensions.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
-            <h3 class="doc-tile-title">
-              <span>Extensions &amp; Compatibility</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </h3>
-            <p class="doc-tile-desc">Manifest schema, GNOME Shell verification logs, and upstream EGO API query mechanics.</p>
-          </a>
-
-          <a href="https://github.com/realmadede/macKali/blob/main/docs/customization.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
-            <h3 class="doc-tile-title">
-              <span>Customization Guide</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </h3>
-            <p class="doc-tile-desc">How to tune dock sizes, custom wallpapers, light/dark behavior, and keyboard shortcuts.</p>
-          </a>
-
-          <a href="https://github.com/realmadede/macKali/blob/main/docs/troubleshooting.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
-            <h3 class="doc-tile-title">
-              <span>Troubleshooting &amp; FAQ</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </h3>
-            <p class="doc-tile-desc">Resolutions for Wayland vs X11 differences, graphics acceleration, and extension conflicts.</p>
-          </a>
-
-          <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
-            <h3 class="doc-tile-title">
-              <span>Dynamic Island Guide</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </h3>
-            <p class="doc-tile-desc">Activities, tabs, reverse-shell listener alerts, clipboard privacy rules, and known Wayland limits.</p>
-          </a>
-
-          <a href="https://github.com/realmadede/macKali/blob/main/docs/safety-and-removal.md" class="doc-tile" target="_blank" rel="noopener noreferrer">
-            <h3 class="doc-tile-title">
-              <span>Safety &amp; Clean Removal</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </h3>
-            <p class="doc-tile-desc">Zero-trace purge commands, dconf restore details, and emergency virtual console (TTY) recovery.</p>
-          </a>
+          <details class="faq-item">
+            <summary>Does it work on distributions other than Kali?</summary>
+            <p>Yes — Debian, Ubuntu, Fedora, and Arch running GNOME Shell (45–50+) work the same way since everything uses standard XDG paths, GSettings, and dconf.</p>
+          </details>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Site Footer -->
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-inner">
-        <div>
-          <a href="index.html" class="brand" aria-label="macKali Home">
-            <img src="favicon.svg" alt="macKali logo" class="brand-icon" width="28" height="28">
-            <span>macKali</span>
-          </a>
-          <p style="max-width: 340px; margin-top: 12px; line-height: 1.5; font-size: 0.92rem;">
-            An open-source macOS-inspired desktop customization suite for Kali Linux GNOME, engineered to adapt to recent and future GNOME releases.
-          </p>
-        </div>
-
-        <div class="footer-nav-groups">
-          <div>
-            <h4 class="footer-group-title">Project</h4>
-            <ul class="footer-links-list">
-              <li><a href="#capabilities">Capabilities</a></li>
-              <li><a href="#showcase">Showcase</a></li>
-              <li><a href="#presets">Presets</a></li>
-              <li><a href="#compatibility">Compatibility</a></li>
-              <li><a href="#installation">Install</a></li>
-              <li><a href="#app-setup">App Setup</a></li>
-              <li><a href="https://github.com/realmadede/macKali/releases" target="_blank" rel="noopener noreferrer">Releases (v2.0.0)</a></li>
-              <li><a href="#faq">FAQ</a></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 class="footer-group-title">Documentation</h4>
-            <ul class="footer-links-list">
-              <li><a href="https://github.com/realmadede/macKali/blob/main/docs/installation.md" target="_blank" rel="noopener noreferrer">Installation</a></li>
-              <li><a href="https://github.com/realmadede/macKali/blob/main/docs/architecture.md" target="_blank" rel="noopener noreferrer">Architecture</a></li>
-              <li><a href="https://github.com/realmadede/macKali/blob/main/docs/extensions.md" target="_blank" rel="noopener noreferrer">Extensions</a></li>
-              <li><a href="https://github.com/realmadede/macKali/blob/main/docs/safety-and-removal.md" target="_blank" rel="noopener noreferrer">Safety & Rollback</a></li>
-              <li><a href="https://github.com/realmadede/macKali/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 class="footer-group-title">Community</h4>
-            <ul class="footer-links-list">
-              <li><a href="https://github.com/realmadede/macKali" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
-              <li><a href="https://github.com/realmadede/macKali/issues" target="_blank" rel="noopener noreferrer">Issues & Feedback</a></li>
-              <li><a href="https://github.com/realmadede/macKali/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL v3.0 License</a></li>
-            </ul>
-          </div>
-        </div>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="footer-left">
+        <strong>macKali</strong> · GPL-3.0 · <a href="https://github.com/realmadede/macKali" target="_blank" rel="noopener noreferrer">Source</a>
       </div>
-
-      <div class="footer-baseline">
-        <div>
-          © 2026 macKali Project • Released under the <a href="https://github.com/realmadede/macKali/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">GNU General Public License v3.0</a>.
-        </div>
-        <div style="font-size: 0.82rem; color: var(--text-faint);">
-          WhiteSur cursors inspired by macOS, based on capitaine-cursors by Keefer Rourke.
-        </div>
+      <div class="footer-links">
+        <a href="https://github.com/realmadede/macKali/blob/main/docs/installation.md" target="_blank" rel="noopener noreferrer">Install docs</a>
+        <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md" target="_blank" rel="noopener noreferrer">Dynamic Island</a>
+        <a href="https://github.com/realmadede/macKali/blob/main/docs/safety-and-removal.md" target="_blank" rel="noopener noreferrer">Safety</a>
+        <a href="https://github.com/realmadede/macKali/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/realmadede/macKali/issues" target="_blank" rel="noopener noreferrer">Issues</a>
       </div>
     </div>
   </footer>
 
-  <script src="script.js?v=20261016c"></script>
+  <!-- Lightbox -->
+  <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <button type="button" id="lightbox-close" class="lightbox-close" aria-label="Close">×</button>
+    <figure class="lightbox-figure">
+      <img id="lightbox-img" src="" alt="">
+      <figcaption id="lightbox-caption"></figcaption>
+    </figure>
+  </div>
+
+  <script src="script.js?v=20261225"></script>
 </body>
 </html>

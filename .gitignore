@@ -2,6 +2,9 @@
 
 # Website and release build output
 website/dist/
+website/node_modules/
+website/public/assets/
+*.tsbuildinfo
 dist/
 *.tar.gz
 SHA256SUMS

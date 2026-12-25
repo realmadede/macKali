@@ -24,54 +24,56 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.11'
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'website/package-lock.json'
 
-      - name: Verify shell script syntax
+      - name: Verify build script syntax
         run: |
           chmod +x website/build.sh
           bash -n website/build.sh
 
-      - name: Build static website distribution
+      - name: Build static website distribution (Vite + React + Glisse)
         run: |
           bash website/build.sh
 
-      - name: Validate distribution files & asset references
+      - name: Validate distribution files
         run: |
-          python3 -c "
-          import os, sys, re
+          python3 - <<'PYEOF'
+          import glob, os, sys
 
           dist_dir = 'website/dist'
-          if not os.path.isdir(dist_dir):
-              print(f'ERROR: {dist_dir} does not exist', file=sys.stderr)
-              sys.exit(1)
-
-          required_files = [
+          required = [
               'index.html',
               '404.html',
-              'styles.css',
-              'script.js',
               'favicon.svg',
               'robots.txt',
               'sitemap.xml',
               'assets/preview.png',
               'assets/macOS-macKali-Light.png',
               'assets/macOS-macKali-Dark.png',
+              'assets/desktop-dark.png',
+              'assets/desktop-light.png',
+              'assets/control-center.png',
+              'assets/menu-bar.png',
+              'assets/mackali-settings.png',
           ]
-
-          for rf in required_files:
+          for rf in required:
               p = os.path.join(dist_dir, rf)
-              if not os.path.exists(p):
-                  print(f'ERROR: Missing required file: {p}', file=sys.stderr)
+              if not os.path.isfile(p) or os.path.getsize(p) == 0:
+                  print(f'ERROR: Missing or empty: {p}', file=sys.stderr)
                   sys.exit(1)
-              if os.path.getsize(p) == 0:
-                  print(f'ERROR: File is empty: {p}', file=sys.stderr)
-                  sys.exit(1)
-
-          print(f'All {len(required_files)} required distribution files validated successfully.')
-          "
+          if not glob.glob(os.path.join(dist_dir, 'assets', '*.js')):
+              print('ERROR: Missing compiled JS bundle', file=sys.stderr)
+              sys.exit(1)
+          if not glob.glob(os.path.join(dist_dir, 'assets', '*.css')):
+              print('ERROR: Missing compiled CSS bundle', file=sys.stderr)
+              sys.exit(1)
+          print(f'All {len(required)} required distribution files + Vite bundles validated.')
+          PYEOF
 
       - name: Upload website artifact
         uses: actions/upload-artifact@v4

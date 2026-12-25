@@ -1,0 +1,19 @@
+
+/* === BEGIN MACKALI POLISH === */
+/* Crisp macOS Tahoe subtle rim on light GTK3 floating windows */
+decoration {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.65),
+    0 3px 3px 0 rgba(0, 0, 0, 0.10),
+    0 8px 10px 0 rgba(0, 0, 0, 0.10),
+    0 16px 20px 0 rgba(0, 0, 0, 0.08),
+    0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+decoration:backdrop {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 3px 3px 0 rgba(0, 0, 0, 0.06),
+    0 8px 10px 0 rgba(0, 0, 0, 0.05),
+    0 0 0 1px rgba(0, 0, 0, 0.09);
+}
+/* === END MACKALI POLISH === */

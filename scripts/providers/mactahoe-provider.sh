@@ -168,6 +168,16 @@ install_gtk() {
       cat "$SHELL_OVERRIDES" >> "$WORK/x/$name/gnome-shell/gnome-shell.css"
     fi
 
+    # macKali window rim highlight and Finder-style Nautilus sidebar polish
+    local variant="${name#MacTahoe-}"
+    local vlow="${variant,,}"
+    if [ -f "$REPO_ROOT/config/gnome/mactahoe-gtk4-${vlow}.css" ] && [ -f "$WORK/x/$name/gtk-4.0/gtk.css" ]; then
+      cat "$REPO_ROOT/config/gnome/mactahoe-gtk4-${vlow}.css" >> "$WORK/x/$name/gtk-4.0/gtk.css"
+    fi
+    if [ -f "$REPO_ROOT/config/gnome/mactahoe-gtk3-${vlow}.css" ] && [ -f "$WORK/x/$name/gtk-3.0/gtk.css" ]; then
+      cat "$REPO_ROOT/config/gnome/mactahoe-gtk3-${vlow}.css" >> "$WORK/x/$name/gtk-3.0/gtk.css"
+    fi
+
     mkdir -p "$THEME_DIR"
     if safe_replace_dir "$THEME_DIR/$name"; then
       cp -r "$WORK/x/$name" "$THEME_DIR/$name"
@@ -175,7 +185,6 @@ install_gtk() {
     fi
 
     # libadwaita copy: CSS + the assets it references, one folder per variant
-    local variant="${name#MacTahoe-}"
     mkdir -p "$GTK4_THEME_DIR"
     rm -rf "${GTK4_THEME_DIR:?}/$variant"
     cp -r "$WORK/x/$name/gtk-4.0" "$GTK4_THEME_DIR/$variant"

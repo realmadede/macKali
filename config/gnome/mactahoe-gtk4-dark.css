@@ -1,0 +1,26 @@
+
+/* === BEGIN MACKALI POLISH === */
+/* Crisp macOS Tahoe 1px specular hairline rim on dark floating CSD windows */
+window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right) {
+  outline: 1px solid rgba(255, 255, 255, 0.16);
+  outline-offset: -1px;
+}
+window.csd:backdrop:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right) {
+  outline: 1px solid rgba(255, 255, 255, 0.09);
+  outline-offset: -1px;
+}
+
+/* Finder-style translucent Files (Nautilus) sidebar & refined row spacing */
+.nautilus-window .sidebar-pane,
+.nautilus-window placessidebar,
+.nautilus-window .navigation-sidebar {
+  background-color: rgba(34, 35, 40, 0.78);
+}
+.nautilus-window .sidebar-pane {
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.nautilus-window .navigation-sidebar row {
+  border-radius: 8px;
+  margin: 1px 6px;
+}
+/* === END MACKALI POLISH === */

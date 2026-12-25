@@ -34,7 +34,6 @@ REQUIRED_FILES=(
   "favicon.svg"
   "robots.txt"
   "sitemap.xml"
-  "assets/preview.png"
   "assets/macOS-macKali-Light.png"
   "assets/macOS-macKali-Dark.png"
   "assets/desktop-dark.png"

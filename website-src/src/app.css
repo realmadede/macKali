@@ -382,13 +382,32 @@ main,
 .builder-field {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mode-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .builder-label {
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--faint);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.mode-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mode-menu .lg-menu-card {
+  width: 248px;
 }
 
 .builder-checks {
@@ -684,5 +703,9 @@ main,
 
   .stage-pill {
     display: none;
+  }
+
+  .builder-field {
+    width: 100%;
   }
 }

@@ -8,7 +8,6 @@ import {
   Modal,
   SearchField,
   SegmentedControl,
-  Select,
   Sheet,
   Switch,
   TabBar,
@@ -127,6 +126,24 @@ tar -xzf macKali-v2.0.0.tar.gz && cd macKali-v2.0.0
 
 const OPEN_EXTERNAL = (url: string) =>
   window.open(url, '_blank', 'noopener,noreferrer');
+
+const MODE_OPTIONS: { value: InstallMode; label: string; short: string }[] = [
+  { value: 'interactive', label: 'Interactive prompts', short: 'Interactive (--interactive)' },
+  { value: 'all', label: 'Full unattended', short: 'Full (--all)' },
+  { value: 'dry-run', label: 'Safe preview', short: 'Dry-run (--dry-run)' },
+];
+
+const CHEVRON_ICON = (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 6.2 8 3.2l3 3M5 9.8 8 12.8l3-3" />
+  </svg>
+);
+
+const CHECK_ICON = (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+  </svg>
+);
 
 function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
@@ -250,6 +267,15 @@ export function App() {
     { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
     { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
   ];
+
+  const modeMenuItems: MenuEntry[] = MODE_OPTIONS.map((opt) => ({
+    label: opt.short,
+    icon: installMode === opt.value ? CHECK_ICON : undefined,
+    onSelect: () => setInstallMode(opt.value),
+  }));
+
+  const currentModeShort =
+    MODE_OPTIONS.find((opt) => opt.value === installMode)?.short ?? 'Interactive (--interactive)';
 
   const activeShot = activeShotIndex !== null ? ALL_SHOTS[activeShotIndex] : null;
   const openShot = (src: string) => {
@@ -493,17 +519,16 @@ export function App() {
                 <div className="install-body">
                   <div className="builder-row">
                     <div className="builder-field">
-                      <span className="builder-label">Mode</span>
-                      <Select
-                        aria-label="Install mode"
-                        size="sm"
-                        value={installMode}
-                        onValueChange={(v) => setInstallMode(v as InstallMode)}
-                        items={[
-                          { value: 'interactive', label: 'Interactive prompts (--interactive)' },
-                          { value: 'all', label: 'Full unattended (--all)' },
-                          { value: 'dry-run', label: 'Safe preview (--dry-run)' },
-                        ]}
+                      <div className="mode-meta">
+                        <span className="builder-label">Mode</span>
+                        <span className="mode-value">{currentModeShort}</span>
+                      </div>
+                      <Menu
+                        aria-label="Choose install mode"
+                        align="end"
+                        icon={CHEVRON_ICON}
+                        className="mode-menu"
+                        items={modeMenuItems}
                       />
                     </div>
                     <div className="builder-checks">

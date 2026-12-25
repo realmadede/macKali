@@ -11,14 +11,19 @@
 use std::path::PathBuf;
 
 use gio::prelude::*;
-use mackalid::{rewrite_gtk4_css, themed_name, Variant};
+use mackalid::{
+    parse_terminal_mode, rewrite_gtk4_css, terminal_palette, terminal_variant, themed_name,
+    Variant, TERMINAL_PROFILE_UUID,
+};
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
 const USER_THEME: &str = "org.gnome.shell.extensions.user-theme";
+const TERMINAL_PROFILE_SCHEMA: &str = "org.gnome.Terminal.Legacy.Profile";
 
 struct Helper {
     interface: gio::Settings,
     user_theme: Option<gio::Settings>,
+    terminal_profile: Option<gio::Settings>,
     dry_run: bool,
 }
 
@@ -27,7 +32,18 @@ impl Helper {
         let source = gio::SettingsSchemaSource::default()?;
         source.lookup(INTERFACE, true)?;
         let user_theme = source.lookup(USER_THEME, true).map(|_| gio::Settings::new(USER_THEME));
-        Some(Helper { interface: gio::Settings::new(INTERFACE), user_theme, dry_run })
+        let terminal_profile = source.lookup(TERMINAL_PROFILE_SCHEMA, true).map(|_| {
+            gio::Settings::with_path(
+                TERMINAL_PROFILE_SCHEMA,
+                &format!("/org/gnome/terminal/legacy/profiles:/:{TERMINAL_PROFILE_UUID}/"),
+            )
+        });
+        Some(Helper {
+            interface: gio::Settings::new(INTERFACE),
+            user_theme,
+            terminal_profile,
+            dry_run,
+        })
     }
 
     fn variant(&self) -> Variant {
@@ -61,9 +77,32 @@ impl Helper {
         }
     }
 
+    fn switch_terminal(&self, variant: Variant) {
+        let Some(ref term) = self.terminal_profile else { return };
+        let conf_path = terminal_conf_path();
+        let Ok(content) = std::fs::read_to_string(&conf_path) else { return };
+        let mode = parse_terminal_mode(&content);
+        let Some(target) = terminal_variant(mode, variant) else { return };
+        let pal = terminal_palette(target);
+        if term.string("background-color") == pal.background && term.string("foreground-color") == pal.foreground {
+            return;
+        }
+        if self.dry_run {
+            println!("gnome-terminal (macKali): switch palette to {}", target.title());
+            return;
+        }
+        let _ = term.set_string("background-color", pal.background);
+        let _ = term.set_string("foreground-color", pal.foreground);
+        let _ = term.set_string("bold-color", pal.bold);
+        let _ = term.set_string("cursor-background-color", pal.cursor_bg);
+        let _ = term.set_string("cursor-foreground-color", pal.cursor_fg);
+        let _ = term.set_strv("palette", pal.palette);
+    }
+
     fn apply(&self) {
         let variant = self.variant();
         self.switch_css(variant);
+        self.switch_terminal(variant);
         self.switch_key(&self.interface, "gtk-theme", variant);
         self.switch_key(&self.interface, "icon-theme", variant);
         if let Some(user_theme) = &self.user_theme {
@@ -77,6 +116,10 @@ impl Helper {
 
 fn gtk4_css_path() -> PathBuf {
     glib::user_config_dir().join("gtk-4.0").join("gtk.css")
+}
+
+fn terminal_conf_path() -> PathBuf {
+    glib::user_config_dir().join("macKali").join("terminal-profile.conf")
 }
 
 fn main() {

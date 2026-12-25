@@ -12,7 +12,7 @@ import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keybo
 import {Activity} from './island.js';
 import {formatRate} from './tabs.js';
 
-const PRIORITY = {listener: 90, download: 45, screenshot: 35};
+const PRIORITY = {listener: 90, proxy: 75, download: 45, tmux: 38, screenshot: 35};
 const decoder = new TextDecoder();
 
 function readText(path) {
@@ -606,5 +606,325 @@ export class DeviceActivity extends Activity {
 
     compact() {
         return box([icon(this._iconName), label(this._text, 'mackali-island-text')]);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Proxy & proxychains: shows when GNOME manual HTTP/HTTPS/SOCKS proxy is active
+// (e.g. Burp Suite / ZAP / SSH SOCKS tunnel) or a proxychains process is running.
+// ---------------------------------------------------------------------------
+function scanProxychains(uid) {
+    const found = [];
+    let dir;
+    try {
+        dir = Gio.File.new_for_path('/proc').enumerate_children(
+            'standard::name,unix::uid', Gio.FileQueryInfoFlags.NONE, null);
+    } catch {
+        return found;
+    }
+    let info;
+    while ((info = dir.next_file(null)) !== null) {
+        const pid = info.get_name();
+        if (!/^\d+$/.test(pid))
+            continue;
+        if (info.get_attribute_uint32('unix::uid') !== uid)
+            continue;
+        const comm = readText(`/proc/${pid}/comm`).trim();
+        if (comm !== 'proxychains' && comm !== 'proxychains4')
+            continue;
+        const raw = readText(`/proc/${pid}/cmdline`);
+        const parts = raw.split('\0').filter(Boolean);
+        // Pick the target tool after proxychains flags (e.g. -q -f conf nmap ...)
+        let target = '';
+        for (let i = 1; i < parts.length; i++) {
+            const p = parts[i];
+            if (p === '-f') {
+                i++;
+                continue;
+            }
+            if (p.startsWith('-'))
+                continue;
+            target = p.split('/').pop();
+            break;
+        }
+        found.push({pid, target: target || comm});
+        if (found.length >= 4)
+            break;
+    }
+    try {
+        dir.close(null);
+    } catch {}
+    return found;
+}
+
+export class ProxyActivity extends Activity {
+    constructor() {
+        super('island-proxy', PRIORITY.proxy);
+        this._manual = [];
+        this._chains = [];
+        this._uid = 0;
+        this._timer = 0;
+        this._settings = [];
+        this._sigIds = [];
+        this.expanded = () => this._card();
+    }
+
+    start() {
+        try {
+            const status = readText('/proc/self/status');
+            const m = status.match(/^Uid:\s+(\d+)/m);
+            this._uid = m ? Number(m[1]) : 0;
+        } catch {
+            this._uid = 0;
+        }
+        try {
+            const root = new Gio.Settings({schema_id: 'org.gnome.system.proxy'});
+            const http = new Gio.Settings({schema_id: 'org.gnome.system.proxy.http'});
+            const https = new Gio.Settings({schema_id: 'org.gnome.system.proxy.https'});
+            const socks = new Gio.Settings({schema_id: 'org.gnome.system.proxy.socks'});
+            this._proxyRoot = root;
+            this._proxyKids = {http, https, socks};
+            for (const s of [root, http, https, socks]) {
+                this._settings.push(s);
+                this._sigIds.push([s, s.connect('changed', () => this._poll())]);
+            }
+        } catch {
+            this._proxyRoot = null;
+            this._proxyKids = null;
+        }
+        this._poll();
+        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 4, () => {
+            this._poll();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    stop() {
+        if (this._timer)
+            GLib.source_remove(this._timer);
+        this._timer = 0;
+        for (const [s, id] of this._sigIds) {
+            try {
+                s.disconnect(id);
+            } catch {}
+        }
+        this._sigIds = [];
+        this._settings = [];
+        this._proxyRoot = null;
+        this._proxyKids = null;
+        this._manual = [];
+        this._chains = [];
+    }
+
+    _readManual() {
+        if (!this._proxyRoot || this._proxyRoot.get_string('mode') !== 'manual')
+            return [];
+        const entries = [];
+        for (const [scheme, key] of [['http', 'http'], ['https', 'https'], ['socks5', 'socks']]) {
+            const s = this._proxyKids?.[key];
+            if (!s)
+                continue;
+            const host = s.get_string('host').trim();
+            const port = s.get_int('port');
+            if (host && port > 0)
+                entries.push({scheme, host, port, url: `${scheme}://${host}:${port}`});
+        }
+        return entries;
+    }
+
+    _poll() {
+        const manual = this._readManual();
+        const chains = scanProxychains(this._uid);
+        const key = list => JSON.stringify(list);
+        if (key(manual) === key(this._manual) && key(chains) === key(this._chains))
+            return;
+        this._manual = manual;
+        this._chains = chains;
+        this.island?.refresh();
+    }
+
+    isActive() {
+        return this._manual.length > 0 || this._chains.length > 0;
+    }
+
+    compact() {
+        let text = 'Proxy';
+        if (this._chains.length > 0) {
+            text = this._chains.length === 1
+                ? `proxychains ${this._chains[0].target}`
+                : `proxychains (${this._chains.length})`;
+        } else if (this._manual.length > 0) {
+            const p = this._manual[0];
+            text = p.scheme === 'socks5' ? `SOCKS :${p.port}` : `PROXY :${p.port}`;
+        }
+        return box([
+            icon('network-transmit-receive-symbolic', 'mackali-island-icon mackali-island-warn'),
+            label(text, 'mackali-island-text'),
+        ]);
+    }
+
+    _card() {
+        const rows = [label('Proxy & proxychains', 'mackali-island-title')];
+        for (const p of this._manual) {
+            const copyBtn = textButton('Copy', () => {
+                St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, p.url);
+                this.island?.closeCard();
+            });
+            rows.push(box([
+                label(p.url, 'mackali-island-subtitle', true),
+                copyBtn,
+            ], 'mackali-island-list-row'));
+        }
+        if (this._manual.length > 0 && this._proxyRoot) {
+            rows.push(box([
+                textButton('Disable system proxy', () => {
+                    try {
+                        this._proxyRoot?.set_string('mode', 'none');
+                    } catch {}
+                    this._poll();
+                    this.island?.closeCard();
+                }),
+            ], 'mackali-island-controls'));
+        }
+        for (const c of this._chains) {
+            rows.push(box([
+                icon('utilities-terminal-symbolic'),
+                label(`proxychains → ${c.target} (PID ${c.pid})`, 'mackali-island-subtitle', true),
+            ], 'mackali-island-list-row'));
+        }
+        return box(rows, 'mackali-island-card-col', true);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// tmux sessions: detects active user tmux server sockets under /tmp/tmux-<uid>/
+// without spawning subprocesses when tmux is idle, and lets you attach in GNOME Terminal.
+// ---------------------------------------------------------------------------
+function hasTmuxSocket(uid) {
+    const path = `/tmp/tmux-${uid}`;
+    let dir;
+    try {
+        dir = Gio.File.new_for_path(path).enumerate_children(
+            'standard::name', Gio.FileQueryInfoFlags.NONE, null);
+    } catch {
+        return false;
+    }
+    const found = dir.next_file(null) !== null;
+    try {
+        dir.close(null);
+    } catch {}
+    return found;
+}
+
+export class TmuxActivity extends Activity {
+    constructor() {
+        super('island-tmux', PRIORITY.tmux);
+        this._sessions = [];
+        this._uid = 0;
+        this._timer = 0;
+        this._busy = false;
+        this.expanded = () => this._card();
+    }
+
+    start() {
+        try {
+            const status = readText('/proc/self/status');
+            const m = status.match(/^Uid:\s+(\d+)/m);
+            this._uid = m ? Number(m[1]) : 0;
+        } catch {
+            this._uid = 0;
+        }
+        this._poll();
+        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 5, () => {
+            this._poll();
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    stop() {
+        if (this._timer)
+            GLib.source_remove(this._timer);
+        this._timer = 0;
+        this._sessions = [];
+        this._busy = false;
+    }
+
+    _poll() {
+        if (this._busy)
+            return;
+        if (!hasTmuxSocket(this._uid)) {
+            if (this._sessions.length > 0) {
+                this._sessions = [];
+                this.island?.refresh();
+            }
+            return;
+        }
+        this._busy = true;
+        try {
+            const proc = Gio.Subprocess.new(
+                ['tmux', 'list-sessions', '-F', '#{session_name}\t#{session_windows}\t#{session_attached}'],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+            );
+            proc.communicate_utf8_async(null, null, (p, res) => {
+                this._busy = false;
+                if (!this.island)
+                    return;
+                let next = [];
+                try {
+                    const [, stdout] = p.communicate_utf8_finish(res);
+                    if (p.get_successful() && stdout) {
+                        next = stdout.trim().split('\n').filter(Boolean).slice(0, 6).map(line => {
+                            const [name, wins, attached] = line.split('\t');
+                            return {name: name || '0', wins: Number(wins) || 1, attached: attached === '1'};
+                        });
+                    }
+                } catch {
+                    next = [];
+                }
+                if (JSON.stringify(next) !== JSON.stringify(this._sessions)) {
+                    this._sessions = next;
+                    this.island?.refresh();
+                }
+            });
+        } catch {
+            this._busy = false;
+        }
+    }
+
+    isActive() {
+        return this._sessions.length > 0;
+    }
+
+    compact() {
+        const count = this._sessions.length;
+        const text = count === 1 ? `tmux ${this._sessions[0].name}` : `tmux (${count})`;
+        return box([
+            icon('utilities-terminal-symbolic', 'mackali-island-icon mackali-island-ok'),
+            label(text, 'mackali-island-text'),
+        ]);
+    }
+
+    _attach(sessionName) {
+        try {
+            Gio.Subprocess.new(
+                ['gnome-terminal', '--', 'tmux', 'attach-session', '-t', sessionName],
+                Gio.SubprocessFlags.NONE,
+            );
+        } catch (e) {
+            console.error(`macKali island: cannot attach tmux ${sessionName}: ${e.message}`);
+        }
+        this.island?.closeCard();
+    }
+
+    _card() {
+        const rows = [label('tmux sessions', 'mackali-island-title')];
+        for (const s of this._sessions) {
+            const meta = `${s.name}  ·  ${s.wins}w${s.attached ? '  ·  attached' : ''}`;
+            rows.push(box([
+                label(meta, 'mackali-island-subtitle', true),
+                textButton('Attach', () => this._attach(s.name)),
+            ], 'mackali-island-list-row'));
+        }
+        return box(rows, 'mackali-island-card-col', true);
     }
 }

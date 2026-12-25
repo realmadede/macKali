@@ -8,6 +8,7 @@
 #   1. $MACKALI_MACKALID_BIN / $MACKALI_SETTINGS_BIN
 #   2. bin/<name> shipped in a macKali release archive
 #   3. a local build with cargo (rust/ in the repository)
+#   4. SHA-256 verified prebuilt x86_64 binary from GitHub Releases (so git clone works without Rust)
 # A tool with no binary source is skipped; the rest of macKali works without it.
 
 set -e
@@ -29,6 +30,15 @@ STATE_DIR="$HOME/.config/macKali"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
 ACTION="check"
 DRY_RUN=false
+RELEASE_BIN_CACHE=""
+RELEASE_TMP_DIR=""
+FOUND_BINARY=""
+
+cleanup_release_cache() {
+  [ -n "$RELEASE_TMP_DIR" ] && [ -d "$RELEASE_TMP_DIR" ] && rm -rf "$RELEASE_TMP_DIR"
+  return 0
+}
+trap cleanup_release_cache EXIT
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -69,40 +79,102 @@ manifest_remove() {
   fi
 }
 
-# Print the path of a binary to install, building it if needed. $1 crate name, $2 override path
+# Fetch prebuilt x86_64 binaries from the matching GitHub Release tarball (verified via SHA256SUMS).
+fetch_release_binaries() {
+  local arch ver tag base_url archive_name tmp
+  arch="${MACKALI_ARCH:-$(uname -m)}"
+  [ "$arch" = "x86_64" ] || return 1
+  [ "${MACKALI_NO_RELEASE_FETCH:-0}" = "1" ] && return 1
+  has_cmd curl && has_cmd tar && has_cmd sha256sum || return 1
+
+  ver="$(get_mackali_version "$REPO_ROOT")"
+  [ -n "$ver" ] && [ "$ver" != "unknown" ] || return 1
+  tag="v${ver#v}"
+  archive_name="macKali-${tag}.tar.gz"
+  base_url="${MACKALI_RELEASE_BASE_URL:-https://github.com/realmadede/macKali/releases/download/${tag}}"
+
+  if [ "$DRY_RUN" = true ]; then
+    return 0
+  fi
+
+  if [ -n "$RELEASE_BIN_CACHE" ] && [ -d "$RELEASE_BIN_CACHE" ]; then
+    return 0
+  fi
+
+  tmp="$(mktemp -d)"
+  log_info "Fetching verified prebuilt binaries for ${tag} (${arch})..." >&2
+  if ! curl -fsSL --connect-timeout 10 --max-time 60 "${base_url}/${archive_name}" -o "$tmp/${archive_name}" 2>/dev/null || \
+     ! curl -fsSL --connect-timeout 10 --max-time 30 "${base_url}/SHA256SUMS" -o "$tmp/SHA256SUMS" 2>/dev/null; then
+    rm -rf "$tmp"
+    return 1
+  fi
+  if ! (cd "$tmp" && grep -F "  ${archive_name}" SHA256SUMS | sha256sum -c - >/dev/null 2>&1); then
+    log_warn "Release archive SHA-256 verification failed; skipping prebuilt binary fetch." >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  mkdir -p "$tmp/out"
+  if ! tar -xzf "$tmp/${archive_name}" -C "$tmp/out" --strip-components=1 "macKali-${tag}/bin" 2>/dev/null; then
+    rm -rf "$tmp"
+    return 1
+  fi
+  rm -f "$tmp/${archive_name}" "$tmp/SHA256SUMS"
+  RELEASE_TMP_DIR="$tmp"
+  RELEASE_BIN_CACHE="$tmp/out/bin"
+  [ -d "$RELEASE_BIN_CACHE" ]
+}
+
+# Resolve a binary path into FOUND_BINARY (no subshell so RELEASE_BIN_CACHE persists across calls).
+# $1 crate name, $2 override path
 find_binary() {
   local name="$1" override="$2"
+  FOUND_BINARY=""
   if [ -n "$override" ]; then
-    [ -x "$override" ] && { echo "$override"; return 0; }
+    [ -x "$override" ] && { FOUND_BINARY="$override"; return 0; }
     log_warn "Not an executable file: $override" >&2
     return 1
   fi
   if [ -x "$REPO_ROOT/bin/$name" ]; then
-    echo "$REPO_ROOT/bin/$name"
+    FOUND_BINARY="$REPO_ROOT/bin/$name"
+    return 0
+  fi
+  if [ -n "$RELEASE_BIN_CACHE" ] && [ -x "$RELEASE_BIN_CACHE/$name" ]; then
+    FOUND_BINARY="$RELEASE_BIN_CACHE/$name"
     return 0
   fi
   local built="$REPO_ROOT/rust/target/release/$name"
-  if [ -f "$REPO_ROOT/rust/Cargo.toml" ] && has_cmd cargo; then
+  if [ "${MACKALI_SKIP_CARGO:-0}" != "1" ] && [ -f "$REPO_ROOT/rust/Cargo.toml" ] && has_cmd cargo; then
     if [ "$DRY_RUN" = true ]; then
-      echo "$built"
+      FOUND_BINARY="$built"
       return 0
     fi
     log_info "Building $name with cargo (first build downloads crates)..." >&2
     if (cd "$REPO_ROOT/rust" && cargo build --quiet --release -p "$name") >&2; then
-      echo "$built"
+      FOUND_BINARY="$built"
       return 0
     fi
-    log_warn "cargo build of $name failed." >&2
+    log_warn "cargo build of $name failed; trying prebuilt release binary..." >&2
+  fi
+  if fetch_release_binaries; then
+    if [ "$DRY_RUN" = true ]; then
+      FOUND_BINARY="<release-archive>/bin/$name"
+      return 0
+    fi
+    if [ -x "$RELEASE_BIN_CACHE/$name" ]; then
+      FOUND_BINARY="$RELEASE_BIN_CACHE/$name"
+      return 0
+    fi
   fi
   return 1
 }
 
 install_settings_app() {
   local src
-  if ! src="$(find_binary mackali-settings "${MACKALI_SETTINGS_BIN:-}")"; then
+  if ! find_binary mackali-settings "${MACKALI_SETTINGS_BIN:-}"; then
     log_warn "macKali Settings skipped (no release binary, or GTK4/libadwaita development files missing for cargo)."
     return 0
   fi
+  src="$FOUND_BINARY"
   if [ "$DRY_RUN" = true ]; then
     log_info "[DRY-RUN] Would install $src to $SETTINGS_BIN_TARGET and add $SETTINGS_DESKTOP"
     return 0
@@ -194,10 +266,11 @@ case "$ACTION" in
     ;;
   install)
     install_settings_app
-    if ! BIN_SOURCE="$(find_binary mackalid "${MACKALI_MACKALID_BIN:-}")"; then
+    if ! find_binary mackalid "${MACKALI_MACKALID_BIN:-}"; then
       log_warn "No mackalid binary (no release binary and no cargo); light/dark switching of the MacTahoe theme is skipped."
       exit 0
     fi
+    BIN_SOURCE="$FOUND_BINARY"
     if [ "$DRY_RUN" = true ]; then
       log_info "[DRY-RUN] Would install $BIN_SOURCE to $BIN_TARGET and enable $UNIT_TARGET"
       exit 0

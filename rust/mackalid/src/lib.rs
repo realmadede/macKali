@@ -81,6 +81,81 @@ pub fn rewrite_gtk4_css(content: &str, variant: Variant) -> Option<String> {
     Some(format!("{}{}{}", &content[..start], new_block, &content[end..]))
 }
 
+// ---------------------------------------------------------------------------- GNOME Terminal profile
+
+pub const TERMINAL_PROFILE_UUID: &str = "7a2c6b10-4e9d-4c8f-9b2a-6d1e0f4c8a01";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalMode {
+    Off,
+    Follow,
+    Dark,
+}
+
+/// Parse `~/.config/macKali/terminal-profile.conf` (`mode=follow` | `mode=dark` | `mode=off`).
+pub fn parse_terminal_mode(content: &str) -> TerminalMode {
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if let Some(val) = trimmed.strip_prefix("mode=") {
+            return match val.trim() {
+                "follow" => TerminalMode::Follow,
+                "dark" => TerminalMode::Dark,
+                _ => TerminalMode::Off,
+            };
+        }
+    }
+    TerminalMode::Off
+}
+
+/// Resolve which variant macKali's GNOME Terminal profile should display, or `None` when disabled.
+pub fn terminal_variant(mode: TerminalMode, system_variant: Variant) -> Option<Variant> {
+    match mode {
+        TerminalMode::Off => None,
+        TerminalMode::Follow => Some(system_variant),
+        TerminalMode::Dark => Some(Variant::Dark),
+    }
+}
+
+pub struct TerminalPalette {
+    pub background: &'static str,
+    pub foreground: &'static str,
+    pub bold: &'static str,
+    pub cursor_bg: &'static str,
+    pub cursor_fg: &'static str,
+    pub palette: [&'static str; 16],
+}
+
+pub fn terminal_palette(variant: Variant) -> TerminalPalette {
+    match variant {
+        Variant::Dark => TerminalPalette {
+            background: "#16171d",
+            foreground: "#f5f5f7",
+            bold: "#ffffff",
+            cursor_bg: "#0a84ff",
+            cursor_fg: "#ffffff",
+            palette: [
+                "#2c2d35", "#ff453a", "#30d158", "#ffd60a",
+                "#0a84ff", "#bf5af2", "#64d2ff", "#e5e5ea",
+                "#636366", "#ff6961", "#4cd964", "#ffe047",
+                "#409cff", "#da8fff", "#70d7ff", "#ffffff",
+            ],
+        },
+        Variant::Light => TerminalPalette {
+            background: "#ffffff",
+            foreground: "#1d1d1f",
+            bold: "#000000",
+            cursor_bg: "#007aff",
+            cursor_fg: "#ffffff",
+            palette: [
+                "#1d1d1f", "#d70015", "#1b8a3a", "#a16207",
+                "#0062cc", "#8944ab", "#0e7490", "#6e6e73",
+                "#48484a", "#ff3b30", "#248a3d", "#b25000",
+                "#007aff", "#af52de", "#0891b2", "#8e8e93",
+            ],
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,5 +195,18 @@ mod tests {
     #[test]
     fn css_without_block_is_untouched() {
         assert_eq!(rewrite_gtk4_css("@import url(\"mackali/Dark/gtk.css\");", Variant::Light), None);
+    }
+
+    #[test]
+    fn terminal_mode_parses_and_resolves() {
+        assert_eq!(parse_terminal_mode("mode=follow\nprev_default=abc\n"), TerminalMode::Follow);
+        assert_eq!(parse_terminal_mode("mode=dark\n"), TerminalMode::Dark);
+        assert_eq!(parse_terminal_mode("mode=off\n"), TerminalMode::Off);
+        assert_eq!(parse_terminal_mode(""), TerminalMode::Off);
+        assert_eq!(terminal_variant(TerminalMode::Off, Variant::Dark), None);
+        assert_eq!(terminal_variant(TerminalMode::Follow, Variant::Light), Some(Variant::Light));
+        assert_eq!(terminal_variant(TerminalMode::Dark, Variant::Light), Some(Variant::Dark));
+        assert_eq!(terminal_palette(Variant::Light).background, "#ffffff");
+        assert_eq!(terminal_palette(Variant::Dark).background, "#16171d");
     }
 }

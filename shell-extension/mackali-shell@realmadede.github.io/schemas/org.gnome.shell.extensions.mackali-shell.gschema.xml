@@ -74,6 +74,14 @@
       <default>true</default>
       <summary>Show when a netcat, socat, pwncat or Metasploit listener gets a connection</summary>
     </key>
+    <key name="island-proxy" type="b">
+      <default>true</default>
+      <summary>Show active system HTTP/SOCKS proxy or running proxychains commands</summary>
+    </key>
+    <key name="island-tmux" type="b">
+      <default>true</default>
+      <summary>Show active tmux sessions with quick GNOME Terminal attach</summary>
+    </key>
     <key name="island-downloads" type="b">
       <default>true</default>
       <summary>Show Firefox and Chrome downloads in progress, and when they finish</summary>

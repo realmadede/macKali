@@ -96,7 +96,40 @@ fn select_page_in_window(window: &gtk::Window, name: &str) {
     }
 }
 
+fn install_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(
+        "
+        .mackali-wall-card {
+            padding: 6px;
+            border-radius: 12px;
+            border: 2px solid transparent;
+            background: transparent;
+        }
+        .mackali-wall-card:hover {
+            background: alpha(@window_fg_color, 0.06);
+        }
+        .mackali-wall-card.mackali-wall-active {
+            border-color: @accent_bg_color;
+            background: alpha(@accent_bg_color, 0.12);
+        }
+        .mackali-wall-preview {
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        ",
+    );
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
 fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
+    install_css();
     let pages = pages::all();
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
     let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();

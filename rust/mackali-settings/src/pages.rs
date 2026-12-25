@@ -225,24 +225,146 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
     }
     look.add(&glass);
 
-    if let Some(background) = ext::system_settings("org.gnome.desktop.background") {
-        let pairs = desktop::wallpaper_pairs();
-        if !pairs.is_empty() {
-            let names: Vec<&str> = pairs.iter().map(|p| p.name).collect();
-            let wallpaper = adw::ComboRow::builder()
-                .title("Wallpaper")
-                .model(&gtk::StringList::new(&names))
-                .build();
-            let current = background.string("picture-uri");
-            if let Some(i) = pairs.iter().position(|p| p.light == current.as_str()) {
-                wallpaper.set_selected(i as u32);
+    // Optional macOS-styled GNOME Terminal profile (Off / Follow system / Always Dark)
+    let term_script = desktop::find_script("scripts/providers/terminal-provider.sh");
+    let term_row = adw::ComboRow::builder()
+        .title("Terminal profile")
+        .model(&gtk::StringList::new(&["Off", "Follow system", "Always Dark"]))
+        .build();
+    term_row.set_selected(desktop::terminal_profile_mode().index());
+    term_row.set_sensitive(term_script.is_some());
+    if let Some(script_path) = term_script {
+        let busy = std::rc::Rc::new(std::cell::Cell::new(false));
+        term_row.connect_selected_notify(move |row| {
+            if busy.get() {
+                return;
             }
-            wallpaper.connect_selected_notify(move |row| {
-                if let Some(pair) = pairs.get(row.selected() as usize) {
-                    desktop::set_wallpaper(&background, pair);
+            let target = desktop::TerminalProfileMode::from_index(row.selected());
+            if target == desktop::terminal_profile_mode() {
+                return;
+            }
+            busy.set(true);
+            row.set_sensitive(false);
+            let args = match target {
+                desktop::TerminalProfileMode::Off => vec!["--revert".to_string()],
+                desktop::TerminalProfileMode::Follow => {
+                    vec!["--install".to_string(), "--mode".to_string(), "follow".to_string()]
+                }
+                desktop::TerminalProfileMode::Dark => {
+                    vec!["--install".to_string(), "--mode".to_string(), "dark".to_string()]
+                }
+            };
+            let row_c = row.clone();
+            let busy_c = busy.clone();
+            desktop::run_script_async(script_path.clone(), args, vec![], move |res| {
+                row_c.set_selected(desktop::terminal_profile_mode().index());
+                row_c.set_sensitive(true);
+                busy_c.set(false);
+                if !res.success {
+                    show_message(&row_c, "Terminal Profile Failed", &res.text);
                 }
             });
-            look.add(&wallpaper);
+        });
+    }
+    look.add(&term_row);
+
+    let mut groups = vec![look];
+
+    // Visual day/night wallpaper thumbnail picker
+    if let Some(background) = ext::system_settings("org.gnome.desktop.background") {
+        let pairs = std::rc::Rc::new(desktop::wallpaper_pairs());
+        if !pairs.is_empty() {
+            let wp_group = group("Wallpaper");
+            let strip = gtk::Box::builder()
+                .orientation(gtk::Orientation::Horizontal)
+                .spacing(12)
+                .homogeneous(false)
+                .margin_top(4)
+                .margin_bottom(4)
+                .build();
+            let buttons: std::rc::Rc<std::cell::RefCell<Vec<(String, gtk::Button)>>> =
+                std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+
+            let current_uri = background.string("picture-uri").to_string();
+            for (idx, pair) in pairs.iter().enumerate() {
+                let preview = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Horizontal)
+                    .spacing(0)
+                    .css_classes(["mackali-wall-preview"])
+                    .width_request(180)
+                    .height_request(102)
+                    .build();
+
+                let light_pic = gtk::Picture::for_filename(&pair.light_path);
+                light_pic.set_content_fit(gtk::ContentFit::Cover);
+                light_pic.set_hexpand(true);
+                light_pic.set_vexpand(true);
+
+                let dark_pic = gtk::Picture::for_filename(&pair.dark_path);
+                dark_pic.set_content_fit(gtk::ContentFit::Cover);
+                dark_pic.set_hexpand(true);
+                dark_pic.set_vexpand(true);
+
+                preview.append(&light_pic);
+                preview.append(&dark_pic);
+
+                let caption = gtk::Label::builder()
+                    .label(pair.name)
+                    .css_classes(["caption-heading"])
+                    .margin_top(6)
+                    .build();
+
+                let card_box = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Vertical)
+                    .halign(gtk::Align::Center)
+                    .build();
+                card_box.append(&preview);
+                card_box.append(&caption);
+
+                let btn = gtk::Button::builder()
+                    .child(&card_box)
+                    .css_classes(["mackali-wall-card"])
+                    .build();
+                if pair.light == current_uri {
+                    btn.add_css_class("mackali-wall-active");
+                }
+                {
+                    let bg = background.clone();
+                    let pairs_c = pairs.clone();
+                    let buttons_c = buttons.clone();
+                    btn.connect_clicked(move |_| {
+                        if let Some(p) = pairs_c.get(idx) {
+                            desktop::set_wallpaper(&bg, p);
+                            for (uri, b) in buttons_c.borrow().iter() {
+                                if uri == &p.light {
+                                    b.add_css_class("mackali-wall-active");
+                                } else {
+                                    b.remove_css_class("mackali-wall-active");
+                                }
+                            }
+                        }
+                    });
+                }
+                buttons.borrow_mut().push((pair.light.clone(), btn.clone()));
+                strip.append(&btn);
+            }
+
+            {
+                let buttons_c = buttons.clone();
+                background.connect_changed(Some("picture-uri"), move |s, _| {
+                    let cur = s.string("picture-uri");
+                    for (uri, b) in buttons_c.borrow().iter() {
+                        if uri == cur.as_str() {
+                            b.add_css_class("mackali-wall-active");
+                        } else {
+                            b.remove_css_class("mackali-wall-active");
+                        }
+                    }
+                });
+            }
+
+            wp_group.add(&strip);
+            groups.push(wp_group);
         }
     }
 
@@ -269,8 +391,9 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
     windows.add(&extension_switch(shell, "rounded-window-corners@fxgn", "Rounded corners", None));
     windows.add(&extension_switch(shell, BLUR_UUID, "Blur", Some("Menu bar, overview, and dock")));
     windows.add(&see_through_row());
+    groups.push(windows);
 
-    page("Appearance", "preferences-desktop-appearance-symbolic", &[look, windows])
+    page("Appearance", "preferences-desktop-appearance-symbolic", &groups)
 }
 
 /// App windows slightly see-through with blur behind (Blur My Shell's application blur, all apps).
@@ -344,9 +467,11 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
     main.add(&switch(s, "island-idle-pill", "Show when idle", None));
 
     let shows = group("Activities");
-    let rows: [(&str, &str, Option<&str>); 14] = [
+    let rows: [(&str, &str, Option<&str>); 16] = [
         ("island-recording", "Screen recording", None),
         ("island-vpn", "VPN and tunnels", None),
+        ("island-proxy", "Proxy and proxychains", Some("System proxy or running proxychains")),
+        ("island-tmux", "tmux sessions", Some("Active sessions with quick terminal launch")),
         ("island-media", "Now playing", None),
         ("island-osd", "Volume and brightness", Some("Replaces default on-screen popup")),
         ("island-timer", "Timer", None),
@@ -582,43 +707,93 @@ fn login_screen() -> Page {
     let toggle = toggle_builder.build();
     toggle.set_sensitive(present && has_pkexec && script.is_some() && (installed || has_shell_theme));
 
+    let sync_row = adw::ActionRow::builder()
+        .title("Sync login wallpaper")
+        .subtitle("Match current desktop wallpaper")
+        .build();
+    let sync_btn = gtk::Button::builder().label("Sync").valign(gtk::Align::Center).build();
+    sync_row.add_suffix(&sync_btn);
+    sync_row.set_sensitive(installed && present && has_pkexec && script.is_some());
+
     if let Some(script_path) = script {
         let busy = std::rc::Rc::new(std::cell::Cell::new(false));
-        toggle.connect_active_notify(move |row| {
+        {
+            let script_path = script_path.clone();
+            let busy = busy.clone();
+            let sync_row_c = sync_row.clone();
+            toggle.connect_active_notify(move |row| {
+                if busy.get() {
+                    return;
+                }
+                let want_on = row.is_active();
+                let current = desktop::gdm_theme_installed();
+                if want_on == current {
+                    return;
+                }
+                busy.set(true);
+                row.set_sensitive(false);
+                sync_row_c.set_sensitive(false);
+                let row_c = row.clone();
+                let sync_row_d = sync_row_c.clone();
+                let busy_c = busy.clone();
+                let flag = if want_on { "--install" } else { "--revert" };
+                desktop::run_script_async(
+                    script_path.clone(),
+                    vec![flag.to_string()],
+                    vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
+                    move |res| {
+                        let now_on = desktop::gdm_theme_installed();
+                        row_c.set_active(now_on);
+                        row_c.set_sensitive(true);
+                        sync_row_d.set_sensitive(now_on);
+                        busy_c.set(false);
+                        if !res.success {
+                            show_message(
+                                &row_c,
+                                if want_on { "Login Screen Not Installed" } else { "Restore Failed" },
+                                &res.text,
+                            );
+                        }
+                    },
+                );
+            });
+        }
+
+        let toggle_c = toggle.clone();
+        let sync_row_c = sync_row.clone();
+        sync_btn.connect_clicked(move |btn| {
             if busy.get() {
                 return;
             }
-            let want_on = row.is_active();
-            let current = desktop::gdm_theme_installed();
-            if want_on == current {
-                return;
-            }
             busy.set(true);
-            row.set_sensitive(false);
-            let row_c = row.clone();
+            btn.set_sensitive(false);
+            toggle_c.set_sensitive(false);
+            let btn_c = btn.clone();
+            let toggle_d = toggle_c.clone();
+            let sync_row_d = sync_row_c.clone();
             let busy_c = busy.clone();
-            let flag = if want_on { "--install" } else { "--revert" };
             desktop::run_script_async(
                 script_path.clone(),
-                vec![flag.to_string()],
+                vec!["--install".to_string()],
                 vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
                 move |res| {
                     let now_on = desktop::gdm_theme_installed();
-                    row_c.set_active(now_on);
-                    row_c.set_sensitive(true);
+                    toggle_d.set_active(now_on);
+                    toggle_d.set_sensitive(true);
+                    sync_row_d.set_sensitive(now_on);
+                    btn_c.set_sensitive(true);
                     busy_c.set(false);
-                    if !res.success {
-                        show_message(
-                            &row_c,
-                            if want_on { "Login Screen Not Installed" } else { "Restore Failed" },
-                            &res.text,
-                        );
-                    }
+                    show_message(
+                        &btn_c,
+                        if res.success { "Login Wallpaper Synced" } else { "Sync Failed" },
+                        &res.text,
+                    );
                 },
             );
         });
     }
     g.add(&toggle);
+    g.add(&sync_row);
 
     page("Login Screen", "system-lock-screen-symbolic", &[g])
 }

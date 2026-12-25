@@ -12,7 +12,7 @@ import {
 } from './island/activities.js';
 import {SystemTab, ClipboardActivity, ClipboardMenuButton, FilesTab, CalendarActivity, FocusActivity} from './island/tabs.js';
 import {
-    ListenerActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
+    ListenerActivity, ProxyActivity, TmuxActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
 } from './island/extras.js';
 
 export default class MacKaliShell extends Extension {
@@ -45,7 +45,8 @@ export default class MacKaliShell extends Extension {
                 new BatteryActivity(), new NotificationActivity(), new OsdActivity(),
                 new CalendarActivity(), new ClipboardActivity(), new FocusActivity(),
                 new SystemTab(), new FilesTab(),
-                new ListenerActivity(), new DownloadActivity(), new ScreenshotActivity(),
+                new ListenerActivity(), new ProxyActivity(), new TmuxActivity(),
+                new DownloadActivity(), new ScreenshotActivity(),
                 new KeyboardActivity(), new DeviceActivity(),
             ];
             for (const activity of activities)

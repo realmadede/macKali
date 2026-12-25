@@ -140,6 +140,12 @@ if [ -x "$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh" ] && \
   "$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh" --revert || log_warn "⌘ shortcuts not reverted; run: ./scripts/providers/cmd-shortcuts-provider.sh --revert"
 fi
 
+# 2.49 Revert optional macKali GNOME Terminal profile if installed (rootless)
+if [ -x "$REPO_ROOT/scripts/providers/terminal-provider.sh" ] && \
+   [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/macKali/terminal-profile.conf" ]; then
+  "$REPO_ROOT/scripts/providers/terminal-provider.sh" --revert || log_warn "Terminal profile not reverted; run: ./scripts/providers/terminal-provider.sh --revert"
+fi
+
 # 2.5 Remove macKali wallpapers and tracked provider assets
 WALLPAPER_DIR="$HOME/.local/share/backgrounds/macKali"
 if [ -d "$WALLPAPER_DIR" ]; then

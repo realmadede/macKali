@@ -242,14 +242,16 @@ pub struct WallpaperPair {
     pub name: &'static str,
     pub light: String,
     pub dark: String,
+    pub light_path: PathBuf,
+    pub dark_path: PathBuf,
 }
 
 fn backgrounds() -> PathBuf {
     glib::user_data_dir().join("backgrounds/macKali")
 }
 
-fn first_existing(candidates: &[PathBuf]) -> Option<String> {
-    candidates.iter().find(|p| p.is_file()).map(|p| format!("file://{}", p.display()))
+fn first_existing_path(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates.iter().find(|p| p.is_file()).cloned()
 }
 
 /// The pairs that are installed on this machine: macKali's own, and Apple's Tahoe
@@ -258,17 +260,29 @@ pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
     let dir = backgrounds();
     let apple = dir.join("apple");
     let mut pairs = Vec::new();
-    if let (Some(light), Some(dark)) = (
-        first_existing(&[dir.join("macOS-macKali-Light.png")]),
-        first_existing(&[dir.join("macOS-macKali-Dark.png")]),
+    if let (Some(light_path), Some(dark_path)) = (
+        first_existing_path(&[dir.join("macOS-macKali-Light.png")]),
+        first_existing_path(&[dir.join("macOS-macKali-Dark.png")]),
     ) {
-        pairs.push(WallpaperPair { name: "macKali", light, dark });
+        pairs.push(WallpaperPair {
+            name: "macKali",
+            light: format!("file://{}", light_path.display()),
+            dark: format!("file://{}", dark_path.display()),
+            light_path,
+            dark_path,
+        });
     }
-    if let (Some(light), Some(dark)) = (
-        first_existing(&[apple.join("tahoe-day.jpg"), apple.join("tahoe-claro.jpg")]),
-        first_existing(&[apple.join("tahoe-night.jpg"), apple.join("tahoe-escuro.jpg")]),
+    if let (Some(light_path), Some(dark_path)) = (
+        first_existing_path(&[apple.join("tahoe-day.jpg"), apple.join("tahoe-claro.jpg")]),
+        first_existing_path(&[apple.join("tahoe-night.jpg"), apple.join("tahoe-escuro.jpg")]),
     ) {
-        pairs.push(WallpaperPair { name: "Tahoe", light, dark });
+        pairs.push(WallpaperPair {
+            name: "Tahoe",
+            light: format!("file://{}", light_path.display()),
+            dark: format!("file://{}", dark_path.display()),
+            light_path,
+            dark_path,
+        });
     }
     pairs
 }
@@ -406,6 +420,48 @@ pub fn cmd_shortcuts_installed() -> bool {
     std::fs::read_to_string("/etc/keyd/mackali-cmd.conf")
         .map(|c| c.contains("macKali Cmd Shortcuts"))
         .unwrap_or(false)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalProfileMode {
+    Off,
+    Follow,
+    Dark,
+}
+
+impl TerminalProfileMode {
+    pub fn index(self) -> u32 {
+        match self {
+            TerminalProfileMode::Off => 0,
+            TerminalProfileMode::Follow => 1,
+            TerminalProfileMode::Dark => 2,
+        }
+    }
+
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => TerminalProfileMode::Follow,
+            2 => TerminalProfileMode::Dark,
+            _ => TerminalProfileMode::Off,
+        }
+    }
+}
+
+pub fn terminal_profile_mode() -> TerminalProfileMode {
+    let path = glib::user_config_dir().join("macKali/terminal-profile.conf");
+    let Ok(content) = std::fs::read_to_string(&path) else {
+        return TerminalProfileMode::Off;
+    };
+    for line in content.lines() {
+        if let Some(v) = line.trim().strip_prefix("mode=") {
+            return match v.trim() {
+                "follow" => TerminalProfileMode::Follow,
+                "dark" => TerminalProfileMode::Dark,
+                _ => TerminalProfileMode::Off,
+            };
+        }
+    }
+    TerminalProfileMode::Off
 }
 
 /// Locate the macKali checkout/release directory from ~/.config/macKali/install-root.

@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.1] - 2026-12-25
+
+### Added
+- **Visual day/night wallpaper thumbnail picker (`macKali Settings → Appearance`)**: Replaces the plain text wallpaper dropdown with clickable rounded day/night thumbnail cards synced with GNOME and Control Center.
+- **GDM Login Screen wallpaper sync (`gdm-provider.sh --wallpaper`, `macKali Settings → Login Screen`)**: Automatically builds the MacTahoe login screen with your currently selected GNOME desktop wallpaper, with a one-click `Sync login wallpaper` button in Settings.
+- **Dynamic Island pentest extras (`island-proxy`, `island-tmux`)**: Shows active GNOME manual HTTP/HTTPS/SOCKS proxies (e.g. Burp Suite / ZAP / SSH SOCKS) with one-click copy/disable, detects running `proxychains` commands, and lists active `tmux` sessions with one-click GNOME Terminal attach (zero subprocesses when `tmux` is idle).
+- **Optional macOS-styled GNOME Terminal profile (`scripts/providers/terminal-provider.sh`, `--with terminal-profile`)**: Dedicated rootless GNOME Terminal profile (`Off` / `Follow system` / `Always Dark` in **macKali Settings → Appearance**) synced live on already-open terminal tabs by `mackalid`, never overwriting Kali's default profile or shell rc files.
+- **Verified prebuilt-binary fallback for `git clone` (`mackalid-provider.sh`)**: Automatically fetches SHA-256 verified `x86_64` release binaries (`mackalid` + `mackali-settings`) when `bin/` is absent and `cargo` is not installed, so a plain `git clone` ships the full app on stock Kali PCs without a Rust toolchain.
+
+---
+
 ## [2.0.1] - 2026-12-25
 
 ### Added

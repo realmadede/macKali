@@ -413,6 +413,15 @@ if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK
   "${CMD_SC[@]}" || log_warn "⌘ shortcuts skipped; the rest of macKali is installed."
 fi
 
+# 8. GNOME Terminal macOS profile (opt-in, rootless): dedicated profile synced with Light/Dark
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on terminal-profile; then
+  echo ""
+  log_step "Installing optional macKali GNOME Terminal profile..."
+  TERM_CMD=("$SCRIPT_DIR/providers/terminal-provider.sh" "--install" "--mode" "follow")
+  [ "$DRY_RUN" = true ] && TERM_CMD+=("--dry-run")
+  "${TERM_CMD[@]}" || log_warn "GNOME Terminal profile skipped; the rest of macKali is installed."
+fi
+
 echo ""
 log_success "macKali installation tasks completed!"
 echo ""

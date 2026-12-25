@@ -27,7 +27,8 @@ MARKER="mackali-login.txt"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 SHELL_THEME_DARK="${MACKALI_GDM_SHELL_DARK:-$DATA_HOME/themes/MacTahoe-Dark/gnome-shell}"
 SHELL_THEME_LIGHT="${MACKALI_GDM_SHELL_LIGHT:-$DATA_HOME/themes/MacTahoe-Light/gnome-shell}"
-WALLPAPER="${MACKALI_GDM_WALLPAPER:-$REPO_ROOT/themes/wallpapers/macOS-macKali-Dark.png}"
+DEFAULT_WALLPAPER="$REPO_ROOT/themes/wallpapers/macOS-macKali-Dark.png"
+WALLPAPER="${MACKALI_GDM_WALLPAPER:-}"
 # The tests set MACKALI_SUDO="" to work on a sandbox file
 SUDO="${MACKALI_SUDO-sudo}"
 
@@ -36,13 +37,14 @@ DRY_RUN=false
 BUILD_OUT=""
 
 usage() {
-  echo "Usage: $0 [--check | --build FILE | --install | --revert] [--dry-run]"
+  echo "Usage: $0 [--check | --build FILE | --install | --revert] [--wallpaper FILE] [--dry-run]"
   echo ""
-  echo "  --check        Show whether the macKali login screen is installed (default, read-only)"
-  echo "  --build FILE   Build the login theme resource into FILE as your user (no sudo)"
-  echo "  --install      Build it, back up the original and install it (asks for sudo once)"
-  echo "  --revert       Put the original login screen back (asks for sudo once)"
-  echo "  --dry-run      Show what would happen; change nothing"
+  echo "  --check           Show whether the macKali login screen is installed (default, read-only)"
+  echo "  --build FILE      Build the login theme resource into FILE as your user (no sudo)"
+  echo "  --install         Build it, back up the original and install it (asks for sudo once)"
+  echo "  --revert          Put the original login screen back (asks for sudo once)"
+  echo "  --wallpaper FILE  Override login background (defaults to your current GNOME dark wallpaper)"
+  echo "  --dry-run         Show what would happen; change nothing"
   echo ""
   echo "The change shows the next time the login screen starts (log out, or reboot)."
 }
@@ -53,12 +55,34 @@ while [ $# -gt 0 ]; do
     --build) ACTION="build"; BUILD_OUT="${2:-}"; [ -n "$BUILD_OUT" ] || { usage; exit 1; }; shift ;;
     --install) ACTION="install" ;;
     --revert|--uninstall) ACTION="revert" ;;
+    --wallpaper) WALLPAPER="${2:-}"; [ -n "$WALLPAPER" ] || { usage; exit 1; }; shift ;;
     --dry-run) DRY_RUN=true ;;
     -h|--help) usage; exit 0 ;;
     *) log_error "Unknown option: $1"; usage; exit 1 ;;
   esac
   shift
 done
+
+# Resolve login background: explicit --wallpaper / MACKALI_GDM_WALLPAPER -> current GNOME dark wallpaper -> bundled dark wallpaper
+resolve_wallpaper() {
+  if [ -n "$WALLPAPER" ]; then
+    echo "$WALLPAPER"
+    return 0
+  fi
+  if has_cmd gsettings && [ "${MACKALI_GDM_IGNORE_DESKTOP_WALLPAPER:-0}" != "1" ]; then
+    local uri path
+    uri="$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null | tr -d "'" || true)"
+    [ -n "$uri" ] || uri="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null | tr -d "'" || true)"
+    if [[ "$uri" == file://* ]]; then
+      path="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1][7:]))' "$uri" 2>/dev/null || printf '%s' "${uri#file://}")"
+      if [ -f "$path" ] && [ -r "$path" ]; then
+        echo "$path"
+        return 0
+      fi
+    fi
+  fi
+  echo "$DEFAULT_WALLPAPER"
+}
 
 is_mackali_resource() {
   [ -f "$1" ] && gresource list "$1" 2>/dev/null | grep -qx "$PREFIX/$MARKER"
@@ -101,14 +125,15 @@ add_shell_theme() {
 }
 
 build_resource() {
-  local out="$1" stock work tmp
+  local out="$1" stock work tmp resolved_wp
   require_tools || return 1
   stock="$(stock_resource)" || { log_error "The original login theme resource was not found ($TARGET)."; return 1; }
   if [ ! -f "$SHELL_THEME_DARK/gnome-shell.css" ]; then
     log_error "The MacTahoe shell theme is not installed. Run: ./scripts/providers/mactahoe-provider.sh --install"
     return 1
   fi
-  [ -f "$WALLPAPER" ] || { log_error "Wallpaper not found: $WALLPAPER"; return 1; }
+  resolved_wp="$(resolve_wallpaper)"
+  [ -f "$resolved_wp" ] || { log_error "Wallpaper not found: $resolved_wp"; return 1; }
 
   tmp="$(mktemp -d)"
   work="$tmp/theme"
@@ -128,10 +153,10 @@ build_resource() {
   if ! add_shell_theme "$SHELL_THEME_LIGHT" "$work" light; then
     cp "$work/gnome-shell-dark.css" "$work/gnome-shell-light.css"
   fi
-  # 3. The login background: macKali's own night wallpaper (MacTahoe ships a 1x1 placeholder)
+  # 3. The login background: synced with user's selected desktop wallpaper (or macKali night fallback)
   mkdir -p "$work/assets"
-  cp "$WALLPAPER" "$work/assets/background.png"
-  echo "macKali login screen, built $(date -u +%Y-%m-%dT%H:%M:%SZ) from $(basename "$stock")" > "$work/$MARKER"
+  cp "$resolved_wp" "$work/assets/background.png"
+  echo "macKali login screen, built $(date -u +%Y-%m-%dT%H:%M:%SZ) from $(basename "$stock") wallpaper=$(basename "$resolved_wp")" > "$work/$MARKER"
 
   # 4. Compile
   {

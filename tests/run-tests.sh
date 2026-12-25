@@ -198,6 +198,7 @@ printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/mackalid-stub"
 chmod +x "$SANDBOX/mackalid-stub"
 export MACKALI_MACKALID_BIN="$SANDBOX/mackalid-stub"
 export MACKALI_SETTINGS_BIN="$SANDBOX/mackalid-stub"
+export MACKALI_NO_RELEASE_FETCH=1
 # Never inspect or touch the host's GDM or keyd files during uninstall tests
 export MACKALI_GDM_GRESOURCE="$SANDBOX/no-gdm-on-host"
 export MACKALI_KEYD_DIR="$SANDBOX/no-keyd-on-host"
@@ -235,6 +236,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/mackalid-provider.sh"
     "$REPO_ROOT/scripts/providers/gdm-provider.sh"
     "$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh"
+    "$REPO_ROOT/scripts/providers/terminal-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -300,6 +302,7 @@ test_cli_help() {
   "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/logo-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/terminal-provider.sh" --help >/dev/null
   "$REPO_ROOT/themes/cursors/install.sh" --help >/dev/null
 }
 run_test "CLI --help flags execution and zero exit codes" test_cli_help
@@ -464,6 +467,119 @@ test_cmd_shortcuts_provider() {
   )
 }
 run_test "v2: opt-in Cmd shortcuts provider writes keyd config, keeps user configs and reverts cleanly" test_cmd_shortcuts_provider
+
+# Opt-in GNOME Terminal profile provider: installs dedicated profile, keeps user CSS, reverts cleanly
+test_terminal_profile_provider() {
+  local d="$SANDBOX/term_test" p="$REPO_ROOT/scripts/providers/terminal-provider.sh"
+  rm -rf "$d"; mkdir -p "$d/home/.config/gtk-3.0" "$d/bin"
+  echo "/* user css */" > "$d/home/.config/gtk-3.0/gtk.css"
+  # Lightweight dconf stub backed by a flat file in sandbox
+  cat > "$d/bin/dconf" <<'EOS'
+#!/usr/bin/env bash
+db="${SANDBOX_DCONF_DB:?}"
+touch "$db"
+case "$1" in
+  read)
+    awk -v k="$2" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' "$db"
+    ;;
+  write)
+    grep -v "^$2 " "$db" > "$db.tmp" 2>/dev/null || true
+    printf '%s %s\n' "$2" "$3" >> "$db.tmp"
+    mv "$db.tmp" "$db"
+    ;;
+  reset)
+    if [ "$2" = "-f" ]; then
+      grep -v "^$3" "$db" > "$db.tmp" 2>/dev/null || true
+    else
+      grep -v "^$2 " "$db" > "$db.tmp" 2>/dev/null || true
+    fi
+    mv "$db.tmp" "$db"
+    ;;
+  list)
+    exit 0
+    ;;
+esac
+EOS
+  chmod +x "$d/bin/dconf"
+  printf "/org/gnome/terminal/legacy/profiles:/default 'orig-user-uuid'\n/org/gnome/terminal/legacy/profiles:/list ['orig-user-uuid']\n" > "$d/dconf.db"
+
+  (
+    set -e
+    export HOME="$d/home" XDG_CONFIG_HOME="$d/home/.config" PATH="$d/bin:$PATH"
+    export SANDBOX_DCONF_DB="$d/dconf.db" MACKALI_FORCE_TERMINAL=1
+    "$p" --check | grep -q "off"
+    "$p" --install --mode follow --dry-run >/dev/null
+    [ ! -f "$d/home/.config/macKali/terminal-profile.conf" ]
+    "$p" --install --mode dark >/dev/null
+    grep -q "mode=dark" "$d/home/.config/macKali/terminal-profile.conf"
+    grep -q "prev_default=orig-user-uuid" "$d/home/.config/macKali/terminal-profile.conf"
+    grep -q "7a2c6b10-4e9d-4c8f-9b2a-6d1e0f4c8a01" "$d/dconf.db"
+    grep -q "BEGIN MACKALI TERMINAL" "$d/home/.config/gtk-3.0/gtk.css"
+    grep -q "/\* user css \*/" "$d/home/.config/gtk-3.0/gtk.css"
+    "$p" --revert >/dev/null
+    [ ! -f "$d/home/.config/macKali/terminal-profile.conf" ]
+    grep -q "/org/gnome/terminal/legacy/profiles:/default 'orig-user-uuid'" "$d/dconf.db"
+    ! grep -q "BEGIN MACKALI TERMINAL" "$d/home/.config/gtk-3.0/gtk.css"
+    grep -q "/\* user css \*/" "$d/home/.config/gtk-3.0/gtk.css"
+  )
+}
+run_test "v2.1: opt-in GNOME Terminal profile installs, preserves user CSS/profile, and reverts cleanly" test_terminal_profile_provider
+
+# Prebuilt release binary fallback when cargo is absent (git clone without Rust toolchain)
+test_mackalid_release_fallback() {
+  local d="$SANDBOX/rel_bin_test" p="$REPO_ROOT/scripts/providers/mackalid-provider.sh"
+  local ver tag
+  ver="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
+  tag="v${ver#v}"
+  rm -rf "$d"; mkdir -p "$d/home" "$d/rel" "$d/pkg/macKali-${tag}/bin"
+  printf '#!/bin/sh\necho mackalid-mock\n' > "$d/pkg/macKali-${tag}/bin/mackalid"
+  printf '#!/bin/sh\necho settings-mock\n' > "$d/pkg/macKali-${tag}/bin/mackali-settings"
+  chmod +x "$d/pkg/macKali-${tag}/bin/mackalid" "$d/pkg/macKali-${tag}/bin/mackali-settings"
+  tar -czf "$d/rel/macKali-${tag}.tar.gz" -C "$d/pkg" "macKali-${tag}"
+  (cd "$d/rel" && sha256sum "macKali-${tag}.tar.gz" > SHA256SUMS)
+
+  (
+    set -e
+    unset MACKALI_MACKALID_BIN MACKALI_SETTINGS_BIN
+    export HOME="$d/home" XDG_CONFIG_HOME="$d/home/.config" XDG_DATA_HOME="$d/home/.local/share"
+    export MACKALI_NO_SYSTEMD=1 MACKALI_SKIP_CARGO=1 MACKALI_NO_RELEASE_FETCH=0 MACKALI_ARCH=x86_64
+    export MACKALI_RELEASE_BASE_URL="file://$d/rel"
+    "$p" --install >/dev/null
+    [ -x "$d/home/.local/bin/mackalid" ]
+    [ -x "$d/home/.local/bin/mackali-settings" ]
+    grep -q "mackalid-mock" "$d/home/.local/bin/mackalid"
+    grep -q "settings-mock" "$d/home/.local/bin/mackali-settings"
+  ) || return 1
+
+  # Tampered archive must be rejected
+  echo "tampered" >> "$d/rel/macKali-${tag}.tar.gz"
+  rm -rf "$d/home2"; mkdir -p "$d/home2"
+  (
+    unset MACKALI_MACKALID_BIN MACKALI_SETTINGS_BIN
+    export HOME="$d/home2" XDG_CONFIG_HOME="$d/home2/.config" XDG_DATA_HOME="$d/home2/.local/share"
+    export MACKALI_NO_SYSTEMD=1 MACKALI_SKIP_CARGO=1 MACKALI_NO_RELEASE_FETCH=0 MACKALI_ARCH=x86_64
+    export MACKALI_RELEASE_BASE_URL="file://$d/rel"
+    "$p" --install >/dev/null 2>&1 || true
+    [ ! -e "$d/home2/.local/bin/mackalid" ] && [ ! -e "$d/home2/.local/bin/mackali-settings" ]
+  )
+}
+run_test "v2.1: mackalid-provider fetches SHA-256 verified prebuilt binaries when cargo is absent" test_mackalid_release_fallback
+
+# Dynamic Island v2.1 schema keys (proxy & tmux) + JS syntax check
+test_island_v21_modules() {
+  local ext="$REPO_ROOT/shell-extension/mackali-shell@realmadede.github.io"
+  grep -q 'name="island-proxy"' "$ext/schemas/org.gnome.shell.extensions.mackali-shell.gschema.xml" || return 1
+  grep -q 'name="island-tmux"' "$ext/schemas/org.gnome.shell.extensions.mackali-shell.gschema.xml" || return 1
+  grep -q 'class ProxyActivity' "$ext/island/extras.js" || return 1
+  grep -q 'class TmuxActivity' "$ext/island/extras.js" || return 1
+  if command -v node >/dev/null 2>&1; then
+    node --check "$ext/island/extras.js" || return 1
+    node --check "$ext/extension.js" || return 1
+    node --check "$ext/topbar.js" || return 1
+  fi
+  return 0
+}
+run_test "v2.1: Dynamic Island proxy & tmux schema keys and JS module syntax" test_island_v21_modules
 
 # Test 7: Appearance status and preview modes
 test_appearance_preview() {

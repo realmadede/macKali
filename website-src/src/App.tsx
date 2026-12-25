@@ -35,6 +35,12 @@ const ALL_SHOTS: Shot[] = [
     alt: 'macKali Dark mode desktop on Kali Linux GNOME',
   },
   {
+    src: './assets/dynamic-island.png',
+    title: 'Dynamic Island',
+    caption: 'Expanded Dynamic Island with Tunnels, Timer, Focus, Calendar, Clipboard, System, and Files tabs',
+    alt: 'macKali Dynamic Island expanded over macKali Settings',
+  },
+  {
     src: './assets/control-center.png',
     title: 'Control Center',
     caption: 'Control Center and Notification Center pinned to the top-right corner in dark mode',
@@ -45,6 +51,18 @@ const ALL_SHOTS: Shot[] = [
     title: 'Desktop · Light',
     caption: 'Automatic MacTahoe light switching synced across GTK3, GTK4, Shell, and Blur via mackalid',
     alt: 'macKali Light mode desktop on Kali Linux GNOME',
+  },
+  {
+    src: './assets/app-overview.png',
+    title: 'App Overview',
+    caption: 'Blurred GNOME App Overview with all Kali pentest tool folders, GlideDock, and frosted notifications',
+    alt: 'macKali App Overview showing Kali security tool folders',
+  },
+  {
+    src: './assets/app-folder.png',
+    title: 'Frosted App Folder',
+    caption: 'Translucent blurred app folder (09 - Discovery) keeping every Kali pentest tool organized',
+    alt: 'macKali frosted glass app folder showing Kali discovery tools',
   },
   {
     src: './assets/menu-bar.png',
@@ -468,9 +486,10 @@ export function App() {
             </div>
 
             <div className="shot-grid">
-              {GALLERY_SHOTS.map((shot) => (
+              {GALLERY_SHOTS.map((shot, idx) => (
                 <ContextMenu
                   key={shot.title}
+                  className={idx === 0 ? 'shot-featured' : undefined}
                   aria-label={`${shot.title} actions`}
                   items={[
                     { label: 'Inspect full size', onSelect: () => openShot(shot.src) },

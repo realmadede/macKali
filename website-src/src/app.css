@@ -316,6 +316,10 @@ main,
   gap: 18px;
 }
 
+.shot-featured {
+  grid-column: 1 / -1;
+}
+
 .shot-card {
   position: relative;
   display: block;

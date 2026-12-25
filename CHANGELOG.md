@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.5] - 2026-12-25
+
+### Improved & Fixed
+- **Seamless macOS Terminal headerbar**: Blends GNOME Terminal's titlebar cleanly into the `#121318` obsidian dark / `#f7f7fa` light terminal background (overriding MacTahoe's flat `#333333` bar) and updates live on Light/Dark switches via `mackalid`.
+- **`macKali Settings` polish**: Replaced invalid GTK4 CSS `overflow: hidden` with native `gtk::Overflow::Hidden` on wallpaper thumbnails, auto-escaped `&` in `PreferencesGroup` titles to eliminate Pango markup warnings, and synced `org.gnome.desktop.screensaver` `picture-uri` when changing wallpapers.
+
+---
+
 ## [2.1.4] - 2026-12-25
 
 ### Fixed

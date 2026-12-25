@@ -67,10 +67,37 @@ current_scheme_is_dark() {
 }
 
 write_gtk3_padding() {
-  local block
+  local variant="${1:-dark}" bg bg_backdrop border_col shadow_col block
+  if [ "$variant" = "light" ]; then
+    bg="rgba(247, 247, 250, 0.96)"
+    bg_backdrop="rgba(247, 247, 250, 0.90)"
+    border_col="rgba(0, 0, 0, 0.08)"
+    shadow_col="rgba(255, 255, 255, 0.85)"
+  else
+    bg="rgba(18, 19, 24, 0.92)"
+    bg_backdrop="rgba(18, 19, 24, 0.86)"
+    border_col="rgba(255, 255, 255, 0.06)"
+    shadow_col="rgba(255, 255, 255, 0.08)"
+  fi
   block="${CSS_BEGIN}
 vte-terminal {
   padding: 12px 14px;
+}
+terminal-window headerbar.titlebar,
+terminal-window headerbar.titlebar.default-decoration,
+.terminal-window headerbar.titlebar,
+.terminal-window headerbar.titlebar.default-decoration {
+  background-color: ${bg};
+  background-image: none;
+  border-bottom: 1px solid ${border_col};
+  box-shadow: inset 0 1px ${shadow_col};
+}
+terminal-window headerbar.titlebar:backdrop,
+terminal-window headerbar.titlebar.default-decoration:backdrop,
+.terminal-window headerbar.titlebar:backdrop,
+.terminal-window headerbar.titlebar.default-decoration:backdrop {
+  background-color: ${bg_backdrop};
+  background-image: none;
 }
 ${CSS_END}"
   mkdir -p "$(dirname "$GTK3_CSS")"
@@ -244,7 +271,7 @@ do_install() {
   apply_palette "$variant"
   apply_window_chrome "$MODE" "$variant"
   dconf write "${PROFILES_PATH}default" "'$PROFILE_UUID'"
-  write_gtk3_padding
+  write_gtk3_padding "$variant"
 
   mkdir -p "$STATE_DIR"
   {

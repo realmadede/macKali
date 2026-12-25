@@ -32,7 +32,8 @@ pub fn all() -> Vec<Page> {
 // ---------------------------------------------------------------------------- row helpers
 
 fn group(title: &str) -> adw::PreferencesGroup {
-    adw::PreferencesGroup::builder().title(title).build()
+    let escaped = glib::markup_escape_text(title);
+    adw::PreferencesGroup::builder().title(escaped.as_str()).build()
 }
 
 fn page(title: &'static str, icon: &'static str, groups: &[adw::PreferencesGroup]) -> Page {
@@ -291,6 +292,7 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                     .orientation(gtk::Orientation::Horizontal)
                     .spacing(0)
                     .css_classes(["mackali-wall-preview"])
+                    .overflow(gtk::Overflow::Hidden)
                     .width_request(180)
                     .height_request(102)
                     .build();

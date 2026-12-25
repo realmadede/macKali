@@ -12,8 +12,8 @@ use std::path::PathBuf;
 
 use gio::prelude::*;
 use mackalid::{
-    parse_terminal_mode, rewrite_gtk4_css, terminal_palette, terminal_variant, themed_name,
-    Variant, TERMINAL_PROFILE_UUID,
+    parse_terminal_mode, rewrite_gtk4_css, rewrite_terminal_gtk3_css, terminal_palette,
+    terminal_variant, themed_name, Variant, TERMINAL_PROFILE_UUID,
 };
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
@@ -90,6 +90,10 @@ impl Helper {
         let mode = parse_terminal_mode(&content);
         let Some(target) = terminal_variant(mode, variant) else { return };
         let pal = terminal_palette(target);
+        let gtk3_path = gtk3_css_path();
+        let gtk3_next = std::fs::read_to_string(&gtk3_path)
+            .ok()
+            .and_then(|c| rewrite_terminal_gtk3_css(&c, target));
         let chrome_matches = self
             .terminal_settings
             .as_ref()
@@ -98,6 +102,7 @@ impl Helper {
         if term.string("background-color") == pal.background
             && term.string("foreground-color") == pal.foreground
             && chrome_matches
+            && gtk3_next.is_none()
         {
             return;
         }
@@ -116,6 +121,12 @@ impl Helper {
         if let Some(ref ts) = self.terminal_settings {
             let _ = ts.set_string("theme-variant", pal.theme_variant);
         }
+        if let Some(next_css) = gtk3_next {
+            let tmp = gtk3_path.with_extension("css.mackalid");
+            if let Err(e) = std::fs::write(&tmp, next_css).and_then(|_| std::fs::rename(&tmp, &gtk3_path)) {
+                eprintln!("mackalid: cannot update {}: {e}", gtk3_path.display());
+            }
+        }
     }
 
     fn apply(&self) {
@@ -131,6 +142,10 @@ impl Helper {
             gio::Settings::sync();
         }
     }
+}
+
+fn gtk3_css_path() -> PathBuf {
+    glib::user_config_dir().join("gtk-3.0").join("gtk.css")
 }
 
 fn gtk4_css_path() -> PathBuf {

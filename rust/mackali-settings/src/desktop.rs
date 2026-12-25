@@ -297,6 +297,9 @@ pub fn set_wallpaper(background: &gio::Settings, pair: &WallpaperPair) {
     };
     set(background, "picture-uri", &pair.light);
     set(background, "picture-uri-dark", &pair.dark);
+    if let Some(ss) = ext::system_settings("org.gnome.desktop.screensaver") {
+        set(&ss, "picture-uri", &pair.dark);
+    }
     if let Some(cc) = ext::settings(
         "macos-control-center@keyunge.dev",
         "org.gnome.shell.extensions.macos-control-center",

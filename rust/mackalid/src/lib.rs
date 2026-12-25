@@ -84,6 +84,58 @@ pub fn rewrite_gtk4_css(content: &str, variant: Variant) -> Option<String> {
 // ---------------------------------------------------------------------------- GNOME Terminal profile
 
 pub const TERMINAL_PROFILE_UUID: &str = "7a2c6b10-4e9d-4c8f-9b2a-6d1e0f4c8a01";
+pub const TERMINAL_CSS_BEGIN: &str = "/* === BEGIN MACKALI TERMINAL === */";
+pub const TERMINAL_CSS_END: &str = "/* === END MACKALI TERMINAL === */";
+
+/// Render macKali's GTK3 Terminal CSS block (inner padding + seamless headerbar tone).
+pub fn render_terminal_gtk3_css(variant: Variant) -> String {
+    let (bg, bg_backdrop, border_col, shadow_col) = match variant {
+        Variant::Dark => (
+            "rgba(18, 19, 24, 0.92)",
+            "rgba(18, 19, 24, 0.86)",
+            "rgba(255, 255, 255, 0.06)",
+            "rgba(255, 255, 255, 0.08)",
+        ),
+        Variant::Light => (
+            "rgba(247, 247, 250, 0.96)",
+            "rgba(247, 247, 250, 0.90)",
+            "rgba(0, 0, 0, 0.08)",
+            "rgba(255, 255, 255, 0.85)",
+        ),
+    };
+    format!(
+        "{TERMINAL_CSS_BEGIN}\n\
+vte-terminal {{\n  padding: 12px 14px;\n}}\n\
+terminal-window headerbar.titlebar,\n\
+terminal-window headerbar.titlebar.default-decoration,\n\
+.terminal-window headerbar.titlebar,\n\
+.terminal-window headerbar.titlebar.default-decoration {{\n\
+  background-color: {bg};\n\
+  background-image: none;\n\
+  border-bottom: 1px solid {border_col};\n\
+  box-shadow: inset 0 1px {shadow_col};\n\
+}}\n\
+terminal-window headerbar.titlebar:backdrop,\n\
+terminal-window headerbar.titlebar.default-decoration:backdrop,\n\
+.terminal-window headerbar.titlebar:backdrop,\n\
+.terminal-window headerbar.titlebar.default-decoration:backdrop {{\n\
+  background-color: {bg_backdrop};\n\
+  background-image: none;\n\
+}}\n\
+{TERMINAL_CSS_END}"
+    )
+}
+
+/// Update ONLY macKali's Terminal block in `~/.config/gtk-3.0/gtk.css`, preserving all other CSS.
+pub fn rewrite_terminal_gtk3_css(content: &str, variant: Variant) -> Option<String> {
+    let start = content.find(TERMINAL_CSS_BEGIN)?;
+    let end = start + content[start..].find(TERMINAL_CSS_END)? + TERMINAL_CSS_END.len();
+    let replacement = render_terminal_gtk3_css(variant);
+    if &content[start..end] == replacement {
+        return None;
+    }
+    Some(format!("{}{}{}", &content[..start], replacement, &content[end..]))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TerminalMode {
@@ -214,5 +266,15 @@ mod tests {
         assert_eq!(terminal_variant(TerminalMode::Dark, Variant::Light), Some(Variant::Dark));
         assert_eq!(terminal_palette(Variant::Light).background, "#f7f7fa");
         assert_eq!(terminal_palette(Variant::Dark).background, "#121318");
+    }
+
+    #[test]
+    fn terminal_gtk3_css_block_rewrites_cleanly() {
+        let dark = format!("/* user */\n{}\n", render_terminal_gtk3_css(Variant::Dark));
+        assert_eq!(rewrite_terminal_gtk3_css(&dark, Variant::Dark), None);
+        let light = rewrite_terminal_gtk3_css(&dark, Variant::Light).unwrap();
+        assert!(light.contains("/* user */"));
+        assert!(light.contains("rgba(247, 247, 250, 0.96)"));
+        assert_eq!(rewrite_terminal_gtk3_css(&light, Variant::Light), None);
     }
 }

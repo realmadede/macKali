@@ -115,7 +115,6 @@ fn install_css() {
         }
         .mackali-wall-preview {
             border-radius: 8px;
-            overflow: hidden;
         }
         ",
     );

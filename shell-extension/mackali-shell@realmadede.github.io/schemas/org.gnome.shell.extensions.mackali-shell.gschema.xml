@@ -167,5 +167,26 @@
       <default>'{}'</default>
       <summary>Saved desktop widget coordinates as JSON (empty = default macOS right-side layout)</summary>
     </key>
+    <key name="widgets-alignment" type="s">
+      <default>'right'</default>
+      <summary>Default desktop widgets alignment: right, left, or center</summary>
+    </key>
+    <key name="widgets-gravity" type="b">
+      <default>false</default>
+      <summary>Enable 2D gravity physics so widgets fall, bounce, and can be thrown across the desktop</summary>
+    </key>
+    <key name="widgets-gravity-strength" type="d">
+      <range min="0.2" max="2.5"/>
+      <default>1.0</default>
+      <summary>Gravity strength multiplier</summary>
+    </key>
+    <key name="widgets-gravity-angle" type="i">
+      <default>0</default>
+      <summary>Gravity direction angle in clockwise 90-degree steps: 0 (down), 90 (left), 180 (up), 270 (right)</summary>
+    </key>
+    <key name="widgets-reset-seq" type="i">
+      <default>0</default>
+      <summary>Counter incremented to trigger an immediate desktop widgets layout reset</summary>
+    </key>
   </schema>
 </schemalist>

@@ -118,8 +118,10 @@ function drawAnalogDial(cr, cx, cy, radius, hours, minutes, seconds, darkFace, d
         const a = (n * Math.PI) / 6 - Math.PI / 2;
         const txt = String(n);
         const ext = cr.textExtents(txt);
-        const tx = Math.cos(a) * numRadius - (ext.width / 2 + ext.x_bearing);
-        const ty = Math.sin(a) * numRadius - (ext.height / 2 + ext.y_bearing);
+        const xb = ext.xBearing ?? ext.x_bearing ?? 0;
+        const yb = ext.yBearing ?? ext.y_bearing ?? 0;
+        const tx = Math.cos(a) * numRadius - (ext.width / 2 + xb);
+        const ty = Math.sin(a) * numRadius - (ext.height / 2 + yb);
         cr.moveTo(tx, ty);
         cr.showText(txt);
     }
@@ -182,15 +184,19 @@ function drawAnalogDial(cr, cx, cy, radius, hours, minutes, seconds, darkFace, d
 // Frosted rounded-blur glass card wrapper with smooth drag-to-reposition
 // ---------------------------------------------------------------------------
 export class GlassWidgetCard {
-    constructor({id, width, height, styleClass = '', isLocked, onMoved, getBackgroundActor}) {
+    constructor({id, width, height, styleClass = '', isLocked, isGravity, onDragStart, onMoved, getBackgroundActor}) {
         this.id = id;
         this.width = width;
         this.height = height;
         this._isLocked = isLocked;
+        this._isGravity = isGravity;
+        this._onDragStart = onDragStart;
         this._onMoved = onMoved;
         this._getBackgroundActor = getBackgroundActor;
         this._dragging = false;
         this._dragStart = null;
+        this._vel = {vx: 0, vy: 0};
+        this._lastSample = null;
         this._stageGrabId = 0;
 
         this.actor = new St.Widget({
@@ -227,6 +233,10 @@ export class GlassWidgetCard {
         this.actor.add_child(this.surface);
 
         this._pressId = this.actor.connect('button-press-event', (_a, event) => this._onPress(event));
+        this._posIds = [
+            this.actor.connect('notify::x', () => this.syncBackdrop()),
+            this.actor.connect('notify::y', () => this.syncBackdrop()),
+        ];
     }
 
     _setupBlurBackdrop() {
@@ -270,9 +280,22 @@ export class GlassWidgetCard {
         this._setupBlurBackdrop();
     }
 
-    setPosition(x, y) {
-        this.actor.set_position(Math.round(x), Math.round(y));
-        this.syncBackdrop();
+    setPosition(x, y, animate = false) {
+        const tx = Math.round(x);
+        const ty = Math.round(y);
+        this.actor.remove_transition('x');
+        this.actor.remove_transition('y');
+        if (animate) {
+            this.actor.ease({
+                x: tx,
+                y: ty,
+                duration: 320,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        } else {
+            this.actor.set_position(tx, ty);
+            this.syncBackdrop();
+        }
     }
 
     syncBackdrop() {
@@ -291,14 +314,20 @@ export class GlassWidgetCard {
         if (event.get_button() !== 1 || this._isLocked?.())
             return Clutter.EVENT_PROPAGATE;
         const [px, py] = event.get_coords();
+        const nowUs = GLib.get_monotonic_time();
+        this.actor.remove_transition('x');
+        this.actor.remove_transition('y');
         this._dragging = true;
+        this._vel = {vx: 0, vy: 0};
+        this._lastSample = {x: this.actor.x, y: this.actor.y, t: nowUs};
         this._dragStart = {
             px,
             py,
             ax: this.actor.x,
             ay: this.actor.y,
         };
-        this.actor.opacity = 235;
+        this.actor.opacity = 238;
+        this._onDragStart?.(this.id);
         this._stageGrabId = global.stage.connect('captured-event', (_stage, ev) => {
             const type = ev.type();
             if (type === Clutter.EventType.MOTION && this._dragging) {
@@ -309,7 +338,16 @@ export class GlassWidgetCard {
                 const maxY = (monitor?.y ?? 0) + (monitor?.height ?? 1080) - this.height - 8;
                 const nx = Math.max((monitor?.x ?? 0) + 8, Math.min(maxX, this._dragStart.ax + (mx - this._dragStart.px)));
                 const ny = Math.max(minY, Math.min(maxY, this._dragStart.ay + (my - this._dragStart.py)));
-                this.setPosition(nx, ny);
+                const tNow = GLib.get_monotonic_time();
+                const dt = (tNow - this._lastSample.t) / 1e6;
+                if (dt > 0.004) {
+                    const instVx = (nx - this._lastSample.x) / dt;
+                    const instVy = (ny - this._lastSample.y) / dt;
+                    this._vel.vx = Math.max(-2200, Math.min(2200, this._vel.vx * 0.45 + instVx * 0.55));
+                    this._vel.vy = Math.max(-2200, Math.min(2200, this._vel.vy * 0.45 + instVy * 0.55));
+                    this._lastSample = {x: nx, y: ny, t: tNow};
+                }
+                this.setPosition(nx, ny, false);
                 return Clutter.EVENT_STOP;
             }
             if (type === Clutter.EventType.BUTTON_RELEASE && this._dragging) {
@@ -328,11 +366,18 @@ export class GlassWidgetCard {
             global.stage.disconnect(this._stageGrabId);
             this._stageGrabId = 0;
         }
-        // Gentle 8px grid snap
-        const sx = Math.round(this.actor.x / 8) * 8;
-        const sy = Math.round(this.actor.y / 8) * 8;
-        this.setPosition(sx, sy);
-        this._onMoved?.(this.id, sx, sy);
+        if (this._isGravity?.()) {
+            const stale = (GLib.get_monotonic_time() - (this._lastSample?.t ?? 0)) > 120000;
+            const vx = stale ? 0 : this._vel.vx;
+            const vy = stale ? 0 : this._vel.vy;
+            this._onMoved?.(this.id, this.actor.x, this.actor.y, vx, vy);
+        } else {
+            // Gentle 8px grid snap in normal macOS mode
+            const sx = Math.round(this.actor.x / 8) * 8;
+            const sy = Math.round(this.actor.y / 8) * 8;
+            this.setPosition(sx, sy, false);
+            this._onMoved?.(this.id, sx, sy, 0, 0);
+        }
     }
 
     destroy() {
@@ -343,6 +388,12 @@ export class GlassWidgetCard {
         if (this._pressId)
             this.actor.disconnect(this._pressId);
         this._pressId = 0;
+        for (const id of this._posIds ?? []) {
+            try {
+                this.actor.disconnect(id);
+            } catch {}
+        }
+        this._posIds = [];
         this.actor?.destroy();
         this.actor = null;
     }
@@ -511,9 +562,41 @@ export class WeatherWidget extends GlassWidgetCard {
             orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
         });
-        this._cityLbl = new St.Label({text: 'Local ⌖', style_class: 'mackali-weather-city'});
+        const cityRow = new St.BoxLayout({
+            style_class: 'mackali-weather-city-row',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._cityLbl = new St.Label({
+            text: 'Local',
+            style_class: 'mackali-weather-city',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const locArrow = new St.DrawingArea({
+            width: 11,
+            height: 11,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        locArrow.connect('repaint', area => {
+            const cr = area.get_context();
+            const [sw, sh] = area.get_surface_size();
+            cr.save();
+            if (sw > 0 && sh > 0)
+                cr.scale(sw / 11, sh / 11);
+            // Crisp Apple northeast location pointer arrow
+            cr.setSourceRGBA(1, 1, 1, 0.94);
+            cr.moveTo(10.0, 1.0);
+            cr.lineTo(1.0, 5.2);
+            cr.lineTo(5.2, 5.8);
+            cr.lineTo(5.8, 10.0);
+            cr.closePath();
+            cr.fill();
+            cr.restore();
+            cr.$dispose();
+        });
+        cityRow.add_child(this._cityLbl);
+        cityRow.add_child(locArrow);
         this._tempLbl = new St.Label({text: '21°', style_class: 'mackali-weather-temp'});
-        leftCol.add_child(this._cityLbl);
+        leftCol.add_child(cityRow);
         leftCol.add_child(this._tempLbl);
 
         const rightCol = new St.BoxLayout({
@@ -609,7 +692,7 @@ export class WeatherWidget extends GlassWidgetCard {
             condLabel = names[override] ?? live.label;
         }
 
-        this._cityLbl.text = `${data.city} ⌖`;
+        this._cityLbl.text = data.city;
         this._tempLbl.text = `${data.temp}°`;
         this._condLbl.text = condLabel;
         this._hlLbl.text = `H:${data.high}° L:${data.low}°`;
@@ -902,8 +985,9 @@ export class CalendarWidget extends GlassWidgetCard {
             cr.setSourceRGBA(1, 1, 1, isWeekend ? 0.45 : 0.85);
             const txt = WEEKDAYS[c];
             const ext = cr.textExtents(txt);
+            const xb = ext.xBearing ?? ext.x_bearing ?? 0;
             const cx = padX + c * cellW + cellW / 2;
-            cr.moveTo(cx - (ext.width / 2 + ext.x_bearing), 43);
+            cr.moveTo(cx - (ext.width / 2 + xb), 43);
             cr.showText(txt);
         }
 
@@ -936,7 +1020,9 @@ export class CalendarWidget extends GlassWidgetCard {
 
             const txt = String(d);
             const ext = cr.textExtents(txt);
-            cr.moveTo(cx - (ext.width / 2 + ext.x_bearing), cy - (ext.height / 2 + ext.y_bearing));
+            const xb = ext.xBearing ?? ext.x_bearing ?? 0;
+            const yb = ext.yBearing ?? ext.y_bearing ?? 0;
+            cr.moveTo(cx - (ext.width / 2 + xb), cy - (ext.height / 2 + yb));
             cr.showText(txt);
         }
 

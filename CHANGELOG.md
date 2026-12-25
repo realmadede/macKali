@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.1] - 2026-12-25
+
+### Added
+- **Desktop Widgets alignment & 360° opt-in gravity (`macKali Settings → Widgets`)**:
+  - Switch desktop widget placement between **Right**, **Left**, and **Center** with a live **Reset** layout button.
+  - Opt-in **Gravity** mode with tunable strength (`0.2×` floaty to `2.5×` heavy), **360° clockwise direction control** (`Down (0°)` / `Left (90°)` / `Up (180°)` / `Right (270°)` + quick 90° rotate button), automatic `net.hadess.SensorProxy` accelerometer support on 2-in-1 laptops, drag-and-throw collisions, and auto-sleep at 0% CPU once settled.
+
+### Fixed
+- **Clock & Calendar numerals (`widgets/cards.js`)**: Fixed GJS Cairo `textExtents()` camelCase properties (`xBearing`/`yBearing`) so all World Clock numerals (`1–12`), Analog Clock numerals, and Calendar weekday headers/day numbers render crisply; replaced the weather location icon with a clean Cairo northeast pointer arrow.
+- **Top-bar notification flicker (`blur-my-shell.dconf`)**: Switched panel blur to `static-blur=true` to eliminate the dark flashing band on the top bar when desktop notifications arrive over `macos-control-center`'s backdrop glass.
+- **`macKali Settings → Widgets` polish**: Escaped `&` in switch/action row titles (fixing the blank `Sunset & sunrise` label), made the **Reset** layout button always clear and clickable, and trimmed redundant subtitles across the Widgets page.
+
+---
+
 ## [2.2.0] - 2026-12-25
 
 ### Added

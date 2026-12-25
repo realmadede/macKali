@@ -413,7 +413,11 @@
 }
 
 .mackali-weather-fg {
-  padding: 14px 16px 12px 16px;
+  padding: 13px 16px 12px 16px;
+}
+
+.mackali-weather-city-row {
+  spacing: 5px;
 }
 
 .mackali-weather-city {
@@ -424,9 +428,10 @@
 }
 
 .mackali-weather-temp {
-  font-size: 40px;
+  font-size: 38px;
   font-weight: 300;
   color: #ffffff;
+  margin-top: 2px;
   font-feature-settings: "tnum";
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
 }

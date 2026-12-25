@@ -46,9 +46,11 @@ fn page(title: &'static str, icon: &'static str, groups: &[adw::PreferencesGroup
 }
 
 fn switch(settings: &gio::Settings, key: &str, title: &str, subtitle: Option<&str>) -> adw::SwitchRow {
-    let mut b = adw::SwitchRow::builder().title(title);
-    if let Some(sub) = subtitle {
-        b = b.subtitle(sub);
+    let escaped_title = glib::markup_escape_text(title);
+    let mut b = adw::SwitchRow::builder().title(escaped_title.as_str());
+    let escaped_sub = subtitle.map(glib::markup_escape_text);
+    if let Some(ref sub) = escaped_sub {
+        b = b.subtitle(sub.as_str());
     }
     let row = b.build();
     settings.bind(key, &row, "active").build();
@@ -56,7 +58,12 @@ fn switch(settings: &gio::Settings, key: &str, title: &str, subtitle: Option<&st
 }
 
 fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
-    adw::ActionRow::builder().title(title).subtitle(subtitle).build()
+    let escaped_title = glib::markup_escape_text(title);
+    let escaped_sub = glib::markup_escape_text(subtitle);
+    adw::ActionRow::builder()
+        .title(escaped_title.as_str())
+        .subtitle(escaped_sub.as_str())
+        .build()
 }
 
 fn show_message(anchor: &impl IsA<gtk::Widget>, heading: &str, body: &str) {
@@ -74,9 +81,11 @@ fn extension_switch(
     title: &str,
     subtitle: Option<&str>,
 ) -> adw::SwitchRow {
-    let mut b = adw::SwitchRow::builder().title(title);
-    if let Some(sub) = subtitle {
-        b = b.subtitle(sub);
+    let escaped_title = glib::markup_escape_text(title);
+    let mut b = adw::SwitchRow::builder().title(escaped_title.as_str());
+    let escaped_sub = subtitle.map(glib::markup_escape_text);
+    if let Some(ref sub) = escaped_sub {
+        b = b.subtitle(sub.as_str());
     }
     let row = b.build();
     let Some(shell) = shell.filter(|_| ext::installed(uuid)) else {
@@ -531,7 +540,42 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     };
 
     let main = group("Desktop Widgets");
-    main.add(&switch(s, "widgets-enabled", "Desktop widgets", Some("Drag widgets on the wallpaper to arrange")));
+    main.add(&switch(s, "widgets-enabled", "Desktop widgets", None));
+
+    const ALIGNMENTS: [(&str, &str); 3] = [("right", "Right"), ("left", "Left"), ("center", "Center")];
+    let align_labels: Vec<&str> = ALIGNMENTS.iter().map(|(_, l)| *l).collect();
+    let align_row = adw::ComboRow::builder()
+        .title("Position")
+        .model(&gtk::StringList::new(&align_labels))
+        .build();
+    let cur_align = s.string("widgets-alignment");
+    if let Some(idx) = ALIGNMENTS.iter().position(|(k, _)| *k == cur_align.as_str()) {
+        align_row.set_selected(idx as u32);
+    }
+    {
+        let align_c = align_row.clone();
+        s.connect_changed(Some("widgets-alignment"), move |st, _| {
+            let cur = st.string("widgets-alignment");
+            if let Some(idx) = ALIGNMENTS.iter().position(|(k, _)| *k == cur.as_str()) {
+                if align_c.selected() != idx as u32 {
+                    align_c.set_selected(idx as u32);
+                }
+            }
+        });
+    }
+    {
+        let s_c = s.clone();
+        align_row.connect_selected_notify(move |r| {
+            if let Some((key, _)) = ALIGNMENTS.get(r.selected() as usize) {
+                if s_c.string("widgets-alignment") != *key {
+                    let _ = s_c.set_string("widgets-alignment", key);
+                }
+            }
+        });
+    }
+    s.bind("widgets-enabled", &align_row, "sensitive").get_only().build();
+    main.add(&align_row);
+
     let lock_row = switch(s, "widgets-locked", "Lock positions", None);
     s.bind("widgets-enabled", &lock_row, "sensitive").get_only().build();
     main.add(&lock_row);
@@ -539,14 +583,134 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     let reset_row = adw::ActionRow::builder().title("Reset layout").build();
     let reset_btn = gtk::Button::builder().label("Reset").valign(gtk::Align::Center).build();
     {
-        let s = s.clone();
+        let s_c = s.clone();
         reset_btn.connect_clicked(move |_| {
-            let _ = s.set_string("widgets-positions", "{}");
+            let _ = s_c.set_string("widgets-positions", "{}");
+            let next = s_c.int("widgets-reset-seq").wrapping_add(1);
+            let _ = s_c.set_int("widgets-reset-seq", next);
         });
     }
     reset_row.add_suffix(&reset_btn);
     s.bind("widgets-enabled", &reset_row, "sensitive").get_only().build();
     main.add(&reset_row);
+
+    let physics = group("Gravity");
+    let grav_row = switch(s, "widgets-gravity", "Gravity", None);
+    s.bind("widgets-enabled", &grav_row, "sensitive").get_only().build();
+    physics.add(&grav_row);
+
+    const ANGLES: [(i32, &str); 4] = [
+        (0, "Down (0°)"),
+        (90, "Left (90°)"),
+        (180, "Up (180°)"),
+        (270, "Right (270°)"),
+    ];
+    let angle_labels: Vec<&str> = ANGLES.iter().map(|(_, l)| *l).collect();
+    let dir_row = adw::ComboRow::builder()
+        .title("Direction")
+        .model(&gtk::StringList::new(&angle_labels))
+        .build();
+    let cur_angle = ((s.int("widgets-gravity-angle") % 360) + 360) % 360;
+    if let Some(idx) = ANGLES.iter().position(|(a, _)| *a == cur_angle) {
+        dir_row.set_selected(idx as u32);
+    }
+    let rot_btn = gtk::Button::builder()
+        .icon_name("object-rotate-right-symbolic")
+        .valign(gtk::Align::Center)
+        .tooltip_text("Rotate 90° clockwise")
+        .build();
+    dir_row.add_suffix(&rot_btn);
+    {
+        let s_c = s.clone();
+        rot_btn.connect_clicked(move |_| {
+            let next = (s_c.int("widgets-gravity-angle") + 90) % 360;
+            let _ = s_c.set_int("widgets-gravity-angle", next);
+        });
+    }
+    {
+        let dir_c = dir_row.clone();
+        s.connect_changed(Some("widgets-gravity-angle"), move |st, _| {
+            let cur = ((st.int("widgets-gravity-angle") % 360) + 360) % 360;
+            if let Some(idx) = ANGLES.iter().position(|(a, _)| *a == cur) {
+                if dir_c.selected() != idx as u32 {
+                    dir_c.set_selected(idx as u32);
+                }
+            }
+        });
+    }
+    {
+        let s_c = s.clone();
+        dir_row.connect_selected_notify(move |r| {
+            if let Some((deg, _)) = ANGLES.get(r.selected() as usize) {
+                if s_c.int("widgets-gravity-angle") != *deg {
+                    let _ = s_c.set_int("widgets-gravity-angle", *deg);
+                }
+            }
+        });
+    }
+    fn sync_grav_sens(st: &gio::Settings, w: &impl IsA<gtk::Widget>) {
+        w.set_sensitive(st.boolean("widgets-enabled") && st.boolean("widgets-gravity"));
+    }
+    sync_grav_sens(s, &dir_row);
+    {
+        let d1 = dir_row.clone();
+        s.connect_changed(Some("widgets-enabled"), move |st, _| sync_grav_sens(st, &d1));
+        let d2 = dir_row.clone();
+        s.connect_changed(Some("widgets-gravity"), move |st, _| sync_grav_sens(st, &d2));
+    }
+    physics.add(&dir_row);
+
+    let strength_row = adw::ActionRow::builder().title("Strength").build();
+    let strength_box = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(8)
+        .valign(gtk::Align::Center)
+        .build();
+    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.2, 2.5, 0.1);
+    scale.set_width_request(150);
+    scale.set_draw_value(false);
+    let init_g = s.double("widgets-gravity-strength").clamp(0.2, 2.5);
+    scale.set_value(init_g);
+    let val_lbl = gtk::Label::builder()
+        .label(&format!("{init_g:.1}×"))
+        .width_chars(4)
+        .xalign(1.0)
+        .css_classes(["dim-label", "numeric"])
+        .build();
+    strength_box.append(&scale);
+    strength_box.append(&val_lbl);
+    strength_row.add_suffix(&strength_box);
+
+    sync_grav_sens(s, &strength_row);
+    {
+        let r1 = strength_row.clone();
+        s.connect_changed(Some("widgets-enabled"), move |st, _| sync_grav_sens(st, &r1));
+        let r2 = strength_row.clone();
+        s.connect_changed(Some("widgets-gravity"), move |st, _| sync_grav_sens(st, &r2));
+    }
+    {
+        let sc = scale.clone();
+        let lbl = val_lbl.clone();
+        s.connect_changed(Some("widgets-gravity-strength"), move |st, _| {
+            let v = st.double("widgets-gravity-strength").clamp(0.2, 2.5);
+            if (sc.value() - v).abs() > 0.01 {
+                sc.set_value(v);
+            }
+            lbl.set_label(&format!("{v:.1}×"));
+        });
+    }
+    {
+        let s_c = s.clone();
+        let lbl = val_lbl.clone();
+        scale.connect_value_changed(move |sc| {
+            let v = (sc.value() * 10.0).round() / 10.0;
+            lbl.set_label(&format!("{v:.1}×"));
+            if (s_c.double("widgets-gravity-strength") - v).abs() > 0.01 {
+                let _ = s_c.set_double("widgets-gravity-strength", v);
+            }
+        });
+    }
+    physics.add(&strength_row);
 
     let items = group("Show");
     for (key, title) in [
@@ -562,8 +726,29 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     }
 
     let weather = group("Weather");
-    let city = adw::EntryRow::builder().title("City (blank for automatic)").build();
-    s.bind("widgets-weather-city", &city, "text").build();
+    let city = adw::EntryRow::builder()
+        .title("City")
+        .show_apply_button(true)
+        .build();
+    city.set_text(&s.string("widgets-weather-city"));
+    {
+        let s_c = s.clone();
+        city.connect_apply(move |entry| {
+            let val = entry.text();
+            if s_c.string("widgets-weather-city") != val.as_str() {
+                let _ = s_c.set_string("widgets-weather-city", val.trim());
+            }
+        });
+    }
+    {
+        let city_c = city.clone();
+        s.connect_changed(Some("widgets-weather-city"), move |st, _| {
+            let cur = st.string("widgets-weather-city");
+            if city_c.text().as_str() != cur.as_str() {
+                city_c.set_text(&cur);
+            }
+        });
+    }
     s.bind("widgets-enabled", &city, "sensitive").get_only().build();
     weather.add(&city);
 
@@ -572,6 +757,15 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
         .model(&gtk::StringList::new(&["Celsius (°C)", "Fahrenheit (°F)"]))
         .build();
     unit_row.set_selected(u32::from(s.string("widgets-weather-unit") == "fahrenheit"));
+    {
+        let unit_c = unit_row.clone();
+        s.connect_changed(Some("widgets-weather-unit"), move |st, _| {
+            let want = u32::from(st.string("widgets-weather-unit") == "fahrenheit");
+            if unit_c.selected() != want {
+                unit_c.set_selected(want);
+            }
+        });
+    }
     {
         let s = s.clone();
         unit_row.connect_selected_notify(move |r| {
@@ -603,6 +797,17 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
         effect_row.set_selected(idx as u32);
     }
     {
+        let eff_c = effect_row.clone();
+        s.connect_changed(Some("widgets-weather-effect"), move |st, _| {
+            let cur = st.string("widgets-weather-effect");
+            if let Some(idx) = EFFECTS.iter().position(|(k, _)| *k == cur.as_str()) {
+                if eff_c.selected() != idx as u32 {
+                    eff_c.set_selected(idx as u32);
+                }
+            }
+        });
+    }
+    {
         let s = s.clone();
         effect_row.connect_selected_notify(move |r| {
             if let Some((key, _)) = EFFECTS.get(r.selected() as usize) {
@@ -615,7 +820,7 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     s.bind("widgets-enabled", &effect_row, "sensitive").get_only().build();
     weather.add(&effect_row);
 
-    page("Widgets", "view-grid-symbolic", &[main, items, weather])
+    page("Widgets", "view-grid-symbolic", &[main, physics, items, weather])
 }
 
 // ---------------------------------------------------------------------------- Dock

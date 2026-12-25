@@ -1,7 +1,7 @@
 // Desktop Widgets manager: mounts macOS-style translucent widgets onto
 // Main.layoutManager._backgroundGroup (strictly behind all app windows, right over
-// the wallpaper), drives one shared 1-second tick + one shared WeatherService,
-// persists custom drag positions, and updates live when GSettings or wallpaper change.
+// the wallpaper), supports Left / Right / Center alignment, persists custom drag
+// positions, and includes opt-in 2D gravity physics with collisions, throwing, and auto-sleep.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -14,20 +14,32 @@ import {
     SQ_H, SQ_W, WIDE_H, WIDE_W, WIDGET_GAP,
 } from './cards.js';
 
-const WATCH_KEYS = [
+const REBUILD_KEYS = [
     'widget-world-clocks',
     'widget-weather',
     'widget-sun',
     'widget-clock',
     'widget-calendar',
-    'widgets-positions',
 ];
+
+const PHYSICS_STEP_MS = 16; // ~60 fps while falling/bouncing; auto-sleeps at 0% CPU when settled
+const BASE_GRAVITY = 650;   // px/s² at 1.0× (0.2× = 130 floaty moon, 2.5× = 1625 heavy)
+const RESTITUTION_WALL = 0.34;
+const RESTITUTION_PAIR = 0.25;
+const FLOOR_FRICTION = 0.80;
+const AIR_DRAG = 0.22;
+const MAX_SPEED = 1800;
+const DOCK_RESERVE = 86;
 
 export class DesktopWidgets {
     constructor(settings) {
         this._settings = settings;
         this._widgets = new Map();
+        this._bodies = new Map(); // id -> {x, y, vx, vy, w, h, mass, dragging}
         this._tickId = 0;
+        this._physId = 0;
+        this._lastPhysUs = 0;
+        this._stillSec = 0;
         this._wpTimer = 0;
         this._savingPos = false;
 
@@ -40,18 +52,28 @@ export class DesktopWidgets {
 
         this._weatherService = new WeatherService(settings);
 
-        this._sigIds = WATCH_KEYS.map(key =>
-            settings.connect(`changed::${key}`, () => {
-                if (key === 'widgets-positions' && this._savingPos)
-                    return;
-                this._rebuild();
+        this._sigIds = [
+            ...REBUILD_KEYS.map(key => settings.connect(`changed::${key}`, () => this._rebuild())),
+            settings.connect('changed::widgets-positions', () => {
+                if (!this._savingPos && !this._isGravity())
+                    this._layoutAll(true);
             }),
-        );
-        this._citiesId = settings.connect('changed::widgets-world-cities', () => {
-            this._widgets.get('world-clocks')?.reloadCities?.();
-        });
+            settings.connect('changed::widgets-alignment', () => this._onAlignmentChanged()),
+            settings.connect('changed::widgets-reset-seq', () => this._onResetTriggered()),
+            settings.connect('changed::widgets-gravity', () => this._onGravityToggled()),
+            settings.connect('changed::widgets-gravity-strength', () => this._onGravityStrengthChanged()),
+            settings.connect('changed::widgets-gravity-angle', () => this._onGravityAngleChanged()),
+            settings.connect('changed::widgets-world-cities', () => {
+                this._widgets.get('world-clocks')?.reloadCities?.();
+            }),
+        ];
 
-        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._layoutAll());
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
+            if (this._isGravity())
+                this._wakePhysics();
+            else
+                this._layoutAll(false);
+        });
 
         // Keep blurred wallpaper slices fresh on Light/Dark or wallpaper changes
         this._bgSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
@@ -61,6 +83,11 @@ export class DesktopWidgets {
             [this._bgSettings, this._bgSettings.connect('changed::picture-uri-dark', () => this._scheduleWallpaperRefresh())],
             [this._ifaceSettings, this._ifaceSettings.connect('changed::color-scheme', () => this._scheduleWallpaperRefresh())],
         ];
+
+        this._sensorProxy = null;
+        this._sensorSigId = 0;
+        this._sensorAngle = null;
+        this._setupSensorProxy();
 
         this._rebuild();
 
@@ -72,6 +99,79 @@ export class DesktopWidgets {
             }
             return GLib.SOURCE_CONTINUE;
         });
+    }
+
+    _isGravity() {
+        return this._settings.get_boolean('widgets-gravity');
+    }
+
+    _gravityStrength() {
+        const v = this._settings.get_double('widgets-gravity-strength');
+        return Number.isFinite(v) ? Math.max(0.2, Math.min(2.5, v)) : 1.0;
+    }
+
+    _gravityAngle() {
+        if (this._sensorAngle !== null)
+            return this._sensorAngle;
+        const raw = this._settings.get_int('widgets-gravity-angle');
+        const norm = ((Math.round(raw / 90) * 90) % 360 + 360) % 360;
+        return norm;
+    }
+
+    // Unit vector pointing in the direction widgets fall:
+    // 0° = down (0, +1), 90° CW = left (-1, 0), 180° = up (0, -1), 270° CW = right (+1, 0)
+    _gravityUnit() {
+        switch (this._gravityAngle()) {
+        case 90:
+            return [-1, 0];
+        case 180:
+            return [0, -1];
+        case 270:
+            return [1, 0];
+        default:
+            return [0, 1];
+        }
+    }
+
+    // Optional hardware accelerometer (iio-sensor-proxy) for 2-in-1 laptops; silently skipped if absent
+    _setupSensorProxy() {
+        try {
+            Gio.DBusProxy.new_for_bus(
+                Gio.BusType.SYSTEM,
+                Gio.DBusProxyFlags.DO_NOT_AUTO_START,
+                null,
+                'net.hadess.SensorProxy',
+                '/net/hadess/SensorProxy',
+                'net.hadess.SensorProxy',
+                null,
+                (_obj, res) => {
+                    try {
+                        const proxy = Gio.DBusProxy.new_for_bus_finish(res);
+                        if (!this._layer || !proxy.get_name_owner())
+                            return;
+                        const hasAccel = proxy.get_cached_property('HasAccelerometer')?.unpack();
+                        if (!hasAccel)
+                            return;
+                        this._sensorProxy = proxy;
+                        this._sensorSigId = proxy.connect('g-properties-changed', () => this._syncSensorOrientation());
+                        proxy.call('ClaimAccelerometer', null, Gio.DBusCallFlags.NONE, -1, null, null);
+                        this._syncSensorOrientation();
+                    } catch {}
+                },
+            );
+        } catch {}
+    }
+
+    _syncSensorOrientation() {
+        if (!this._sensorProxy)
+            return;
+        const ori = this._sensorProxy.get_cached_property('AccelerometerOrientation')?.unpack();
+        const map = {'normal': 0, 'left-up': 90, 'bottom-up': 180, 'right-up': 270};
+        if (ori in map && map[ori] !== this._sensorAngle) {
+            this._sensorAngle = map[ori];
+            if (this._isGravity())
+                this._wakePhysics();
+        }
     }
 
     _getPrimaryBackgroundActor() {
@@ -94,25 +194,43 @@ export class DesktopWidgets {
     _defaultPositions() {
         const m = Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
         const topY = m.y + (Main.panel.height || 24) + 28;
-        const rightMargin = Math.min(40, Math.max(20, Math.round(m.width * 0.025)));
-        const row1Right = m.x + m.width - rightMargin;
-        const weatherX = row1Right - WIDE_W;
-        const worldX = weatherX - WIDGET_GAP - WIDE_W;
+        const margin = Math.min(40, Math.max(20, Math.round(m.width * 0.025)));
         const row2Y = topY + WIDE_H + WIDGET_GAP;
+        const align = this._settings.get_string('widgets-alignment') || 'right';
 
-        // Exact 2-row macOS grid matching the reference layout:
-        // Row 1: [ World Clocks (368) ]  gap  [ Weather (368) ]
-        // Row 2:        [ Sunset (176) ] gap [ Clock (176) ] gap [ Calendar (176) ]
-        const calX = row1Right - SQ_W;
-        const clockX = calX - WIDGET_GAP - SQ_W;
-        const sunX = clockX - WIDGET_GAP - SQ_W;
+        const row1Total = WIDE_W * 2 + WIDGET_GAP;
+        const row2Total = SQ_W * 3 + WIDGET_GAP * 2;
 
+        let worldX, weatherX, sunX, clockX, calX;
+        if (align === 'left') {
+            worldX = m.x + margin;
+            weatherX = worldX + WIDE_W + WIDGET_GAP;
+            sunX = m.x + margin;
+            clockX = sunX + SQ_W + WIDGET_GAP;
+            calX = clockX + SQ_W + WIDGET_GAP;
+        } else if (align === 'center') {
+            worldX = m.x + Math.round((m.width - row1Total) / 2);
+            weatherX = worldX + WIDE_W + WIDGET_GAP;
+            sunX = m.x + Math.round((m.width - row2Total) / 2);
+            clockX = sunX + SQ_W + WIDGET_GAP;
+            calX = clockX + SQ_W + WIDGET_GAP;
+        } else {
+            // Default macOS right-aligned 2-row grid
+            const rightEdge = m.x + m.width - margin;
+            weatherX = rightEdge - WIDE_W;
+            worldX = weatherX - WIDGET_GAP - WIDE_W;
+            calX = rightEdge - SQ_W;
+            clockX = calX - WIDGET_GAP - SQ_W;
+            sunX = clockX - WIDGET_GAP - SQ_W;
+        }
+
+        const clampX = (x, w) => Math.max(m.x + 8, Math.min(m.x + m.width - w - 8, x));
         return {
-            'world-clocks': [Math.max(m.x + 16, worldX), topY],
-            'weather': [Math.max(m.x + 16, weatherX), topY],
-            'sun': [Math.max(m.x + 16, sunX), row2Y],
-            'clock': [Math.max(m.x + 16, clockX), row2Y],
-            'calendar': [Math.max(m.x + 16, calX), row2Y],
+            'world-clocks': [clampX(worldX, WIDE_W), topY],
+            'weather': [clampX(weatherX, WIDE_W), topY],
+            'sun': [clampX(sunX, SQ_W), row2Y],
+            'clock': [clampX(clockX, SQ_W), row2Y],
+            'calendar': [clampX(calX, SQ_W), row2Y],
         };
     }
 
@@ -137,17 +255,94 @@ export class DesktopWidgets {
         }
     }
 
+    _clearSavedPositions() {
+        this._savingPos = true;
+        try {
+            if (this._settings.get_string('widgets-positions') !== '{}')
+                this._settings.set_string('widgets-positions', '{}');
+        } finally {
+            this._savingPos = false;
+        }
+    }
+
+    _onAlignmentChanged() {
+        this._clearSavedPositions();
+        if (this._isGravity()) {
+            this._layoutAll(false);
+            this._initBodiesFromCards(true);
+            this._wakePhysics();
+        } else {
+            this._layoutAll(true);
+        }
+    }
+
+    _onResetTriggered() {
+        this._clearSavedPositions();
+        if (this._isGravity()) {
+            // Re-drop widgets fresh from their aligned top grid
+            this._stopPhysics();
+            this._layoutAll(false);
+            this._initBodiesFromCards(true);
+            this._wakePhysics();
+        } else {
+            this._layoutAll(true);
+        }
+    }
+
+    _onGravityToggled() {
+        if (this._isGravity()) {
+            this._initBodiesFromCards(true);
+            this._wakePhysics();
+        } else {
+            this._stopPhysics();
+            this._bodies.clear();
+            this._layoutAll(true);
+        }
+    }
+
+    _onGravityStrengthChanged() {
+        if (!this._isGravity())
+            return;
+        // If already falling, new gravity applies immediately on the next frame;
+        // if already settled, re-drop cleanly from the top grid so the new fall speed is obvious.
+        const settled = !this._physId;
+        if (settled) {
+            this._layoutAll(false);
+            this._initBodiesFromCards(true);
+        }
+        this._wakePhysics();
+    }
+
+    _onGravityAngleChanged() {
+        this._sensorAngle = null;
+        if (!this._isGravity())
+            return;
+        // Immediately pull widgets cleanly in the new 90-degree direction from wherever they sit
+        const [ux, uy] = this._gravityUnit();
+        for (const b of this._bodies.values()) {
+            if (!b.dragging) {
+                b.vx += ux * 20;
+                b.vy += uy * 20;
+            }
+        }
+        this._wakePhysics();
+    }
+
     _rebuild() {
+        this._stopPhysics();
         for (const w of this._widgets.values())
             w.destroy();
         this._widgets.clear();
+        this._bodies.clear();
         this._layer.destroy_all_children();
 
         const commonOpts = {
             settings: this._settings,
             weatherService: this._weatherService,
             isLocked: () => this._settings.get_boolean('widgets-locked'),
-            onMoved: (id, x, y) => this._savePosition(id, x, y),
+            isGravity: () => this._isGravity(),
+            onDragStart: id => this._onCardDragStart(id),
+            onMoved: (id, x, y, vx, vy) => this._onCardMoved(id, x, y, vx, vy),
             getBackgroundActor: () => this._getPrimaryBackgroundActor(),
         };
 
@@ -170,10 +365,14 @@ export class DesktopWidgets {
                 console.error(`macKali widgets: failed to build ${id}: ${e.message}`);
             }
         }
-        this._layoutAll();
+        this._layoutAll(false);
+        if (this._isGravity()) {
+            this._initBodiesFromCards(true);
+            this._wakePhysics();
+        }
     }
 
-    _layoutAll() {
+    _layoutAll(animate = false) {
         const defaults = this._defaultPositions();
         const saved = this._savedPositions();
         const m = Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
@@ -185,11 +384,291 @@ export class DesktopWidgets {
                 continue;
             const x = Math.max(m.x + 8, Math.min(m.x + m.width - card.width - 8, Number(pair[0]) || 0));
             const y = Math.max(minY, Math.min(m.y + m.height - card.height - 8, Number(pair[1]) || minY));
-            card.setPosition(x, y);
+            card.setPosition(x, y, animate);
         }
     }
 
+    // -----------------------------------------------------------------------
+    // 2D Gravity & Rigid-Body Collision Engine (auto-sleeps at 0% CPU)
+    // -----------------------------------------------------------------------
+    _initBodiesFromCards(nudge = false) {
+        this._bodies.clear();
+        let i = 0;
+        for (const [id, card] of this._widgets) {
+            // Very gentle horizontal variance so stacked cards settle naturally without flying apart
+            const vx = nudge ? ((i % 2 === 0 ? -1 : 1) * (8 + (i * 5) % 16)) : 0;
+            this._bodies.set(id, {
+                id,
+                card,
+                x: card.actor.x,
+                y: card.actor.y,
+                vx,
+                vy: 0,
+                w: card.width,
+                h: card.height,
+                mass: card.width * card.height,
+                dragging: false,
+            });
+            i++;
+        }
+    }
+
+    _onCardDragStart(id) {
+        if (!this._isGravity())
+            return;
+        const b = this._bodies.get(id);
+        if (b) {
+            b.dragging = true;
+            b.vx = 0;
+            b.vy = 0;
+            this._wakePhysics();
+        }
+    }
+
+    _onCardMoved(id, x, y, vx, vy) {
+        if (this._isGravity()) {
+            const b = this._bodies.get(id);
+            if (b) {
+                b.dragging = false;
+                b.x = x;
+                b.y = y;
+                b.vx = vx;
+                b.vy = vy;
+                this._wakePhysics();
+            }
+        } else {
+            this._savePosition(id, x, y);
+        }
+    }
+
+    _wakePhysics() {
+        this._stillSec = 0;
+        if (this._physId || !this._isGravity() || this._bodies.size === 0)
+            return;
+        this._lastPhysUs = GLib.get_monotonic_time();
+        this._physId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PHYSICS_STEP_MS, () => {
+            if (!this._isGravity() || this._bodies.size === 0) {
+                this._physId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            if (Main.sessionMode.isLocked) {
+                this._lastPhysUs = GLib.get_monotonic_time();
+                return GLib.SOURCE_CONTINUE;
+            }
+            const active = this._stepPhysics();
+            if (!active) {
+                this._physId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    _stopPhysics() {
+        if (this._physId)
+            GLib.source_remove(this._physId);
+        this._physId = 0;
+        this._stillSec = 0;
+    }
+
+    _stepPhysics() {
+        const nowUs = GLib.get_monotonic_time();
+        const dt = Math.min(0.032, Math.max(0.004, (nowUs - this._lastPhysUs) / 1e6));
+        this._lastPhysUs = nowUs;
+
+        const m = Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
+        const minX = m.x + 8;
+        const maxXEdge = m.x + m.width - 8;
+        const minY = m.y + (Main.panel.height || 24) + 8;
+        const floorY = m.y + m.height - DOCK_RESERVE;
+        const g = BASE_GRAVITY * this._gravityStrength();
+        const [ux, uy] = this._gravityUnit();
+        const gx = ux * g;
+        const gy = uy * g;
+
+        const list = [...this._bodies.values()];
+
+        // 1. Record pre-step positions, integrate directional gravity, and sync dragged body
+        for (const b of list) {
+            b._px = b.x;
+            b._py = b.y;
+            if (b.dragging) {
+                b.x = b.card.actor.x;
+                b.y = b.card.actor.y;
+                continue;
+            }
+            const damp = Math.max(0, 1 - AIR_DRAG * dt);
+            b.vx = Math.min(MAX_SPEED, Math.max(-MAX_SPEED, (b.vx + gx * dt) * (ux === 0 ? damp : 1)));
+            b.vy = Math.min(MAX_SPEED, Math.max(-MAX_SPEED, (b.vy + gy * dt) * (uy === 0 ? damp : 1)));
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+        }
+
+        // 2. Pairwise AABB velocity impulses (single pass so energy strictly dissipates)
+        for (let i = 0; i < list.length; i++) {
+            const a = list[i];
+            for (let j = i + 1; j < list.length; j++) {
+                const b = list[j];
+                const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+                const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+                if (ox <= 0 || oy <= 0)
+                    continue;
+
+                const invA = a.dragging ? 0 : 1 / a.mass;
+                const invB = b.dragging ? 0 : 1 / b.mass;
+                const invSum = invA + invB;
+                if (invSum === 0)
+                    continue;
+
+                if (oy < ox) {
+                    // Normal ny points from A toward B (+1 if A is above B, -1 if A is below B)
+                    const ny = (a.y + a.h / 2) < (b.y + b.h / 2) ? 1 : -1;
+                    const rv = (b.vy - a.vy) * ny;
+                    if (rv < 0) {
+                        const e = Math.abs(rv) < 70 ? 0 : RESTITUTION_PAIR;
+                        const imp = -(1 + e) * rv / invSum;
+                        a.vy -= ny * imp * invA;
+                        b.vy += ny * imp * invB;
+                        // Damp relative sliding velocity when stacked
+                        const relVx = b.vx - a.vx;
+                        a.vx += relVx * 0.25 * (invA / invSum);
+                        b.vx -= relVx * 0.25 * (invB / invSum);
+                    }
+                } else {
+                    // Normal nx points from A toward B (+1 if A is left of B, -1 if A is right of B)
+                    const nx = (a.x + a.w / 2) < (b.x + b.w / 2) ? 1 : -1;
+                    const rv = (b.vx - a.vx) * nx;
+                    if (rv < 0) {
+                        const e = Math.abs(rv) < 70 ? 0 : RESTITUTION_PAIR;
+                        const imp = -(1 + e) * rv / invSum;
+                        a.vx -= nx * imp * invA;
+                        b.vx += nx * imp * invB;
+                    }
+                }
+            }
+        }
+
+        // 3. Positional depenetration + screen bounds (3 iterations for rock-solid stacking)
+        for (let iter = 0; iter < 3; iter++) {
+            for (let i = 0; i < list.length; i++) {
+                const a = list[i];
+                for (let j = i + 1; j < list.length; j++) {
+                    const b = list[j];
+                    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+                    const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+                    if (ox <= 0 || oy <= 0)
+                        continue;
+
+                    const invA = a.dragging ? 0 : 1 / a.mass;
+                    const invB = b.dragging ? 0 : 1 / b.mass;
+                    const invSum = invA + invB;
+                    if (invSum === 0)
+                        continue;
+
+                    if (oy < ox) {
+                        const ny = (a.y + a.h / 2) < (b.y + b.h / 2) ? 1 : -1;
+                        a.y -= ny * oy * (invA / invSum);
+                        b.y += ny * oy * (invB / invSum);
+                    } else {
+                        const nx = (a.x + a.w / 2) < (b.x + b.w / 2) ? 1 : -1;
+                        a.x -= nx * ox * (invA / invSum);
+                        b.x += nx * ox * (invB / invSum);
+                    }
+                }
+            }
+
+            // Screen walls & dock floor (apply wall friction whichever edge is currently "down")
+            for (const b of list) {
+                if (b.dragging)
+                    continue;
+                if (b.x < minX) {
+                    b.x = minX;
+                    if (b.vx < 0) {
+                        b.vx = Math.abs(b.vx) < 75 ? 0 : -b.vx * RESTITUTION_WALL;
+                        if (ux < 0) {
+                            b.vy *= FLOOR_FRICTION;
+                            if (Math.abs(b.vy) < 6)
+                                b.vy = 0;
+                        }
+                    }
+                } else if (b.x + b.w > maxXEdge) {
+                    b.x = maxXEdge - b.w;
+                    if (b.vx > 0) {
+                        b.vx = b.vx < 75 ? 0 : -b.vx * RESTITUTION_WALL;
+                        if (ux > 0) {
+                            b.vy *= FLOOR_FRICTION;
+                            if (Math.abs(b.vy) < 6)
+                                b.vy = 0;
+                        }
+                    }
+                }
+                if (b.y < minY) {
+                    b.y = minY;
+                    if (b.vy < 0) {
+                        b.vy = Math.abs(b.vy) < 75 ? 0 : -b.vy * RESTITUTION_WALL;
+                        if (uy < 0) {
+                            b.vx *= FLOOR_FRICTION;
+                            if (Math.abs(b.vx) < 6)
+                                b.vx = 0;
+                        }
+                    }
+                } else if (b.y + b.h > floorY) {
+                    b.y = floorY - b.h;
+                    if (b.vy > 0) {
+                        b.vy = b.vy < 75 ? 0 : -b.vy * RESTITUTION_WALL;
+                        if (uy > 0) {
+                            b.vx *= FLOOR_FRICTION;
+                            if (Math.abs(b.vx) < 6)
+                                b.vx = 0;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Apply positions, damp resting stack along gravity axis, & auto-sleep at 0% CPU
+        let anyMoving = false;
+        for (const b of list) {
+            if (b.dragging) {
+                anyMoving = true;
+                continue;
+            }
+            const realVx = (b.x - b._px) / dt;
+            const realVy = (b.y - b._py) / dt;
+            const vAlong = b.vx * ux + b.vy * uy;
+            const realAlong = realVx * ux + realVy * uy;
+            if (vAlong > 0 && realAlong < vAlong * 0.35 && Math.abs(realAlong) < 12) {
+                if (ux !== 0) {
+                    b.vx = 0;
+                    b.vy *= FLOOR_FRICTION;
+                    if (Math.abs(b.vy) < 8)
+                        b.vy = 0;
+                } else {
+                    b.vy = 0;
+                    b.vx *= FLOOR_FRICTION;
+                    if (Math.abs(b.vx) < 8)
+                        b.vx = 0;
+                }
+            }
+            b.card.setPosition(b.x, b.y, false);
+            const vAfterAlong = b.vx * ux + b.vy * uy;
+            const vPerp = ux !== 0 ? b.vy : b.vx;
+            const realPerp = ux !== 0 ? realVy : realVx;
+            const blockedRest = vAfterAlong === 0 && Math.abs(realAlong) < 4;
+            if (!blockedRest || Math.abs(realPerp) > 10 || Math.abs(vPerp) > 8)
+                anyMoving = true;
+        }
+
+        if (anyMoving) {
+            this._stillSec = 0;
+            return true;
+        }
+        this._stillSec += dt;
+        return this._stillSec < 0.30;
+    }
+
     destroy() {
+        this._stopPhysics();
         if (this._tickId)
             GLib.source_remove(this._tickId);
         if (this._wpTimer)
@@ -199,12 +678,20 @@ export class DesktopWidgets {
         for (const id of this._sigIds)
             this._settings.disconnect(id);
         this._sigIds = [];
-        if (this._citiesId)
-            this._settings.disconnect(this._citiesId);
-        this._citiesId = 0;
         if (this._monitorsId)
             Main.layoutManager.disconnect(this._monitorsId);
         this._monitorsId = 0;
+
+        if (this._sensorProxy) {
+            if (this._sensorSigId)
+                this._sensorProxy.disconnect(this._sensorSigId);
+            try {
+                this._sensorProxy.call('ReleaseAccelerometer', null, Gio.DBusCallFlags.NONE, -1, null, null);
+            } catch {}
+            this._sensorProxy = null;
+            this._sensorSigId = 0;
+        }
+        this._sensorAngle = null;
 
         for (const [s, id] of this._wpIds) {
             try {
@@ -217,6 +704,7 @@ export class DesktopWidgets {
         for (const w of this._widgets.values())
             w.destroy();
         this._widgets.clear();
+        this._bodies.clear();
 
         this._weatherService?.destroy();
         this._weatherService = null;

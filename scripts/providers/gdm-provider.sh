@@ -34,6 +34,8 @@ fi
 GDM_DCONF_FILE="$GDM_DCONF_DIR/99-mackali-wallpaper"
 GDM_GENERATE_CONFIG="${MACKALI_GDM_GENERATE_CONFIG:-/usr/share/gdm/generate-config}"
 GDM_BG_FILE="${MACKALI_GDM_BG_FILE:-/usr/share/backgrounds/mackali/login-wallpaper.png}"
+# Kali patches gnome-shell's screenShield.js to hardcode inline style pointing to this path:
+KALI_LOGIN_BG="${MACKALI_KALI_LOGIN_BG:-/usr/share/desktop-base/kali-theme/login/background-blurred}"
 PREFIX="/org/gnome/shell/theme"
 MARKER="mackali-login.txt"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -257,9 +259,14 @@ EOF
   if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_GDM_DCONF_DIR:-}" ]; then
     apply_gdm_dconf="1"
   fi
-  local run_gdm_gen="0"
+  local run_gdm_gen="0" apply_kali_bg="0"
   if [ -z "${MACKALI_GDM_DCONF_DIR:-}" ] && [ -x "$GDM_GENERATE_CONFIG" ]; then
     run_gdm_gen="1"
+  fi
+  if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_KALI_LOGIN_BG:-}" ]; then
+    if [ -e "$KALI_LOGIN_BG" ] || [ -L "$KALI_LOGIN_BG" ]; then
+      apply_kali_bg="1"
+    fi
   fi
   log_info "Built $(du -h "$built" | cut -f1) login theme. Installing it needs administrator rights once."
   local need_backup="0"
@@ -268,7 +275,7 @@ EOF
     set -e
     target="$1"; backup="$2"; built="$3"; need_backup="$4"
     apply_dconf="$5"; bg_src="$6"; bg_dst="$7"; dconf_src="$8"; dconf_dst="$9"
-    run_gen="${10}"; gen_cmd="${11}"
+    run_gen="${10}"; gen_cmd="${11}"; apply_kali="${12}"; kali_bg="${13}"
     if [ "$need_backup" = "1" ]; then
       cp -p "$target" "$backup"
     fi
@@ -283,25 +290,48 @@ EOF
         dconf update || true
       fi
     fi
-  ' _ "$TARGET" "$BACKUP" "$built" "$need_backup" "$apply_gdm_dconf" "$bg_png" "$GDM_BG_FILE" "$dconf_dropin" "$GDM_DCONF_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG"
+    if [ "$apply_kali" = "1" ]; then
+      mkdir -p "$(dirname "$bg_dst")"
+      install -m 0644 "$bg_src" "$bg_dst"
+      if command -v dpkg-divert >/dev/null 2>&1; then
+        if ! dpkg-divert --list "$kali_bg" 2>/dev/null | grep -Fq "$kali_bg"; then
+          dpkg-divert --package mackali --divert "${kali_bg}.mackali-orig" --rename --add "$kali_bg"
+        fi
+      elif [ ! -e "${kali_bg}.mackali-orig" ] && [ ! -L "${kali_bg}.mackali-orig" ]; then
+        mv -f "$kali_bg" "${kali_bg}.mackali-orig"
+      fi
+      ln -sf "$bg_dst" "$kali_bg"
+    fi
+  ' _ "$TARGET" "$BACKUP" "$built" "$need_backup" "$apply_gdm_dconf" "$bg_png" "$GDM_BG_FILE" "$dconf_dropin" "$GDM_DCONF_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$apply_kali_bg" "$KALI_LOGIN_BG"
   rm -rf "$tmpdir"
   log_success "macKali login screen installed. It shows the next time the login screen starts."
   log_info "Undo any time: ./scripts/providers/gdm-provider.sh --revert"
 }
 
 do_revert() {
-  local clean_dconf="0" run_gdm_gen="0"
+  local clean_dconf="0" run_gdm_gen="0" clean_kali_bg="0"
   if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_GDM_DCONF_DIR:-}" ]; then
     clean_dconf="1"
   fi
   if [ -z "${MACKALI_GDM_DCONF_DIR:-}" ] && [ -x "$GDM_GENERATE_CONFIG" ]; then
     run_gdm_gen="1"
   fi
+  if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_KALI_LOGIN_BG:-}" ]; then
+    clean_kali_bg="1"
+  fi
   if ! is_mackali_resource "$TARGET"; then
-    if [ -f "$BACKUP" ] || { [ "$clean_dconf" = "1" ] && [ -f "$GDM_DCONF_FILE" ]; }; then
+    if [ -f "$BACKUP" ] || { [ "$clean_dconf" = "1" ] && [ -f "$GDM_DCONF_FILE" ]; } || { [ "$clean_kali_bg" = "1" ] && [ -L "$KALI_LOGIN_BG" ] && [ "$(readlink "$KALI_LOGIN_BG" 2>/dev/null || true)" = "$GDM_BG_FILE" ]; }; then
       if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would remove stale backup/dconf override (sudo)"; return 0; fi
       $SUDO sh -c '
         rm -f "$1"
+        if [ "$7" = "1" ] && [ -L "$8" ] && [ "$(readlink "$8" 2>/dev/null || true)" = "$4" ]; then
+          rm -f "$8"
+          if command -v dpkg-divert >/dev/null 2>&1 && dpkg-divert --list "$8" 2>/dev/null | grep -Fq "$8"; then
+            dpkg-divert --package mackali --rename --remove "$8" || true
+          elif [ -e "${8}.mackali-orig" ] || [ -L "${8}.mackali-orig" ]; then
+            mv -f "${8}.mackali-orig" "$8"
+          fi
+        fi
         if [ "$2" = "1" ]; then
           rm -f "$3" "$4" /etc/dconf/db/gdm.d/99-mackali-wallpaper
           if [ "$5" = "1" ] && [ -x "$6" ]; then
@@ -310,7 +340,7 @@ do_revert() {
             dconf update || true
           fi
         fi
-      ' _ "$BACKUP" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG"
+      ' _ "$BACKUP" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$clean_kali_bg" "$KALI_LOGIN_BG"
       log_info "The login screen was already the original; cleaned up macKali login files."
     else
       log_info "The macKali login screen is not installed; nothing to revert."
@@ -326,6 +356,14 @@ do_revert() {
     set -e
     install -m 0644 "$1" "$2"
     rm -f "$1"
+    if [ "$8" = "1" ] && [ -L "$9" ] && [ "$(readlink "$9" 2>/dev/null || true)" = "$5" ]; then
+      rm -f "$9"
+      if command -v dpkg-divert >/dev/null 2>&1 && dpkg-divert --list "$9" 2>/dev/null | grep -Fq "$9"; then
+        dpkg-divert --package mackali --rename --remove "$9" || true
+      elif [ -e "${9}.mackali-orig" ] || [ -L "${9}.mackali-orig" ]; then
+        mv -f "${9}.mackali-orig" "$9"
+      fi
+    fi
     if [ "$3" = "1" ]; then
       rm -f "$4" "$5" /etc/dconf/db/gdm.d/99-mackali-wallpaper
       if [ "$6" = "1" ] && [ -x "$7" ]; then
@@ -334,7 +372,7 @@ do_revert() {
         dconf update || true
       fi
     fi
-  ' _ "$BACKUP" "$TARGET" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG"
+  ' _ "$BACKUP" "$TARGET" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$clean_kali_bg" "$KALI_LOGIN_BG"
   log_success "Original login screen restored. It shows the next time the login screen starts."
 }
 

@@ -122,17 +122,21 @@ pub struct TerminalPalette {
     pub bold: &'static str,
     pub cursor_bg: &'static str,
     pub cursor_fg: &'static str,
+    pub transparency_percent: i32,
+    pub theme_variant: &'static str,
     pub palette: [&'static str; 16],
 }
 
 pub fn terminal_palette(variant: Variant) -> TerminalPalette {
     match variant {
         Variant::Dark => TerminalPalette {
-            background: "#16171d",
+            background: "#121318",
             foreground: "#f5f5f7",
             bold: "#ffffff",
             cursor_bg: "#0a84ff",
             cursor_fg: "#ffffff",
+            transparency_percent: 12,
+            theme_variant: "dark",
             palette: [
                 "#2c2d35", "#ff453a", "#30d158", "#ffd60a",
                 "#0a84ff", "#bf5af2", "#64d2ff", "#e5e5ea",
@@ -141,11 +145,13 @@ pub fn terminal_palette(variant: Variant) -> TerminalPalette {
             ],
         },
         Variant::Light => TerminalPalette {
-            background: "#ffffff",
+            background: "#f7f7fa",
             foreground: "#1d1d1f",
             bold: "#000000",
             cursor_bg: "#007aff",
             cursor_fg: "#ffffff",
+            transparency_percent: 8,
+            theme_variant: "light",
             palette: [
                 "#1d1d1f", "#d70015", "#1b8a3a", "#a16207",
                 "#0062cc", "#8944ab", "#0e7490", "#6e6e73",
@@ -206,7 +212,7 @@ mod tests {
         assert_eq!(terminal_variant(TerminalMode::Off, Variant::Dark), None);
         assert_eq!(terminal_variant(TerminalMode::Follow, Variant::Light), Some(Variant::Light));
         assert_eq!(terminal_variant(TerminalMode::Dark, Variant::Light), Some(Variant::Dark));
-        assert_eq!(terminal_palette(Variant::Light).background, "#ffffff");
-        assert_eq!(terminal_palette(Variant::Dark).background, "#16171d");
+        assert_eq!(terminal_palette(Variant::Light).background, "#f7f7fa");
+        assert_eq!(terminal_palette(Variant::Dark).background, "#121318");
     }
 }

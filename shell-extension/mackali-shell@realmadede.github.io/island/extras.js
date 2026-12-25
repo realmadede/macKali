@@ -657,13 +657,19 @@ function scanProxychains(uid) {
             target = parts[0].split('/').pop();
         }
         found.push({pid, target: target || comm});
-        if (found.length >= 4)
-            break;
     }
     try {
         dir.close(null);
     } catch {}
-    return found;
+    // Deduplicate by target command and sort stably so child processes do not oscillate the pill width
+    const byTarget = new Map();
+    for (const item of found) {
+        if (!byTarget.has(item.target))
+            byTarget.set(item.target, item);
+    }
+    return [...byTarget.values()]
+        .sort((a, b) => a.target.localeCompare(b.target))
+        .slice(0, 4);
 }
 
 export class ProxyActivity extends Activity {
@@ -752,7 +758,8 @@ export class ProxyActivity extends Activity {
         this._chains = chains;
         if (wasActive && this.isActive())
             this.island?.refresh(this);
-        this.changed();
+        else
+            this.changed();
     }
 
     isActive() {
@@ -899,7 +906,8 @@ export class TmuxActivity extends Activity {
                     this._sessions = next;
                     if (wasActive && this.isActive())
                         this.island?.refresh(this);
-                    this.changed();
+                    else
+                        this.changed();
                 }
             });
         } catch {

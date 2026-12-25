@@ -1117,8 +1117,8 @@ test_shell_extension_static() {
   # Every island activity and tab is registered
   local cls
   for cls in SystemTab ClipboardActivity FilesTab CalendarActivity FocusActivity \
-             ListenerActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity; do
-    grep -q "new $cls()" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
+             ListenerActivity ProxyActivity TmuxActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity; do
+    grep -q "new $cls(" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
   done
   # Optional top bar extras are guarded so they cannot break the menu bar
   grep -q "MenuBarAutohide.restorePanel()" "$dir/extension.js" || return 1

@@ -65,6 +65,7 @@ export class Island {
 
         Main.panel._centerBox.insert_child_at_index(this.pill, 0);
         Main.panel._centerBox.insert_child_at_index(this.bubble, 1);
+        this._targetWidth = IDLE_WIDTH;
         this.pill.set_width(IDLE_WIDTH);
         this.sync();
     }
@@ -179,7 +180,7 @@ export class Island {
         this._morph();
     }
 
-    // Animate the pill to the natural width of what it now shows
+    // Animate the pill smoothly to the natural width of what it now shows (no overshoot shake)
     _morph() {
         const child = this._slot.get_child();
         let target = IDLE_WIDTH;
@@ -188,11 +189,14 @@ export class Island {
             const themeNode = this.pill.get_theme_node();
             target = Math.max(IDLE_WIDTH, Math.ceil(natural + themeNode.get_horizontal_padding() + 4));
         }
+        if (target === this._targetWidth)
+            return;
+        this._targetWidth = target;
         this.pill.remove_transition('width');
         this.pill.ease({
             width: target,
-            duration: MORPH_MS,
-            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+            duration: 220,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
     }
 
@@ -324,9 +328,7 @@ export class Island {
             }
             if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) {
                 const source = global.stage.get_event_actor(event);
-                const isClipBtn = source?.has_style_class_name?.('mackali-clipboard-button') ||
-                    source?.get_parent?.()?.has_style_class_name?.('mackali-clipboard-button');
-                if (!this._card?.contains(source) && !this.pill.contains(source) && !isClipBtn)
+                if (!this._card?.contains(source) && !this.pill.contains(source))
                     this.closeCard();
             }
             return Clutter.EVENT_PROPAGATE;

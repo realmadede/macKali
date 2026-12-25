@@ -15,6 +15,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$REPO_ROOT/scripts/lib/common.sh"
 
 PROFILE_UUID="7a2c6b10-4e9d-4c8f-9b2a-6d1e0f4c8a01"
+LEGACY_SETTINGS_PATH="/org/gnome/terminal/legacy/"
 PROFILES_PATH="/org/gnome/terminal/legacy/profiles:/"
 PROFILE_DIR="${PROFILES_PATH}:${PROFILE_UUID}/"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -69,7 +70,7 @@ write_gtk3_padding() {
   local block
   block="${CSS_BEGIN}
 vte-terminal {
-  padding: 10px 12px;
+  padding: 12px 14px;
 }
 ${CSS_END}"
   mkdir -p "$(dirname "$GTK3_CSS")"
@@ -123,21 +124,38 @@ apply_palette() {
   dconf write "${PROFILE_DIR}scrollbar-policy" "'never'"
   dconf write "${PROFILE_DIR}cursor-colors-set" "true"
   dconf write "${PROFILE_DIR}bold-color-same-as-fg" "false"
+  dconf write "${PROFILE_DIR}use-transparent-background" "true"
 
   if [ "$variant" = "light" ]; then
-    dconf write "${PROFILE_DIR}background-color" "'#ffffff'"
+    dconf write "${PROFILE_DIR}background-color" "'#f7f7fa'"
     dconf write "${PROFILE_DIR}foreground-color" "'#1d1d1f'"
     dconf write "${PROFILE_DIR}bold-color" "'#000000'"
     dconf write "${PROFILE_DIR}cursor-background-color" "'#007aff'"
     dconf write "${PROFILE_DIR}cursor-foreground-color" "'#ffffff'"
+    dconf write "${PROFILE_DIR}background-transparency-percent" "8"
     dconf write "${PROFILE_DIR}palette" "['#1d1d1f', '#d70015', '#1b8a3a', '#a16207', '#0062cc', '#8944ab', '#0e7490', '#6e6e73', '#48484a', '#ff3b30', '#248a3d', '#b25000', '#007aff', '#af52de', '#0891b2', '#8e8e93']"
   else
-    dconf write "${PROFILE_DIR}background-color" "'#16171d'"
+    dconf write "${PROFILE_DIR}background-color" "'#121318'"
     dconf write "${PROFILE_DIR}foreground-color" "'#f5f5f7'"
     dconf write "${PROFILE_DIR}bold-color" "'#ffffff'"
     dconf write "${PROFILE_DIR}cursor-background-color" "'#0a84ff'"
     dconf write "${PROFILE_DIR}cursor-foreground-color" "'#ffffff'"
+    dconf write "${PROFILE_DIR}background-transparency-percent" "12"
     dconf write "${PROFILE_DIR}palette" "['#2c2d35', '#ff453a', '#30d158', '#ffd60a', '#0a84ff', '#bf5af2', '#64d2ff', '#e5e5ea', '#636366', '#ff6961', '#4cd964', '#ffe047', '#409cff', '#da8fff', '#70d7ff', '#ffffff']"
+  fi
+}
+
+apply_window_chrome() {
+  local mode="$1" variant="$2"
+  # Hide the legacy File/Edit/View menubar and enable modern macOS-style headerbar
+  dconf write "${LEGACY_SETTINGS_PATH}default-show-menubar" "false"
+  dconf write "${LEGACY_SETTINGS_PATH}headerbar" "@mb true"
+  if [ "$mode" = "dark" ]; then
+    dconf write "${LEGACY_SETTINGS_PATH}theme-variant" "'dark'"
+  elif [ "$variant" = "light" ]; then
+    dconf write "${LEGACY_SETTINGS_PATH}theme-variant" "'light'"
+  else
+    dconf write "${LEGACY_SETTINGS_PATH}theme-variant" "'dark'"
   fi
 }
 
@@ -196,13 +214,25 @@ do_install() {
     return 0
   fi
 
-  local prev_default current_default
+  local prev_default current_default prev_menubar prev_headerbar prev_variant
   prev_default="$(read_state_key prev_default)"
   if [ -z "$prev_default" ]; then
     current_default="$(dconf read "${PROFILES_PATH}default" 2>/dev/null | tr -d "'" || true)"
     if [ -n "$current_default" ] && [ "$current_default" != "$PROFILE_UUID" ]; then
       prev_default="$current_default"
     fi
+  fi
+  prev_menubar="$(read_state_key prev_menubar)"
+  if [ -z "$prev_menubar" ]; then
+    prev_menubar="$(dconf read "${LEGACY_SETTINGS_PATH}default-show-menubar" 2>/dev/null || true)"
+  fi
+  prev_headerbar="$(read_state_key prev_headerbar)"
+  if [ -z "$prev_headerbar" ]; then
+    prev_headerbar="$(dconf read "${LEGACY_SETTINGS_PATH}headerbar" 2>/dev/null || true)"
+  fi
+  prev_variant="$(read_state_key prev_variant)"
+  if [ -z "$prev_variant" ]; then
+    prev_variant="$(dconf read "${LEGACY_SETTINGS_PATH}theme-variant" 2>/dev/null || true)"
   fi
 
   local variant="dark"
@@ -212,6 +242,7 @@ do_install() {
 
   update_profile_list add
   apply_palette "$variant"
+  apply_window_chrome "$MODE" "$variant"
   dconf write "${PROFILES_PATH}default" "'$PROFILE_UUID'"
   write_gtk3_padding
 
@@ -220,6 +251,9 @@ do_install() {
     printf 'mode=%s\n' "$MODE"
     printf 'profile_uuid=%s\n' "$PROFILE_UUID"
     [ -n "$prev_default" ] && printf 'prev_default=%s\n' "$prev_default"
+    [ -n "$prev_menubar" ] && printf 'prev_menubar=%s\n' "$prev_menubar"
+    [ -n "$prev_headerbar" ] && printf 'prev_headerbar=%s\n' "$prev_headerbar"
+    [ -n "$prev_variant" ] && printf 'prev_variant=%s\n' "$prev_variant"
   } > "$STATE_FILE"
 
   log_success "Installed macKali GNOME Terminal profile (mode=$MODE)"
@@ -231,8 +265,11 @@ do_revert() {
     return 0
   fi
 
-  local prev_default current_default
+  local prev_default current_default prev_menubar prev_headerbar prev_variant
   prev_default="$(read_state_key prev_default)"
+  prev_menubar="$(read_state_key prev_menubar)"
+  prev_headerbar="$(read_state_key prev_headerbar)"
+  prev_variant="$(read_state_key prev_variant)"
   if has_cmd dconf; then
     current_default="$(dconf read "${PROFILES_PATH}default" 2>/dev/null | tr -d "'" || true)"
     if [ "$current_default" = "$PROFILE_UUID" ]; then
@@ -241,6 +278,21 @@ do_revert() {
       else
         dconf reset "${PROFILES_PATH}default" 2>/dev/null || true
       fi
+    fi
+    if [ -n "$prev_menubar" ]; then
+      dconf write "${LEGACY_SETTINGS_PATH}default-show-menubar" "$prev_menubar"
+    else
+      dconf reset "${LEGACY_SETTINGS_PATH}default-show-menubar" 2>/dev/null || true
+    fi
+    if [ -n "$prev_headerbar" ]; then
+      dconf write "${LEGACY_SETTINGS_PATH}headerbar" "$prev_headerbar"
+    else
+      dconf reset "${LEGACY_SETTINGS_PATH}headerbar" 2>/dev/null || true
+    fi
+    if [ -n "$prev_variant" ]; then
+      dconf write "${LEGACY_SETTINGS_PATH}theme-variant" "$prev_variant"
+    else
+      dconf reset "${LEGACY_SETTINGS_PATH}theme-variant" 2>/dev/null || true
     fi
     update_profile_list remove
     dconf reset -f "$PROFILE_DIR" 2>/dev/null || true

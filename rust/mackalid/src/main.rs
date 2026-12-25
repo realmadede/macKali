@@ -19,11 +19,13 @@ use mackalid::{
 const INTERFACE: &str = "org.gnome.desktop.interface";
 const USER_THEME: &str = "org.gnome.shell.extensions.user-theme";
 const TERMINAL_PROFILE_SCHEMA: &str = "org.gnome.Terminal.Legacy.Profile";
+const TERMINAL_SETTINGS_SCHEMA: &str = "org.gnome.Terminal.Legacy.Settings";
 
 struct Helper {
     interface: gio::Settings,
     user_theme: Option<gio::Settings>,
     terminal_profile: Option<gio::Settings>,
+    terminal_settings: Option<gio::Settings>,
     dry_run: bool,
 }
 
@@ -38,10 +40,14 @@ impl Helper {
                 &format!("/org/gnome/terminal/legacy/profiles:/:{TERMINAL_PROFILE_UUID}/"),
             )
         });
+        let terminal_settings = source
+            .lookup(TERMINAL_SETTINGS_SCHEMA, true)
+            .map(|_| gio::Settings::new(TERMINAL_SETTINGS_SCHEMA));
         Some(Helper {
             interface: gio::Settings::new(INTERFACE),
             user_theme,
             terminal_profile,
+            terminal_settings,
             dry_run,
         })
     }
@@ -84,7 +90,15 @@ impl Helper {
         let mode = parse_terminal_mode(&content);
         let Some(target) = terminal_variant(mode, variant) else { return };
         let pal = terminal_palette(target);
-        if term.string("background-color") == pal.background && term.string("foreground-color") == pal.foreground {
+        let chrome_matches = self
+            .terminal_settings
+            .as_ref()
+            .map(|ts| ts.string("theme-variant") == pal.theme_variant)
+            .unwrap_or(true);
+        if term.string("background-color") == pal.background
+            && term.string("foreground-color") == pal.foreground
+            && chrome_matches
+        {
             return;
         }
         if self.dry_run {
@@ -96,7 +110,12 @@ impl Helper {
         let _ = term.set_string("bold-color", pal.bold);
         let _ = term.set_string("cursor-background-color", pal.cursor_bg);
         let _ = term.set_string("cursor-foreground-color", pal.cursor_fg);
+        let _ = term.set_boolean("use-transparent-background", true);
+        let _ = term.set_int("background-transparency-percent", pal.transparency_percent);
         let _ = term.set_strv("palette", pal.palette);
+        if let Some(ref ts) = self.terminal_settings {
+            let _ = ts.set_string("theme-variant", pal.theme_variant);
+        }
     }
 
     fn apply(&self) {

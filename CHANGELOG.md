@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.4] - 2026-12-25
+
+### Fixed
+- **Kali GDM login screen wallpaper (`screenShield.js` override)**: Kali Linux patches `/usr/lib/gnome-shell/libshell-18.so` (`screenShield.js`) with an inline `set_style()` pointing directly at `/usr/share/desktop-base/kali-theme/login/background-blurred`, overriding all theme CSS and dconf settings. `gdm-provider.sh` now cleanly diverts that symlink via `dpkg-divert --package mackali` to `/usr/share/backgrounds/mackali/login-wallpaper.png` (and restores it cleanly on `--revert`), and `macKali Settings` verifies that symlink before reporting `Synced`.
+- **GNOME Terminal macOS profile**: Hides the legacy `File/Edit/View` menubar (`default-show-menubar=false`), enables the modern macOS-style headerbar (`headerbar=true`), syncs window chrome `theme-variant` live with Light/Dark mode in `mackalid`, and adds subtle translucent obsidian/light macOS Tahoe backgrounds (`12%` dark / `8%` light) — all cleanly saved and restored on `--revert`.
+- **Dynamic Island width shaking**: Replaced `EASE_OUT_BACK` overshoot easing with smooth `EASE_OUT_CUBIC`, skipped no-op width re-animations when target width is unchanged, removed duplicate `refresh()+changed()` calls in `ProxyActivity`/`TmuxActivity`, and deduplicated `proxychains` targets so the pill stays rock-steady.
+- **Standalone menu bar Clipboard dropdown**: Clicking the menu bar clipboard icon (or pressing `Super+Shift+V` / `Alt+Shift+V` when the idle pill is hidden) now opens only its own dropdown menu directly below the clipboard icon—never pulling down the Dynamic Island—while sharing the exact same memory-only `ClipboardStore` with the island.
+- **Overview search pill edge shadow**: Removed the drop shadow (`box-shadow: none !important;`) from the borderless glassy `#overview .search-entry` pill so there is no dark halo at its edges.
+
+---
+
 ## [2.1.3] - 2026-12-25
 
 ### Fixed

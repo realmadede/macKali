@@ -11,7 +11,7 @@ import {
     BatteryActivity, TimerActivity, NotificationActivity,
 } from './island/activities.js';
 import {
-    SystemTab, ClipboardActivity, ClipboardLauncherButton, ClipboardMenuButton,
+    SystemTab, ClipboardStore, ClipboardActivity, ClipboardMenuButton,
     FilesTab, CalendarActivity, FocusActivity,
 } from './island/tabs.js';
 import {
@@ -44,12 +44,19 @@ export default class MacKaliShell extends Extension {
             this._app = new AppMenu(s);
             Main.panel.addToStatusArea('mackali-app', this._app, this._logo ? 1 : 0, 'left');
         }
-        if (s.get_boolean('island-enabled')) {
+        const islandOn = s.get_boolean('island-enabled');
+        const clipOn = s.get_boolean('island-clipboard');
+        const showMenuClip = clipOn && (!islandOn || !s.get_boolean('island-idle-pill'));
+
+        if (clipOn)
+            this._clipboardStore = new ClipboardStore(s);
+
+        if (islandOn) {
             this._island = new Island(s);
             const activities = [
                 new RecordingActivity(), new VpnActivity(), new TimerActivity(), new MediaActivity(),
                 new BatteryActivity(), new NotificationActivity(), new OsdActivity(),
-                new CalendarActivity(), new ClipboardActivity(), new FocusActivity(),
+                new CalendarActivity(), new ClipboardActivity(this._clipboardStore, !showMenuClip), new FocusActivity(),
                 new SystemTab(), new FilesTab(),
                 new ListenerActivity(), new ProxyActivity(), new TmuxActivity(),
                 new DownloadActivity(), new ScreenshotActivity(),
@@ -57,20 +64,13 @@ export default class MacKaliShell extends Extension {
             ];
             for (const activity of activities)
                 this._island.add(activity);
-            if (!s.get_boolean('island-idle-pill') && s.get_boolean('island-clipboard')) {
-                // Keep a clickable clipboard icon in the menu bar when the idle pill is hidden
-                try {
-                    Main.panel.statusArea['mackali-clipboard']?.destroy();
-                } catch {}
-                this._clipboardMenu = new ClipboardLauncherButton(() => this._island?.openTab('clipboard'));
-                Main.panel.addToStatusArea('mackali-clipboard', this._clipboardMenu, 0, 'right');
-            }
-        } else if (s.get_boolean('island-clipboard')) {
-            // Keep clipboard history reachable from the menu bar (and Super+Shift+V) when the island is off
+        }
+        if (showMenuClip) {
+            // Standalone menu bar clipboard dropdown directly below the icon (never drops down the island)
             try {
                 Main.panel.statusArea['mackali-clipboard']?.destroy();
             } catch {}
-            this._clipboardMenu = new ClipboardMenuButton(s);
+            this._clipboardMenu = new ClipboardMenuButton(s, this._clipboardStore, true);
             Main.panel.addToStatusArea('mackali-clipboard', this._clipboardMenu, 0, 'right');
         }
         // Optional extras must never take the menu bar and the island down with them
@@ -114,9 +114,10 @@ export default class MacKaliShell extends Extension {
         this._glyphTuner = this._blurSync = this._autohide = this._ccLast = null;
         this._island?.destroy();
         this._clipboardMenu?.destroy();
+        this._clipboardStore?.destroy();
         this._logo?.destroy();
         this._app?.destroy();
-        this._logo = this._app = this._island = this._clipboardMenu = null;
+        this._logo = this._app = this._island = this._clipboardMenu = this._clipboardStore = null;
         this._setActivitiesVisible(true);
     }
 

@@ -344,15 +344,14 @@ export class SystemTab extends Activity {
 const SECRET_HINT = 'x-kde-passwordManagerHint';
 const MAX_ITEM_CHARS = 100000;
 
-export class ClipboardActivity extends Activity {
-    constructor() {
-        super('island-clipboard', 25);
+// Shared in-memory clipboard history (never written to disk, cleared on screen lock).
+// Owned by extension.js so both the Dynamic Island tab and the menu bar Clipboard dropdown
+// read the exact same items with a single selection listener.
+export class ClipboardStore {
+    constructor(settings) {
+        this._settings = settings;
         this.items = [];
-        this.tab = {id: 'clipboard', icon: 'edit-paste-symbolic', title: 'Clipboard',
-            build: () => this._view(), close: () => {}};
-    }
-
-    start() {
+        this._listeners = new Set();
         const selection = global.display.get_selection();
         this._selectionId = selection.connect('owner-changed', (_sel, type, source) => {
             if (type !== Meta.SelectionType.SELECTION_CLIPBOARD || !source)
@@ -368,35 +367,83 @@ export class ClipboardActivity extends Activity {
             if (Main.sessionMode.isLocked)
                 this.clear();
         });
-        try {
-            Main.wm.removeKeybinding('island-clipboard-shortcut');
-        } catch {}
-        Main.wm.addKeybinding('island-clipboard-shortcut', this.island._settings,
-            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
-            () => this.island?.openTab('clipboard'));
     }
 
-    stop() {
-        if (this._selectionId)
-            global.display.get_selection().disconnect(this._selectionId);
-        if (this._modeId)
-            Main.sessionMode.disconnect(this._modeId);
-        this._selectionId = this._modeId = 0;
-        Main.wm.removeKeybinding('island-clipboard-shortcut');
-        this.clear();
+    onAdded(fn) {
+        this._listeners.add(fn);
+        return () => this._listeners.delete(fn);
     }
 
     _add(text) {
         if (!text || !text.trim() || text.length > MAX_ITEM_CHARS)
             return;
-        const limit = this.island?._settings.get_int('island-clipboard-size') ?? 10;
+        const limit = this._settings.get_int('island-clipboard-size') ?? 10;
         this.items = [text, ...this.items.filter(t => t !== text)].slice(0, limit);
-        this.island?.flash(this, 1200);
+        for (const fn of this._listeners)
+            fn(text);
     }
 
     clear() {
         this.items = [];
+    }
+
+    destroy() {
+        if (this._selectionId)
+            global.display.get_selection().disconnect(this._selectionId);
+        if (this._modeId)
+            Main.sessionMode.disconnect(this._modeId);
+        this._selectionId = this._modeId = 0;
+        this._listeners.clear();
+        this.items = [];
+    }
+}
+
+export class ClipboardActivity extends Activity {
+    constructor(store = null, bindShortcut = true) {
+        super('island-clipboard', 25);
+        this._externalStore = store;
+        this._store = store;
+        this._bindShortcut = bindShortcut;
+        this._unsub = null;
+        this.tab = {id: 'clipboard', icon: 'edit-paste-symbolic', title: 'Clipboard',
+            build: () => this._view(), close: () => {}};
+    }
+
+    get items() {
+        return this._store?.items ?? [];
+    }
+
+    start() {
+        if (!this._store)
+            this._store = new ClipboardStore(this.island._settings);
+        this._unsub = this._store.onAdded(() => this.island?.flash(this, 1200));
+        if (this._bindShortcut) {
+            try {
+                Main.wm.removeKeybinding('island-clipboard-shortcut');
+            } catch {}
+            Main.wm.addKeybinding('island-clipboard-shortcut', this.island._settings,
+                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
+                () => this.island?.openTab('clipboard'));
+        }
+    }
+
+    stop() {
+        this._unsub?.();
+        this._unsub = null;
+        if (this._bindShortcut) {
+            try {
+                Main.wm.removeKeybinding('island-clipboard-shortcut');
+            } catch {}
+        }
+        if (!this._externalStore && this._store) {
+            this._store.destroy();
+            this._store = null;
+        }
+    }
+
+    clear() {
+        this._store?.clear();
     }
 
     compact() {
@@ -434,36 +481,16 @@ export class ClipboardActivity extends Activity {
     }
 }
 
-// Lightweight menu bar clipboard trigger used when Dynamic Island is enabled
-// with "Show when idle" turned off, so clipboard history stays one click away.
-export const ClipboardLauncherButton = GObject.registerClass(
-class ClipboardLauncherButton extends PanelMenu.Button {
-    _init(onActivate) {
-        super._init(0.5, 'Clipboard', true);
-        this._onActivate = onActivate;
-        this.add_style_class_name('mackali-clipboard-button cc-status-indicator');
-        this.add_child(new St.Icon({
-            icon_name: 'edit-paste-symbolic',
-            fallback_icon_name: 'edit-copy-symbolic',
-            style_class: 'system-status-icon mackali-clipboard-icon',
-            icon_size: 14,
-            y_align: Clutter.ActorAlign.CENTER,
-        }));
-        this.connect('button-press-event', () => {
-            this._onActivate?.();
-            return Clutter.EVENT_STOP;
-        });
-    }
-});
-
-// Standalone menu bar clipboard menu when Dynamic Island is disabled but clipboard history is on.
-// Shares the same privacy rules: memory-only, skips password manager secrets, clears on lock.
+// Standalone menu bar clipboard dropdown shown when Dynamic Island is off or its idle pill is hidden.
+// Opens ONLY its own menu directly below the clipboard icon (never pulls down the Dynamic Island).
 export const ClipboardMenuButton = GObject.registerClass(
 class ClipboardMenuButton extends PanelMenu.Button {
-    _init(settings) {
+    _init(settings, store = null, bindShortcut = true) {
         super._init(0.5, 'Clipboard', false);
         this._settings = settings;
-        this.items = [];
+        this._externalStore = store;
+        this._store = store ?? new ClipboardStore(settings);
+        this._bindShortcut = bindShortcut;
         this.add_style_class_name('mackali-clipboard-button cc-status-indicator');
 
         this.add_child(new St.Icon({
@@ -474,44 +501,28 @@ class ClipboardMenuButton extends PanelMenu.Button {
             y_align: Clutter.ActorAlign.CENTER,
         }));
 
-        const selection = global.display.get_selection();
-        this._selectionId = selection.connect('owner-changed', (_sel, type, source) => {
-            if (type !== Meta.SelectionType.SELECTION_CLIPBOARD || !source)
-                return;
-            const mimes = source.get_mimetypes();
-            if (mimes.includes(SECRET_HINT))
-                return;
-            if (!mimes.some(m => m.startsWith('text/plain') || m === 'UTF8_STRING' || m === 'STRING'))
-                return;
-            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_cb, text) => this._add(text));
-        });
-        this._modeId = Main.sessionMode.connect('updated', () => {
-            if (Main.sessionMode.isLocked)
-                this.clear();
-        });
         this._openId = this.menu.connect('open-state-changed', (_m, open) => {
             if (open)
                 this._rebuildMenu();
         });
-        try {
-            Main.wm.removeKeybinding('island-clipboard-shortcut');
-        } catch {}
-        Main.wm.addKeybinding('island-clipboard-shortcut', this._settings,
-            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
-            () => this.menu.toggle());
+        if (this._bindShortcut) {
+            try {
+                Main.wm.removeKeybinding('island-clipboard-shortcut');
+            } catch {}
+            Main.wm.addKeybinding('island-clipboard-shortcut', this._settings,
+                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
+                () => this.menu.toggle());
+        }
         this._rebuildMenu();
     }
 
-    _add(text) {
-        if (!text || !text.trim() || text.length > MAX_ITEM_CHARS)
-            return;
-        const limit = this._settings.get_int('island-clipboard-size') ?? 10;
-        this.items = [text, ...this.items.filter(t => t !== text)].slice(0, limit);
+    get items() {
+        return this._store?.items ?? [];
     }
 
     clear() {
-        this.items = [];
+        this._store?.clear();
         this._rebuildMenu();
     }
 
@@ -538,15 +549,18 @@ class ClipboardMenuButton extends PanelMenu.Button {
     }
 
     destroy() {
-        if (this._selectionId)
-            global.display.get_selection().disconnect(this._selectionId);
-        if (this._modeId)
-            Main.sessionMode.disconnect(this._modeId);
         if (this._openId)
             this.menu.disconnect(this._openId);
-        this._selectionId = this._modeId = this._openId = 0;
-        Main.wm.removeKeybinding('island-clipboard-shortcut');
-        this.items = [];
+        this._openId = 0;
+        if (this._bindShortcut) {
+            try {
+                Main.wm.removeKeybinding('island-clipboard-shortcut');
+            } catch {}
+        }
+        if (!this._externalStore && this._store) {
+            this._store.destroy();
+            this._store = null;
+        }
         super.destroy();
     }
 });

@@ -1,91 +1,117 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Page Not Found — macKali</title>
-  <meta name="description" content="The requested page could not be found. Return to the macKali desktop customization portal.">
-  <meta name="theme-color" content="#fbf9f5">
-
-  <!-- Sofia Sans Google Font -->
+  <title>404 — Page Not Found · macKali</title>
+  <meta name="description" content="The requested page could not be found. Return to the macKali showcase.">
+  <meta name="theme-color" content="#0b0c10">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:ital,wght@0,300..900;1,300..900&display=swap" rel="stylesheet">
-
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261016d">
-
-  <!-- Immediate Theme Initializer -->
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem('mackali-theme');
-        if (saved === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        } else if (saved === 'light') {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
+        var t = localStorage.getItem('mackali-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
       } catch (e) {}
     })();
   </script>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0b0c10;
+      --surface: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f5f5f7;
+      --muted: #a1a1aa;
+      --accent: #0a84ff;
+      --accent-hover: #409cff;
+    }
+    [data-theme="light"] {
+      --bg: #f5f5f7;
+      --surface: rgba(0, 0, 0, 0.04);
+      --border: rgba(0, 0, 0, 0.12);
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --accent: #0071e3;
+      --accent-hover: #0077ed;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Barlow', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      text-align: center;
+    }
+    .card {
+      max-width: 520px;
+      padding: 2.5rem 2rem;
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 1rem;
+    }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; margin-bottom: 0.75rem; }
+    p { color: var(--muted); margin-bottom: 1.75rem; font-size: 1.05rem; }
+    .actions { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+    a.btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.65rem 1.35rem;
+      border-radius: 999px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: opacity 0.15s ease, background-color 0.15s ease;
+    }
+    a.primary { background: var(--accent); color: #fff; }
+    a.primary:hover { background: var(--accent-hover); }
+    a.secondary { border: 1px solid var(--border); color: var(--text); }
+    a.secondary:hover { opacity: 0.8; }
+    footer {
+      text-align: center;
+      padding: 1.25rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    footer a { color: inherit; }
+  </style>
 </head>
 <body>
-  <!-- macOS-Inspired System Preloader / Loading Screen -->
-  <div id="system-preloader" class="system-preloader" aria-hidden="true" role="status" aria-label="Loading macKali portal">
-    <div class="preloader-content">
-      <div class="preloader-logo-wrap">
-        <img src="favicon.svg" alt="macKali Logo" class="preloader-logo" width="64" height="64">
-        <div class="preloader-glow"></div>
-      </div>
-      <div class="preloader-bar-wrap" aria-hidden="true">
-        <div id="preloader-progress-bar" class="preloader-bar"></div>
-      </div>
-      <div class="preloader-status-text" id="preloader-status">Loading macKali…</div>
-    </div>
-  </div>
-
-  <a href="#main-content" class="skip-link">Skip to main content</a>
-
-  <!-- Floating Navigation Header -->
-  <div class="nav-outer-wrap">
-    <header class="site-nav-pill">
-      <a href="index.html" class="brand" aria-label="macKali Home">
-        <img src="favicon.svg" alt="macKali logo" class="brand-icon" width="28" height="28">
-        <span>macKali</span>
-      </a>
-
-      <div class="nav-actions">
-        <button id="theme-toggle-btn" class="btn-icon" aria-label="Switch to Dark Mode" title="Switch to Dark Mode">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-        </button>
-        <a href="index.html" class="btn-pill-cta">Return Home</a>
-      </div>
-    </header>
-  </div>
-
-  <!-- Main Content -->
-  <main id="main-content" class="section" style="flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;">
-    <div class="container" style="max-width: 600px;">
-      <div class="hero-pill-badge" style="margin-bottom: 20px;">404 Error</div>
-      <h1 class="hero-title" style="font-size: clamp(2.4rem, 5vw, 3.5rem); margin-bottom: 16px;">Page Not Found</h1>
-      <p class="hero-subtitle" style="margin-bottom: 36px;">
-        The resource you are looking for has been moved or does not exist. Explore the macKali installation guide or return to the showcase portal.
-      </p>
-      <div style="display: flex; gap: 14px; justify-content: center; flex-wrap: wrap;">
-        <a href="index.html" class="btn-lg-primary">Go to Showcase</a>
-        <a href="https://github.com/realmadede/macKali" class="btn-lg-secondary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+  <main>
+    <div class="card">
+      <div class="badge">404</div>
+      <h1>Page Not Found</h1>
+      <p>The page you requested has moved or does not exist.</p>
+      <div class="actions">
+        <a href="/" class="btn primary">Back to macKali</a>
+        <a href="https://github.com/realmadede/macKali" class="btn secondary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
       </div>
     </div>
   </main>
-
-  <!-- Footer -->
-  <footer class="site-footer">
-    <div class="container footer-baseline">
-      <div>macKali • Open-source macOS-inspired desktop customization for Kali Linux GNOME.</div>
-      <div>Released under the <a href="https://github.com/realmadede/macKali/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">GNU GPLv3</a>.</div>
-    </div>
+  <footer>
+    macKali · <a href="https://github.com/realmadede/macKali/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0</a>
   </footer>
-
-  <script src="script.js?v=20261016c"></script>
 </body>
 </html>

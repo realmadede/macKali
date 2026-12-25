@@ -126,20 +126,20 @@ const FAQS = [
   },
   {
     q: 'How are Apple fonts and UI sounds handled?',
-    a: 'Apple files are never committed or shipped. During install, apple-assets-provider.sh fetches SF Pro and SF Mono directly from Apple onto your machine and installs macKali’s own open-licensed UI sound theme when local Apple sounds aren’t provided.',
+    a: 'During install, apple-assets-provider.sh fetches SF Pro and SF Mono directly onto your machine and installs macKali’s UI sound theme. If you have a local apple/ folder, place it in ~/.local/share/macKali/apple to import extra fonts, sounds, wallpapers, and icons automatically.',
   },
   {
     q: 'Does it work on distros other than Kali?',
-    a: 'Yes — Debian, Ubuntu, Fedora, and Arch on GNOME Shell (45–50+) work the same way since macKali relies on standard XDG directories, GSettings, and dconf.',
+    a: 'Yes — Debian, Ubuntu, Fedora, and Arch on GNOME Shell (47–50) work the same way since macKali relies on standard XDG directories, GSettings, and dconf.',
   },
 ];
 
 const BASE_CLONE = 'git clone https://github.com/realmadede/macKali.git && cd macKali && ./install.sh';
 const UPGRADE_CMD = 'cd macKali && git pull origin main && ./install.sh --interactive';
-const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.2.1/macKali-v2.2.1.tar.gz
-curl -sLO https://github.com/realmadede/macKali/releases/download/v2.2.1/SHA256SUMS
+const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.3.3/macKali-v2.3.3.tar.gz
+curl -sLO https://github.com/realmadede/macKali/releases/download/v2.3.3/SHA256SUMS
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.2.1.tar.gz && cd macKali-v2.2.1
+tar -xzf macKali-v2.3.3.tar.gz && cd macKali-v2.3.3
 ./install.sh --interactive`;
 
 const OPEN_EXTERNAL = (url: string) =>
@@ -281,7 +281,7 @@ export function App() {
     { label: 'FAQ', onSelect: () => { setActiveNav('faq'); location.hash = '#faq'; } },
     'separator',
     { label: 'Safety & Rollback', onSelect: () => setSafetySheetOpen(true) },
-    { label: 'v2.2.1 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.2.1') },
+    { label: 'v2.3.3 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.3') },
     { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
     { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
   ];
@@ -328,7 +328,7 @@ export function App() {
               <a key="brand" href="#top" className="brand-link">
                 <Glass variant="regular" interactive className="brand-pill">
                   <img src="./favicon.svg" alt="" width={22} height={22} />
-                  <ToolbarTitle title="macKali" subtitle="v2.2.1 · Kali GNOME" />
+                  <ToolbarTitle title="macKali" subtitle="v2.3.3 · Kali GNOME" />
                 </Glass>
               </a>,
               'spacer',
@@ -397,9 +397,9 @@ export function App() {
                 <Button
                   size="md"
                   variant="glass"
-                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.2.1')}
+                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.3')}
                 >
-                  Download v2.2.1
+                  Download v2.3.3
                 </Button>
                 <Button
                   size="md"
@@ -425,8 +425,8 @@ export function App() {
                 },
                 'separator',
                 {
-                  label: 'Open v2.2.1 on GitHub',
-                  onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.2.1'),
+                  label: 'Open v2.3.3 on GitHub',
+                  onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.3'),
                 },
               ]}
             >

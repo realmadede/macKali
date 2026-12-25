@@ -45,7 +45,7 @@ const ALL_SHOTS: Shot[] = [
     src: './assets/desktop-light.png',
     title: 'Desktop · Light',
     caption: 'Automatic MacTahoe light switching synced across GTK3, GTK4, Shell, and Blur via mackalid',
-    alt: 'macKali Light mode desktop with Control Center',
+    alt: 'macKali Light mode desktop on Kali Linux GNOME',
   },
   {
     src: './assets/menu-bar.png',

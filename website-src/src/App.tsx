@@ -357,7 +357,6 @@ export function App() {
                 >
                   Download v2.0.0
                 </Button>
-                <span className="hero-spec">Kali Rolling · GNOME 50 Wayland · GPL-3.0</span>
               </div>
             </div>
 

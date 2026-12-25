@@ -21,7 +21,7 @@
   <meta name="twitter:image" content="assets/desktop-dark.png">
 
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261225">
+  <link rel="stylesheet" href="styles.css?v=20261225b">
   <script>
     (function () {
       try {
@@ -63,21 +63,21 @@
     <section class="hero">
       <div class="wrap">
         <div class="hero-copy">
-          <h1>macOS look and feel<br>for Kali GNOME.</h1>
+          <h1>macOS look and feel for Kali GNOME.</h1>
           <p class="lead">
-            A Mac menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native GTK4 Settings app. Rootless by default, backed up before every change, and never touches your Kali tools.
+            Menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native GTK4 Settings app. Rootless by default, backed up before every change, and never touches your Kali tools.
           </p>
 
-          <div class="cmd-box">
+          <div class="cmd-box hero-cmd-box">
             <code id="hero-cmd">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
             <button class="copy-btn" type="button" data-target="hero-cmd">Copy</button>
           </div>
 
           <div class="hero-meta">
             <a href="#install">Release tarball &amp; v1 upgrade</a>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
             <a href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md" target="_blank" rel="noopener noreferrer">Dynamic Island guide</a>
-            <span>·</span>
+            <span aria-hidden="true">·</span>
             <span>Kali Rolling · GNOME 50 Wayland · GPL-3.0</span>
           </div>
         </div>
@@ -106,7 +106,7 @@
     <section id="features" class="section">
       <div class="wrap">
         <div class="section-head">
-          <h2>What it changes — and what it leaves alone</h2>
+          <h2>What macKali changes</h2>
           <p>Everything lives in <code>~/.local</code>, <code>~/.config</code>, and user <code>dconf</code>. Your pentest tools, APT packages, and pinned dock apps stay untouched.</p>
         </div>
 
@@ -114,14 +114,14 @@
           <div class="feature-item">
             <h3>Menu bar &amp; Dynamic Island</h3>
             <p>
-              Logo menu and focused app name on the left; Dynamic Island in the center for VPN/<code>tun0</code>, reverse-shell listeners (<code>nc</code>, <code>socat</code>, <code>pwncat</code>, Metasploit), media, downloads, screenshots, timer, system monitor, and memory-only clipboard history. Disable the island and clipboard history automatically moves to a menu bar icon (<code>Super+Shift+V</code>).
+              Logo menu and focused app name on the left; Dynamic Island in the center for VPN/<code>tun0</code>, reverse-shell listeners (<code>nc</code>, <code>socat</code>, <code>pwncat</code>, Metasploit), media, downloads, screenshots, timer, system monitor, and memory-only clipboard history. Disable the island and clipboard history moves to a menu bar icon (<code>Super+Shift+V</code>).
             </p>
           </div>
 
           <div class="feature-item">
             <h3>MacTahoe look &amp; auto Light/Dark</h3>
             <p>
-              Pinned MacTahoe GTK3, GTK4/libadwaita, icons, cursors, and GNOME Shell themes, kept in sync by <code>mackalid</code> (a small Rust user service). WhiteSur stays available in Settings. SF Pro and SF Mono download straight from Apple on your machine and are never redistributed.
+              Pinned MacTahoe GTK3, GTK4/libadwaita, icons, cursors, and GNOME Shell themes, kept in sync by <code>mackalid</code> (a small Rust user service). WhiteSur stays switchable in Settings. SF Pro and SF Mono download straight from Apple on your machine and are never redistributed.
             </p>
           </div>
 
@@ -142,7 +142,7 @@
           <div class="feature-item">
             <h3>macKali Settings app</h3>
             <p>
-              A native Rust + GTK4/libadwaita window to toggle Light/Dark, theme family, GTK4 theming, Liquid Glass, menu bar auto-hide, every Dynamic Island activity, animations, fonts &amp; sounds, opt-in GDM login screen, backups, and uninstall — live without editing config files.
+              A native Rust + GTK4/libadwaita window to toggle Light/Dark, theme family, GTK4 theming, Liquid Glass, menu bar auto-hide, every Dynamic Island activity, animations, fonts &amp; sounds, opt-in GDM login screen, ⌘ shortcuts, backups, and uninstall live.
             </p>
           </div>
 
@@ -161,7 +161,7 @@
       <div class="wrap">
         <div class="section-head">
           <h2>Screenshots</h2>
-          <p>Captured directly from Kali Linux GNOME 50 on Wayland. Click any image to inspect full size.</p>
+          <p>Captured directly from Kali Linux GNOME 50 on Wayland. Click any image to view full size.</p>
         </div>
 
         <div class="shot-grid">
@@ -216,15 +216,19 @@
               <code id="cmd-git">git clone https://github.com/realmadede/macKali.git &amp;&amp; cd macKali &amp;&amp; ./install.sh --interactive</code>
               <button class="copy-btn" type="button" data-target="cmd-git">Copy</button>
             </div>
-            <p class="pane-note">Non-interactive install: <code>./install.sh --all</code> · Optional flags: <code>--with liquid-glass</code>, <code>--with gdm</code>, <code>--without blur</code>.</p>
+            <p class="pane-note">Non-interactive install: <code>./install.sh --all</code> · Optional flags: <code>--with liquid-glass</code>, <code>--with gdm</code>, <code>--with cmd-shortcuts</code>, <code>--without blur</code>.</p>
           </div>
 
           <div class="tab-pane" data-pane="release">
-            <div class="cmd-box">
-              <code id="cmd-rel">curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/macKali-v2.0.0.tar.gz &amp;&amp; curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/SHA256SUMS &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; tar -xzf macKali-v2.0.0.tar.gz &amp;&amp; cd macKali-v2.0.0 &amp;&amp; ./install.sh --interactive</code>
+            <div class="cmd-box cmd-box-multi">
+              <pre><code id="cmd-rel">curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/macKali-v2.0.0.tar.gz
+curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/SHA256SUMS
+sha256sum -c SHA256SUMS
+tar -xzf macKali-v2.0.0.tar.gz &amp;&amp; cd macKali-v2.0.0
+./install.sh --interactive</code></pre>
               <button class="copy-btn" type="button" data-target="cmd-rel">Copy</button>
             </div>
-            <p class="pane-note">Standalone release archives ship prebuilt <code>x86_64</code> binaries for <code>mackalid</code> and <code>mackali-settings</code> — no Rust toolchain required.</p>
+            <p class="pane-note">Standalone release archives include prebuilt <code>x86_64</code> binaries for <code>mackalid</code> and <code>mackali-settings</code> — no Rust toolchain required.</p>
           </div>
 
           <div class="tab-pane" data-pane="upgrade">
@@ -236,17 +240,26 @@
           </div>
 
           <div class="quick-row">
-            <div>
+            <div class="quick-item">
               <span class="q-label">Try without changing anything</span>
-              <code>./install.sh --dry-run</code>
+              <div class="mini-cmd">
+                <code id="cmd-dry">./install.sh --dry-run</code>
+                <button class="mini-copy copy-btn" type="button" data-target="cmd-dry">Copy</button>
+              </div>
             </div>
-            <div>
+            <div class="quick-item">
               <span class="q-label">Scoped uninstall</span>
-              <code>./scripts/uninstall.sh</code>
+              <div class="mini-cmd">
+                <code id="cmd-uninst">./scripts/uninstall.sh</code>
+                <button class="mini-copy copy-btn" type="button" data-target="cmd-uninst">Copy</button>
+              </div>
             </div>
-            <div>
+            <div class="quick-item">
               <span class="q-label">Restore backup snapshot</span>
-              <code>./scripts/restore.sh</code>
+              <div class="mini-cmd">
+                <code id="cmd-rest">./scripts/restore.sh</code>
+                <button class="mini-copy copy-btn" type="button" data-target="cmd-rest">Copy</button>
+              </div>
             </div>
           </div>
         </div>
@@ -319,6 +332,6 @@
     </figure>
   </div>
 
-  <script src="script.js?v=20261225"></script>
+  <script src="script.js?v=20261225b"></script>
 </body>
 </html>

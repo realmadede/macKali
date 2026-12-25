@@ -108,16 +108,50 @@ After installation finishes, **log out and log back in once** so GNOME Shell loa
 Apple's proprietary files are never committed to Git or bundled in releases. Instead, `scripts/providers/apple-assets-provider.sh` installs them locally into `$HOME`:
 
 - **SF Pro & SF Mono fonts**: Downloaded automatically from Apple's official developer CDN (`developer.apple.com/fonts`) during install. If offline, macKali falls back cleanly to open fonts (Inter / Cantarell).
-- **Optional sounds, Tahoe wallpapers & app icons**: If you have your own local `apple` folder containing `fonts/`, `sounds/`, `wallpapers/`, and/or `icons/`, import and apply it rootlessly at any time:
+- **Permanent local `apple/` folder (recommended)**: Wherever you saved or received the `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`), move it once into `~/.local/share/macKali/apple` so it stays safe from `Downloads` cleanups, survives `./install.sh --update`, and is auto-detected without extra flags:
   ```bash
-  # 1. Import SF fonts, macOS sounds, and Tahoe day/night wallpapers
-  ./scripts/providers/apple-assets-provider.sh --install --from /path/to/apple
-
-  # 2. (Optional) Apply the Apple app icon overlay + Tahoe wallpapers right away
-  MACKALI_APPLE_ASSETS=/path/to/apple ./scripts/providers/mactahoe-provider.sh --install --overlay
-  ./scripts/appearance.sh --preset mactahoe-dark --yes
+  mkdir -p ~/.local/share/macKali
+  mv /path/to/apple ~/.local/share/macKali/apple
   ```
-  Use `--preset mactahoe-light` if you prefer Light mode. Alternatively, place the folder at `local-assets/apple/` before running `./install.sh --all` so the installer picks it up automatically.
+
+### Fresh install with your local `apple/` folder (one command)
+
+Once `~/.local/share/macKali/apple` is in place, run the normal installer:
+```bash
+./install.sh --full --yes
+```
+This automatically imports SF fonts, macOS sounds, and Tahoe day/night wallpapers, builds the `macKali-Dark` / `macKali-Light` Apple app icon overlay, registers the wallpapers in GNOME & macKali Settings, and applies the full MacTahoe preset.
+
+*(If you prefer to keep the folder somewhere else, prefix the command with `MACKALI_APPLE_ASSETS=/path/to/apple ./install.sh --full --yes` or place it at `local-assets/apple/` inside the repo.)*
+
+### Applying your local `apple/` folder to an existing macKali install
+
+After moving the folder to `~/.local/share/macKali/apple`, run:
+```bash
+# 1. Import SF fonts, macOS sounds, and Tahoe day/night wallpapers
+./scripts/providers/apple-assets-provider.sh --install
+
+# 2. Build & apply the Apple app icon overlay (icons/goldengate)
+./scripts/providers/mactahoe-provider.sh --install --overlay
+
+# 3. Register the Tahoe day/night wallpapers in GNOME & macKali Settings
+./scripts/providers/wallpaper-provider.sh --register
+
+# 4. Apply fonts, sounds, Tahoe wallpapers, icon overlay, and Control Center pair
+./scripts/appearance.sh --preset mactahoe-dark --yes
+```
+Use `--preset mactahoe-light` if you prefer Light mode.
+
+### Final steps & verification
+
+1. **Optional extras**:
+   - **Login screen wallpaper**: Open **macKali Settings → Login Screen** and click **Sync** (or run `./scripts/providers/gdm-provider.sh --install --wallpaper`).
+   - **macOS Terminal profile**: Open **macKali Settings → Appearance → Terminal profile** and select **Follow system** or **Always Dark** (or pass `--with terminal-profile` during a fresh install).
+2. **Verify imported assets**:
+   ```bash
+   ./scripts/providers/apple-assets-provider.sh --check
+   ```
+3. **Log out and log back in once** on Wayland so GNOME Shell, GTK/Libadwaita traffic lights, SF fonts, and the icon overlay all reload cleanly.
 
 ---
 

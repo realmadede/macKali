@@ -40,7 +40,13 @@ ICON_COMMIT="${MACKALI_MACTAHOE_ICON_COMMIT:-839848b9a8a38a92a6936e30c4abe35cc6f
 GTK_BASE_URL="${MACKALI_MACTAHOE_GTK_URL:-https://raw.githubusercontent.com/$GTK_REPO/$GTK_COMMIT/release}"
 ICON_URL="${MACKALI_MACTAHOE_ICON_URL:-$ICON_REPO_URL}"
 
-APPLE_ICONS="${MACKALI_APPLE_ASSETS:-$REPO_ROOT/local-assets/apple}/icons/goldengate"
+if [ -n "${MACKALI_APPLE_ASSETS:-}" ]; then
+  APPLE_ICONS="$MACKALI_APPLE_ASSETS/icons/goldengate"
+elif [ -d "$DATA_HOME/macKali/apple/icons/goldengate" ]; then
+  APPLE_ICONS="$DATA_HOME/macKali/apple/icons/goldengate"
+else
+  APPLE_ICONS="$REPO_ROOT/local-assets/apple/icons/goldengate"
+fi
 OVERLAY_MAP="$REPO_ROOT/config/icons/golden-gate-map.tsv"
 SHELL_OVERRIDES="$REPO_ROOT/config/shell/mactahoe-overrides.css"
 

@@ -29,7 +29,13 @@ WALLPAPER_DIR="$DATA_HOME/backgrounds/macKali/apple"
 APPLE_FONT_URL_BASE="https://devimages-cdn.apple.com/design/resources/download"
 APPLE_FONT_PACKAGES=("SF-Pro" "SF-Mono")
 
-SOURCE_DIR="${MACKALI_APPLE_ASSETS:-$REPO_ROOT/local-assets/apple}"
+if [ -n "${MACKALI_APPLE_ASSETS:-}" ]; then
+  SOURCE_DIR="$MACKALI_APPLE_ASSETS"
+elif [ -d "$DATA_HOME/macKali/apple" ]; then
+  SOURCE_DIR="$DATA_HOME/macKali/apple"
+else
+  SOURCE_DIR="$REPO_ROOT/local-assets/apple"
+fi
 ACTION="check"
 DRY_RUN=false
 ALLOW_DOWNLOAD=true
@@ -67,7 +73,7 @@ print_usage() {
   echo "  --uninstall        Remove the Apple assets installed by macKali"
   echo ""
   echo "Options:"
-  echo "  --from DIR         Folder with fonts/, sounds/, wallpapers/ [default: local-assets/apple]"
+  echo "  --from DIR         Folder with fonts/, sounds/, wallpapers/ [default: ~/.local/share/macKali/apple or local-assets/apple]"
   echo "  --fonts            Only fonts (can be combined with --sounds / --wallpapers)"
   echo "  --sounds           Only the macOS sound theme"
   echo "  --wallpapers       Only wallpapers"

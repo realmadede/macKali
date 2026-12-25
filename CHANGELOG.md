@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **HTTPS remote album artwork** in `MediaActivity` (bounded 1 MB in-memory `Gio.BytesIcon` cache) and **multi-monitor placement** for both the Dynamic Island (`island-monitor`: primary/active) and Desktop Widgets (`widgets-monitor`: primary/all).
   - **Customizable 4-city World Clocks editor**, **Logo icon picker** (`auto` / `kali` / `distro` / `terminal` / custom SVG/PNG), and **configurable global shortcuts** (`Super+Shift+I` to toggle Island, `Super+Shift+W` to toggle Widgets, plus Clipboard shortcut picker).
   - **GNU `gettext` i18n (`po/mackali-shell.pot`)** and repeatable EGO zip packager (`scripts/pack-extension.sh`).
+- **Permanent local Apple assets auto-detection (`~/.local/share/macKali/apple`)**: Both `apple-assets-provider.sh` and `mactahoe-provider.sh` now auto-detect `~/.local/share/macKali/apple` (surviving `Downloads` cleanups and updates) without requiring `MACKALI_APPLE_ASSETS` or `--from`.
 
 ### Security & Stability Fixes
 - **Shell injection & rollback hardening**: Eliminated inline `python3 -c` string interpolation across `common.sh`, `appearance.sh`, `restore.sh`, `uninstall.sh`, `qt-provider.sh`, and `themes/cursors/install.sh` (using `python3 -I` + `sys.argv` + atomic `os.replace`); added Zip Slip/symlink rejection in `extensions-manager.sh`, tar traversal & SemVer validation in `update.sh`, `$HOME` containment checks in `uninstall.sh`, and restricted `MACKALI_SUDO` / locked `GDM_GENERATE_CONFIG` in root providers.

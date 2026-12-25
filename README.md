@@ -3,7 +3,7 @@
 macOS look and feel for Kali Linux GNOME. Rootless by default, backed up before every change, and never touches your Kali tools.
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release: v2.1.5](https://img.shields.io/badge/Release-v2.1.5-success.svg)](https://github.com/realmadede/macKali/releases)
+[![Release: v2.2.0](https://img.shields.io/badge/Release-v2.2.0-success.svg)](https://github.com/realmadede/macKali/releases)
 [![macKali CI](https://github.com/realmadede/macKali/actions/workflows/ci.yml/badge.svg)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/Website-mackali.madede.workers.dev-blue.svg)](https://mackali.madede.workers.dev/)
 
@@ -47,10 +47,10 @@ cd macKali
 Or from a verified release archive on [GitHub Releases](https://github.com/realmadede/macKali/releases):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.1.5/macKali-v2.1.5.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.1.5/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.2.0/macKali-v2.2.0.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.2.0/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.1.5.tar.gz && cd macKali-v2.1.5
+tar -xzf macKali-v2.2.0.tar.gz && cd macKali-v2.2.0
 ./install.sh --interactive
 ```
 
@@ -88,11 +88,11 @@ git pull origin main
 # Check for the new release:
 ./install.sh --check-update
 
-# Download, verify, and run the v2.1.5 installer directly over v1:
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.1.5/macKali-v2.1.5.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.1.5/SHA256SUMS"
+# Download, verify, and run the v2.2.0 installer directly over v1:
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.2.0/macKali-v2.2.0.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.2.0/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.1.5.tar.gz && cd macKali-v2.1.5
+tar -xzf macKali-v2.2.0.tar.gz && cd macKali-v2.2.0
 ./install.sh --interactive
 ```
 
@@ -161,7 +161,6 @@ macKali/
 - [Architecture](docs/architecture.md) — Repository layout, Bash/GJS/Rust split, and design principles
 - [Safety & Complete Removal](docs/safety-and-removal.md) — Rootless safety guarantees, testing tiers, and rollback
 - [Troubleshooting & FAQ](docs/troubleshooting.md) — Wayland/X11 tips, Qt apps, and emergency TTY recovery
-- [v2.0.0 Roadmap](docs/v2-roadmap.md) — Full v2 architecture decisions and milestone log
 
 ---
 

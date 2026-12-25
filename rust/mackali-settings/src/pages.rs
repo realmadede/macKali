@@ -20,6 +20,7 @@ pub fn all() -> Vec<Page> {
         appearance(shell.as_ref()),
         menu_bar(shell.as_ref(), mackali.as_ref()),
         island(mackali.as_ref()),
+        widgets(mackali.as_ref()),
         dock(shell.as_ref()),
         animations(shell.as_ref()),
         fonts_and_sounds(),
@@ -518,6 +519,103 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
     tabs.add(&files_row);
 
     page("Dynamic Island", "media-record-symbolic", &[main, shows, tabs])
+}
+
+// ---------------------------------------------------------------------------- Desktop Widgets
+
+fn widgets(mackali: Option<&gio::Settings>) -> Page {
+    let Some(s) = mackali else {
+        let g = group("Desktop Widgets");
+        g.add(&info_row("macKali Shell", "Not installed"));
+        return page("Widgets", "view-grid-symbolic", &[g]);
+    };
+
+    let main = group("Desktop Widgets");
+    main.add(&switch(s, "widgets-enabled", "Desktop widgets", Some("Drag widgets on the wallpaper to arrange")));
+    let lock_row = switch(s, "widgets-locked", "Lock positions", None);
+    s.bind("widgets-enabled", &lock_row, "sensitive").get_only().build();
+    main.add(&lock_row);
+
+    let reset_row = adw::ActionRow::builder().title("Reset layout").build();
+    let reset_btn = gtk::Button::builder().label("Reset").valign(gtk::Align::Center).build();
+    {
+        let s = s.clone();
+        reset_btn.connect_clicked(move |_| {
+            let _ = s.set_string("widgets-positions", "{}");
+        });
+    }
+    reset_row.add_suffix(&reset_btn);
+    s.bind("widgets-enabled", &reset_row, "sensitive").get_only().build();
+    main.add(&reset_row);
+
+    let items = group("Show");
+    for (key, title) in [
+        ("widget-world-clocks", "World clocks"),
+        ("widget-weather", "Weather"),
+        ("widget-sun", "Sunset & sunrise"),
+        ("widget-clock", "Analog clock"),
+        ("widget-calendar", "Calendar"),
+    ] {
+        let row = switch(s, key, title, None);
+        s.bind("widgets-enabled", &row, "sensitive").get_only().build();
+        items.add(&row);
+    }
+
+    let weather = group("Weather");
+    let city = adw::EntryRow::builder().title("City (blank for automatic)").build();
+    s.bind("widgets-weather-city", &city, "text").build();
+    s.bind("widgets-enabled", &city, "sensitive").get_only().build();
+    weather.add(&city);
+
+    let unit_row = adw::ComboRow::builder()
+        .title("Temperature unit")
+        .model(&gtk::StringList::new(&["Celsius (°C)", "Fahrenheit (°F)"]))
+        .build();
+    unit_row.set_selected(u32::from(s.string("widgets-weather-unit") == "fahrenheit"));
+    {
+        let s = s.clone();
+        unit_row.connect_selected_notify(move |r| {
+            let val = if r.selected() == 1 { "fahrenheit" } else { "celsius" };
+            if s.string("widgets-weather-unit") != val {
+                let _ = s.set_string("widgets-weather-unit", val);
+            }
+        });
+    }
+    s.bind("widgets-enabled", &unit_row, "sensitive").get_only().build();
+    weather.add(&unit_row);
+
+    const EFFECTS: [(&str, &str); 7] = [
+        ("auto", "Auto (live weather)"),
+        ("snow", "Falling snow"),
+        ("rain", "Rain"),
+        ("drizzle", "Drizzle"),
+        ("clear", "Clear sky"),
+        ("cloudy", "Cloudy"),
+        ("thunderstorm", "Storm"),
+    ];
+    let effect_labels: Vec<&str> = EFFECTS.iter().map(|(_, l)| *l).collect();
+    let effect_row = adw::ComboRow::builder()
+        .title("Weather animation")
+        .model(&gtk::StringList::new(&effect_labels))
+        .build();
+    let cur_effect = s.string("widgets-weather-effect");
+    if let Some(idx) = EFFECTS.iter().position(|(k, _)| *k == cur_effect.as_str()) {
+        effect_row.set_selected(idx as u32);
+    }
+    {
+        let s = s.clone();
+        effect_row.connect_selected_notify(move |r| {
+            if let Some((key, _)) = EFFECTS.get(r.selected() as usize) {
+                if s.string("widgets-weather-effect") != *key {
+                    let _ = s.set_string("widgets-weather-effect", key);
+                }
+            }
+        });
+    }
+    s.bind("widgets-enabled", &effect_row, "sensitive").get_only().build();
+    weather.add(&effect_row);
+
+    page("Widgets", "view-grid-symbolic", &[main, items, weather])
 }
 
 // ---------------------------------------------------------------------------- Dock

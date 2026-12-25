@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.0] - 2026-12-25
+
+### Added
+- **macOS Desktop Widgets (`mackali-shell/widgets/`, `macKali Settings → Widgets`)**: Five native GNOME 50 Wayland frosted-glass widgets pinned directly behind app windows on the desktop wallpaper, with real SDF rounded-corner wallpaper blur and drag-to-reposition layout saved in GSettings:
+  - **World Clocks**: 4-city analog clock card (Cupertino, Tokyo, Sydney, Paris) with automatic dark/light dials matching each city's day/night cycle, relative day labels, and live UTC offset.
+  - **Dynamic Live Weather**: Keyless Open-Meteo weather + 6-hour forecast strip with a real-time Cairo atmospheric backdrop featuring **animated falling snow** (layered parallax flakes & star sparkles), angled drizzle/rain streaks, drifting clouds, warm sun radiance, twinkling night stars, and thunderstorm flashes (`Auto (live weather)` or manual animation preview in Settings).
+  - **Sunset / Sunrise**: Twilight translucent blue glass card with live Cairo solar-arc curve, horizon line, and moving sun dot synced with real daily sunrise/sunset times.
+  - **Analog Clock**: Matte dark circular clock dial with 60 precision ticks, bold numerals, Apple-style tapered hands, and orange second hand.
+  - **Monthly Calendar**: Crisp 7-column monthly grid with Apple red month header, muted weekends, and solid red circle highlighting today's date.
+
+### Changed & Cleaned Up
+- Removed stale/unused temporary files (`docs/v2-roadmap.md`, unused `assets/preview.png`, empty `.gitkeep` placeholders) and updated release packaging & website validation scripts accordingly.
+
+---
+
 ## [2.1.5] - 2026-12-25
 
 ### Improved & Fixed

@@ -17,6 +17,7 @@ import {
 import {
     ListenerActivity, ProxyActivity, TmuxActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
 } from './island/extras.js';
+import {DesktopWidgets} from './widgets/manager.js';
 
 export default class MacKaliShell extends Extension {
     enable() {
@@ -24,6 +25,7 @@ export default class MacKaliShell extends Extension {
         this._settingsIds = [
             'show-logo-menu', 'show-app-menu', 'hide-activities',
             'island-enabled', 'island-idle-pill', 'island-clipboard',
+            'widgets-enabled',
             'cc-icon-last', 'menu-bar-autohide',
         ].map(key => this._settings.connect(`changed::${key}`, () => this._rebuild()));
         this._rebuild();
@@ -98,6 +100,12 @@ export default class MacKaliShell extends Extension {
         } catch (e) {
             console.error(`macKali Shell: panel glyph tuner failed: ${e.message}`);
         }
+        try {
+            if (s.get_boolean('widgets-enabled'))
+                this._widgets = new DesktopWidgets(s);
+        } catch (e) {
+            console.error(`macKali Shell: desktop widgets failed: ${e.message}`);
+        }
     }
 
     _setActivitiesVisible(visible) {
@@ -107,6 +115,8 @@ export default class MacKaliShell extends Extension {
     }
 
     _teardown() {
+        this._widgets?.destroy();
+        this._widgets = null;
         this._glyphTuner?.destroy();
         this._blurSync?.destroy();
         this._autohide?.destroy();

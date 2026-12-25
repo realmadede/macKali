@@ -1107,7 +1107,7 @@ test_shell_extension_static() {
   while IFS= read -r key; do
     case "$key" in show-banners) continue ;; esac  # GNOME's own keys (org.gnome.desktop.notifications)
     grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
-  done < <(grep -rhoE "'(show|hide|island|desktop|cc|menu)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
+  done < <(grep -rhoE "'(show|hide|island|widget|widgets|desktop|cc|menu)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
   # GNOME 50 rejects any chrome parameter other than these two (it took the whole extension down once)
   ! grep -n "affectsInputRegion" "$dir"/*.js || { echo "affectsInputRegion is not a GNOME 50 chrome parameter"; return 1; }
   # Island clipboard history stays in memory: tabs.js never writes files, and skips password managers
@@ -1122,8 +1122,9 @@ test_shell_extension_static() {
   done
   # Optional top bar extras are guarded so they cannot break the menu bar
   grep -q "MenuBarAutohide.restorePanel()" "$dir/extension.js" || return 1
-  # Clipboard fallback in menu bar when the island is disabled, hover-leave close, and CC right-edge guard
+  # Clipboard fallback in menu bar when the island is disabled, hover-leave close, CC right-edge guard, and Desktop Widgets
   grep -q "new ClipboardMenuButton" "$dir/extension.js" || return 1
+  grep -q "new DesktopWidgets" "$dir/extension.js" || { echo "DesktopWidgets not registered"; return 1; }
   grep -q "_pointerInZone" "$dir/island/island.js" || return 1
   grep -q "notify::allocation" "$dir/topbar.js" || return 1
   return 0
@@ -1508,7 +1509,7 @@ if [ -f "$REPO_ROOT/website/build.sh" ]; then
     [ -s "$REPO_ROOT/website/404.html" ] || return 1
     ls "$REPO_ROOT/website/assets/"index-*.css >/dev/null 2>&1 || return 1
     ls "$REPO_ROOT/website/assets/"index-*.js >/dev/null 2>&1 || return 1
-    [ -s "$REPO_ROOT/website/assets/preview.png" ] || return 1
+    [ -s "$REPO_ROOT/website/assets/desktop-dark.png" ] || return 1
     [ -s "$REPO_ROOT/website/assets/macOS-macKali-Light.png" ] || return 1
     [ -s "$REPO_ROOT/website/assets/macOS-macKali-Dark.png" ] || return 1
     return 0
@@ -1666,7 +1667,7 @@ test_archive_contents() {
     "extensions/manifests/dash-to-dock.json"
     "extensions/presets/balanced.json"
     "config/dock/dash-to-dock.dconf"
-    "assets/preview.png"
+    "assets/desktop-dark.png"
     "config/gnome/traffic-lights-gtk4.css"
     "config/gnome/traffic-lights-gtk3.css"
     "config/gnome/assets/titlebutton-close.svg"

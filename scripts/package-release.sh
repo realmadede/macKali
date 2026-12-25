@@ -170,7 +170,7 @@ cp -rp "$REPO_ROOT/themes/sounds/"* "$STAGE_DIR/themes/sounds/" 2>/dev/null || t
 
 # Assets & Documentation
 mkdir -p "$STAGE_DIR/assets" "$STAGE_DIR/docs"
-cp -p "$REPO_ROOT/assets/preview.png" "$STAGE_DIR/assets/"
+cp -p "$REPO_ROOT/assets/desktop-dark.png" "$STAGE_DIR/assets/"
 cp -p "$REPO_ROOT/docs/"*.md "$STAGE_DIR/docs/"
 
 # Normalize file and directory permissions for deterministic reproducible archives across any environment/umask
@@ -299,7 +299,7 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "config/blur/blur-my-shell.dconf"
     "config/blur/liquid-glass.dconf"
     "shell-extension/mackali-shell@realmadede.github.io/extension.js"
-    "assets/preview.png"
+    "assets/desktop-dark.png"
     "docs/installation.md"
     "docs/architecture.md"
     "docs/dynamic-island.md"

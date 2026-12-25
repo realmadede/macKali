@@ -119,5 +119,53 @@
       <default>false</default>
       <summary>Show a short notification preview in the island (Control Center already shows macOS banners)</summary>
     </key>
+    <key name="widgets-enabled" type="b">
+      <default>true</default>
+      <summary>Show macOS-style translucent desktop widgets on the wallpaper behind windows</summary>
+    </key>
+    <key name="widget-world-clocks" type="b">
+      <default>true</default>
+      <summary>Show the 4-city World Clocks desktop widget</summary>
+    </key>
+    <key name="widget-weather" type="b">
+      <default>true</default>
+      <summary>Show the live animated Weather desktop widget</summary>
+    </key>
+    <key name="widget-sun" type="b">
+      <default>true</default>
+      <summary>Show the Sunset and Sunrise solar-arc desktop widget</summary>
+    </key>
+    <key name="widget-clock" type="b">
+      <default>true</default>
+      <summary>Show the large Analog Clock desktop widget</summary>
+    </key>
+    <key name="widget-calendar" type="b">
+      <default>true</default>
+      <summary>Show the Monthly Calendar desktop widget</summary>
+    </key>
+    <key name="widgets-weather-city" type="s">
+      <default>''</default>
+      <summary>City name for Weather and Sunrise/Sunset widgets (empty = automatic from IP)</summary>
+    </key>
+    <key name="widgets-weather-unit" type="s">
+      <default>'celsius'</default>
+      <summary>Temperature unit: celsius or fahrenheit</summary>
+    </key>
+    <key name="widgets-weather-effect" type="s">
+      <default>'auto'</default>
+      <summary>Weather animation style: auto (live weather), snow, rain, drizzle, clear, or cloudy</summary>
+    </key>
+    <key name="widgets-world-cities" type="as">
+      <default><![CDATA[['Cupertino|America/Los_Angeles', 'Tokyo|Asia/Tokyo', 'Sydney|Australia/Sydney', 'Paris|Europe/Paris']]]></default>
+      <summary>Four cities for the World Clocks widget (Label|IANA-Timezone)</summary>
+    </key>
+    <key name="widgets-locked" type="b">
+      <default>false</default>
+      <summary>Lock desktop widget positions to prevent accidental dragging</summary>
+    </key>
+    <key name="widgets-positions" type="s">
+      <default>'{}'</default>
+      <summary>Saved desktop widget coordinates as JSON (empty = default macOS right-side layout)</summary>
+    </key>
   </schema>
 </schemalist>

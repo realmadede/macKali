@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.3] - 2026-12-25
+
+### Fixed
+- **Keyboard `Super as ⌘` on Kali (`keyd.rvaiya`)**: Detects Debian/Kali's `keyd.rvaiya` binary in both `cmd-shortcuts-provider.sh` and `macKali Settings` so enabling `Super as ⌘` skips unnecessary `apt` calls and reloads cleanly, and adds `[mackali_cmd+shift]` pass-through so `Super+Shift+V` still opens macKali Clipboard while keeping `Ctrl+Shift+V` for terminal paste.
+- **GDM Login Screen wallpaper on Kali (`/usr/share/gdm/dconf`)**: Installs `99-mackali-wallpaper` into Debian/Kali's `/usr/share/gdm/dconf/` and compiles `/var/lib/gdm3/greeter-dconf-defaults` via `/usr/share/gdm/generate-config` (fixing Kali's default wallpaper taking over GDM), and ensures the **Login Screen → Sync** button checks for both the gresource wallpaper and the GDM dconf override before reporting `Synced`.
+- **Menu bar clipboard icon & shortcut**: Displays a clickable menu bar clipboard icon whenever Dynamic Island is turned off **or** `Show when idle` is off, and adds `Alt+Shift+V` alongside `Super+Shift+V` as a built-in clipboard shortcut.
+- **Overview search pill**: Removed the hard border from `#overview .search-entry` for a cleaner borderless translucent glass look, and fixed an off-stage `SystemTab` width warning in GNOME Shell logs.
+
+---
+
 ## [2.1.2] - 2026-12-25
 
 ### Fixed

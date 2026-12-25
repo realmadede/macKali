@@ -17,7 +17,7 @@ source "$REPO_ROOT/scripts/lib/common.sh"
 
 KEYD_DIR="${MACKALI_KEYD_DIR:-/etc/keyd}"
 CONF_FILE="$KEYD_DIR/mackali-cmd.conf"
-KEYD_BIN="${MACKALI_KEYD_BIN:-keyd}"
+KEYD_BIN="${MACKALI_KEYD_BIN:-}"
 SUDO="${MACKALI_SUDO-sudo}"
 
 ACTION="check"
@@ -49,8 +49,26 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+resolve_keyd_bin() {
+  if [ -n "$KEYD_BIN" ]; then
+    if has_cmd "$KEYD_BIN" || [ -x "$KEYD_BIN" ]; then
+      echo "$KEYD_BIN"
+      return 0
+    fi
+    return 1
+  fi
+  local c
+  for c in keyd keyd.rvaiya /usr/bin/keyd /usr/bin/keyd.rvaiya /usr/local/bin/keyd /usr/local/bin/keyd.rvaiya; do
+    if has_cmd "$c" || [ -x "$c" ]; then
+      echo "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
 keyd_installed() {
-  has_cmd "$KEYD_BIN" || [ -x "/usr/bin/$KEYD_BIN" ] || [ -x "/usr/local/bin/$KEYD_BIN" ]
+  resolve_keyd_bin >/dev/null 2>&1
 }
 
 is_installed() {
@@ -79,6 +97,11 @@ right = end
 up = C-home
 down = C-end
 backspace = C-backspace
+
+# Keep Super+Shift+V passing Super+Shift+V to GNOME Shell for macKali Clipboard history
+# while physical Ctrl+Shift+V stays untouched for terminal paste.
+[mackali_cmd+shift]
+v = M-S-v
 EOF
 }
 
@@ -121,12 +144,20 @@ do_install() {
       set -e
       if [ "$4" = "1" ]; then
         DEBIAN_FRONTEND=noninteractive apt-get update -qq
-        DEBIAN_FRONTEND=noninteractive apt-get install -y keyd
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq keyd
       fi
       mkdir -p "$1"
       install -m 0644 "$2" "$3"
       systemctl enable --now keyd
-      keyd reload
+      KEYD_CMD=""
+      for c in keyd keyd.rvaiya /usr/bin/keyd /usr/bin/keyd.rvaiya /usr/local/bin/keyd /usr/local/bin/keyd.rvaiya; do
+        if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then KEYD_CMD="$c"; break; fi
+      done
+      if [ -n "$KEYD_CMD" ]; then
+        "$KEYD_CMD" reload || systemctl restart keyd
+      else
+        systemctl restart keyd
+      fi
     ' _ "$KEYD_DIR" "$tmp" "$CONF_FILE" "$need_pkg"
   fi
   rm -f "$tmp"
@@ -146,7 +177,18 @@ do_revert() {
   if [ "${MACKALI_NO_SYSTEMD:-0}" = "1" ]; then
     $SUDO rm -f "$CONF_FILE"
   else
-    $SUDO sh -c 'rm -f "$1"; if ls "$2"/*.conf >/dev/null 2>&1; then keyd reload 2>/dev/null || true; else systemctl disable --now keyd 2>/dev/null || true; fi' _ "$CONF_FILE" "$KEYD_DIR"
+    $SUDO sh -c '
+      rm -f "$1"
+      KEYD_CMD=""
+      for c in keyd keyd.rvaiya /usr/bin/keyd /usr/bin/keyd.rvaiya /usr/local/bin/keyd /usr/local/bin/keyd.rvaiya; do
+        if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then KEYD_CMD="$c"; break; fi
+      done
+      if ls "$2"/*.conf >/dev/null 2>&1; then
+        if [ -n "$KEYD_CMD" ]; then "$KEYD_CMD" reload 2>/dev/null || systemctl restart keyd 2>/dev/null || true; else systemctl restart keyd 2>/dev/null || true; fi
+      else
+        systemctl disable --now keyd 2>/dev/null || true
+      fi
+    ' _ "$CONF_FILE" "$KEYD_DIR"
   fi
   log_success "macKali ⌘ shortcuts removed and standard Kali shortcuts restored."
 }

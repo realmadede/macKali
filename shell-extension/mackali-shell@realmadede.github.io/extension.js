@@ -10,7 +10,10 @@ import {
     RecordingActivity, OsdActivity, MediaActivity, VpnActivity,
     BatteryActivity, TimerActivity, NotificationActivity,
 } from './island/activities.js';
-import {SystemTab, ClipboardActivity, ClipboardMenuButton, FilesTab, CalendarActivity, FocusActivity} from './island/tabs.js';
+import {
+    SystemTab, ClipboardActivity, ClipboardLauncherButton, ClipboardMenuButton,
+    FilesTab, CalendarActivity, FocusActivity,
+} from './island/tabs.js';
 import {
     ListenerActivity, ProxyActivity, TmuxActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
 } from './island/extras.js';
@@ -18,8 +21,11 @@ import {
 export default class MacKaliShell extends Extension {
     enable() {
         this._settings = this.getSettings();
-        this._settingsIds = ['show-logo-menu', 'show-app-menu', 'hide-activities', 'island-enabled', 'island-clipboard', 'cc-icon-last', 'menu-bar-autohide']
-            .map(key => this._settings.connect(`changed::${key}`, () => this._rebuild()));
+        this._settingsIds = [
+            'show-logo-menu', 'show-app-menu', 'hide-activities',
+            'island-enabled', 'island-idle-pill', 'island-clipboard',
+            'cc-icon-last', 'menu-bar-autohide',
+        ].map(key => this._settings.connect(`changed::${key}`, () => this._rebuild()));
         this._rebuild();
     }
 
@@ -51,6 +57,14 @@ export default class MacKaliShell extends Extension {
             ];
             for (const activity of activities)
                 this._island.add(activity);
+            if (!s.get_boolean('island-idle-pill') && s.get_boolean('island-clipboard')) {
+                // Keep a clickable clipboard icon in the menu bar when the idle pill is hidden
+                try {
+                    Main.panel.statusArea['mackali-clipboard']?.destroy();
+                } catch {}
+                this._clipboardMenu = new ClipboardLauncherButton(() => this._island?.openTab('clipboard'));
+                Main.panel.addToStatusArea('mackali-clipboard', this._clipboardMenu, 0, 'right');
+            }
         } else if (s.get_boolean('island-clipboard')) {
             // Keep clipboard history reachable from the menu bar (and Super+Shift+V) when the island is off
             try {

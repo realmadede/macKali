@@ -250,29 +250,30 @@
     icon-size: 14px;
 }
 
-/* ---- Overview Search Pill (glassy pill matching top-corner notification glass) ------------------ */
+/* ---- Overview Search Pill (borderless translucent glass pill) --------------------------------- */
 #overview .search-entry {
     border-radius: 999px !important;
-    background-color: rgba(24, 26, 34, 0.28) !important;
+    background-color: rgba(255, 255, 255, 0.08) !important;
     background-gradient-direction: vertical;
     background-gradient-start: rgba(255, 255, 255, 0.16);
-    background-gradient-end: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    background-gradient-end: rgba(255, 255, 255, 0.05);
+    border: none !important;
     color: rgba(255, 255, 255, 0.94) !important;
     padding: 2px 16px !important;
     min-height: 34px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 20px rgba(0, 0, 0, 0.26) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22) !important;
 }
 #overview .search-entry:hover {
     background-gradient-start: rgba(255, 255, 255, 0.22);
-    background-gradient-end: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.34) !important;
+    background-gradient-end: rgba(255, 255, 255, 0.08);
+    border: none !important;
 }
 #overview .search-entry:focus {
-    background-gradient-start: rgba(255, 255, 255, 0.25);
-    background-gradient-end: rgba(255, 255, 255, 0.09);
-    border-color: rgba(255, 255, 255, 0.46) !important;
+    background-gradient-start: rgba(255, 255, 255, 0.26);
+    background-gradient-end: rgba(255, 255, 255, 0.10);
+    border: none !important;
     color: #ffffff !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
 }
 #overview .search-entry StIcon.search-entry-icon {
     color: rgba(255, 255, 255, 0.90) !important;

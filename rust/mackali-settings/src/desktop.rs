@@ -431,6 +431,17 @@ pub fn current_dark_wallpaper_name() -> Option<String> {
         .map(|s| s.to_string())
 }
 
+/// True when the GDM login wallpaper PNG and dconf override are actually installed on disk.
+pub fn gdm_dconf_wallpaper_installed() -> bool {
+    let bg_ok = Path::new("/usr/share/backgrounds/mackali/login-wallpaper.png").is_file();
+    let dconf_ok = if Path::new("/usr/share/gdm/dconf").is_dir() {
+        Path::new("/usr/share/gdm/dconf/99-mackali-wallpaper").is_file()
+    } else {
+        Path::new("/etc/dconf/db/gdm.d/99-mackali-wallpaper").is_file()
+    };
+    bg_ok && dconf_ok
+}
+
 pub fn apt_available() -> bool {
     glib::find_program_in_path("apt-get").is_some()
 }
@@ -443,8 +454,11 @@ pub fn mactahoe_shell_installed() -> bool {
 
 pub fn keyd_installed() -> bool {
     glib::find_program_in_path("keyd").is_some()
+        || glib::find_program_in_path("keyd.rvaiya").is_some()
         || Path::new("/usr/bin/keyd").is_file()
+        || Path::new("/usr/bin/keyd.rvaiya").is_file()
         || Path::new("/usr/local/bin/keyd").is_file()
+        || Path::new("/usr/local/bin/keyd.rvaiya").is_file()
 }
 
 pub fn cmd_shortcuts_installed() -> bool {

@@ -55,7 +55,7 @@
       <summary>How many copies the clipboard history keeps</summary>
     </key>
     <key name="island-clipboard-shortcut" type="as">
-      <default><![CDATA[['<Super><Shift>v']]]></default>
+      <default><![CDATA[['<Super><Shift>v', '<Alt><Shift>v']]]></default>
       <summary>Open the clipboard history in the island</summary>
     </key>
     <key name="island-files" type="b">

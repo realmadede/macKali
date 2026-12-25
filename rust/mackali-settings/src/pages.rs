@@ -501,7 +501,7 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         s,
         "island-clipboard",
         "Clipboard history",
-        Some("In memory only, cleared on lock (Super+Shift+V)"),
+        Some("In memory only, cleared on lock (Super+Shift+V or Alt+Shift+V)"),
     );
     tabs.add(&clip_row);
 
@@ -710,7 +710,8 @@ fn update_gdm_sync_row(
     }
     let synced = desktop::gdm_synced_wallpaper();
     let current = desktop::current_dark_wallpaper_name();
-    let is_matched = synced.is_some() && synced == current;
+    let dconf_ok = desktop::gdm_dconf_wallpaper_installed();
+    let is_matched = synced.is_some() && synced == current && dconf_ok;
     sync_row.set_sensitive(can_run);
     if is_matched {
         let name = synced.unwrap_or_default();
@@ -719,6 +720,9 @@ fn update_gdm_sync_row(
         sync_btn.set_sensitive(false);
     } else {
         match (synced, current) {
+            (Some(s), Some(c)) if s == c && !dconf_ok => {
+                sync_row.set_subtitle(&format!("Needs GDM sync ({c})"));
+            }
             (Some(s), Some(c)) => sync_row.set_subtitle(&format!("Out of sync ({s} → {c})")),
             (None, Some(c)) => sync_row.set_subtitle(&format!("Ready to sync ({c})")),
             _ => sync_row.set_subtitle("Match current desktop wallpaper"),

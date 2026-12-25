@@ -324,7 +324,9 @@ export class Island {
             }
             if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) {
                 const source = global.stage.get_event_actor(event);
-                if (!this._card?.contains(source) && !this.pill.contains(source))
+                const isClipBtn = source?.has_style_class_name?.('mackali-clipboard-button') ||
+                    source?.get_parent?.()?.has_style_class_name?.('mackali-clipboard-button');
+                if (!this._card?.contains(source) && !this.pill.contains(source) && !isClipBtn)
                     this.closeCard();
             }
             return Clutter.EVENT_PROPAGATE;

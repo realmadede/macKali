@@ -813,7 +813,8 @@ export class ProxyActivity extends Activity {
 // without spawning subprocesses when tmux is idle, and lets you attach in GNOME Terminal.
 // ---------------------------------------------------------------------------
 function hasTmuxSocket(uid) {
-    const path = `/tmp/tmux-${uid}`;
+    const base = GLib.getenv('TMUX_TMPDIR') || '/tmp';
+    const path = `${base}/tmux-${uid}`;
     let dir;
     try {
         dir = Gio.File.new_for_path(path).enumerate_children(

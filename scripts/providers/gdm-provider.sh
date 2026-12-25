@@ -22,8 +22,17 @@ source "$REPO_ROOT/scripts/lib/common.sh"
 
 TARGET="${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}"
 BACKUP="$TARGET.mackali-orig"
-GDM_DCONF_DIR="${MACKALI_GDM_DCONF_DIR:-/etc/dconf/db/gdm.d}"
+# Debian/Kali GDM compiles /usr/share/gdm/dconf into /var/lib/gdm3/greeter-dconf-defaults
+# via /usr/share/gdm/generate-config. Other distros read /etc/dconf/db/gdm.d via dconf update.
+if [ -n "${MACKALI_GDM_DCONF_DIR:-}" ]; then
+  GDM_DCONF_DIR="$MACKALI_GDM_DCONF_DIR"
+elif [ -d /usr/share/gdm/dconf ]; then
+  GDM_DCONF_DIR="/usr/share/gdm/dconf"
+else
+  GDM_DCONF_DIR="/etc/dconf/db/gdm.d"
+fi
 GDM_DCONF_FILE="$GDM_DCONF_DIR/99-mackali-wallpaper"
+GDM_GENERATE_CONFIG="${MACKALI_GDM_GENERATE_CONFIG:-/usr/share/gdm/generate-config}"
 GDM_BG_FILE="${MACKALI_GDM_BG_FILE:-/usr/share/backgrounds/mackali/login-wallpaper.png}"
 PREFIX="/org/gnome/shell/theme"
 MARKER="mackali-login.txt"
@@ -239,10 +248,18 @@ do_install() {
 picture-uri='file://${GDM_BG_FILE}'
 picture-uri-dark='file://${GDM_BG_FILE}'
 picture-options='zoom'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file://${GDM_BG_FILE}'
+picture-options='zoom'
 EOF
   # Apply GDM dconf background drop-in on real systems (or when sandbox overrides GDM_DCONF_DIR)
   if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_GDM_DCONF_DIR:-}" ]; then
     apply_gdm_dconf="1"
+  fi
+  local run_gdm_gen="0"
+  if [ -z "${MACKALI_GDM_DCONF_DIR:-}" ] && [ -x "$GDM_GENERATE_CONFIG" ]; then
+    run_gdm_gen="1"
   fi
   log_info "Built $(du -h "$built" | cut -f1) login theme. Installing it needs administrator rights once."
   local need_backup="0"
@@ -251,6 +268,7 @@ EOF
     set -e
     target="$1"; backup="$2"; built="$3"; need_backup="$4"
     apply_dconf="$5"; bg_src="$6"; bg_dst="$7"; dconf_src="$8"; dconf_dst="$9"
+    run_gen="${10}"; gen_cmd="${11}"
     if [ "$need_backup" = "1" ]; then
       cp -p "$target" "$backup"
     fi
@@ -259,20 +277,25 @@ EOF
       mkdir -p "$(dirname "$bg_dst")" "$(dirname "$dconf_dst")"
       install -m 0644 "$bg_src" "$bg_dst"
       install -m 0644 "$dconf_src" "$dconf_dst"
-      if command -v dconf >/dev/null 2>&1; then
+      if [ "$run_gen" = "1" ] && [ -x "$gen_cmd" ]; then
+        "$gen_cmd" || true
+      elif command -v dconf >/dev/null 2>&1; then
         dconf update || true
       fi
     fi
-  ' _ "$TARGET" "$BACKUP" "$built" "$need_backup" "$apply_gdm_dconf" "$bg_png" "$GDM_BG_FILE" "$dconf_dropin" "$GDM_DCONF_FILE"
+  ' _ "$TARGET" "$BACKUP" "$built" "$need_backup" "$apply_gdm_dconf" "$bg_png" "$GDM_BG_FILE" "$dconf_dropin" "$GDM_DCONF_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG"
   rm -rf "$tmpdir"
   log_success "macKali login screen installed. It shows the next time the login screen starts."
   log_info "Undo any time: ./scripts/providers/gdm-provider.sh --revert"
 }
 
 do_revert() {
-  local clean_dconf="0"
+  local clean_dconf="0" run_gdm_gen="0"
   if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_GDM_DCONF_DIR:-}" ]; then
     clean_dconf="1"
+  fi
+  if [ -z "${MACKALI_GDM_DCONF_DIR:-}" ] && [ -x "$GDM_GENERATE_CONFIG" ]; then
+    run_gdm_gen="1"
   fi
   if ! is_mackali_resource "$TARGET"; then
     if [ -f "$BACKUP" ] || { [ "$clean_dconf" = "1" ] && [ -f "$GDM_DCONF_FILE" ]; }; then
@@ -280,10 +303,14 @@ do_revert() {
       $SUDO sh -c '
         rm -f "$1"
         if [ "$2" = "1" ]; then
-          rm -f "$3" "$4"
-          command -v dconf >/dev/null 2>&1 && dconf update || true
+          rm -f "$3" "$4" /etc/dconf/db/gdm.d/99-mackali-wallpaper
+          if [ "$5" = "1" ] && [ -x "$6" ]; then
+            "$6" || true
+          elif command -v dconf >/dev/null 2>&1; then
+            dconf update || true
+          fi
         fi
-      ' _ "$BACKUP" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE"
+      ' _ "$BACKUP" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG"
       log_info "The login screen was already the original; cleaned up macKali login files."
     else
       log_info "The macKali login screen is not installed; nothing to revert."
@@ -300,10 +327,14 @@ do_revert() {
     install -m 0644 "$1" "$2"
     rm -f "$1"
     if [ "$3" = "1" ]; then
-      rm -f "$4" "$5"
-      command -v dconf >/dev/null 2>&1 && dconf update || true
+      rm -f "$4" "$5" /etc/dconf/db/gdm.d/99-mackali-wallpaper
+      if [ "$6" = "1" ] && [ -x "$7" ]; then
+        "$7" || true
+      elif command -v dconf >/dev/null 2>&1; then
+        dconf update || true
+      fi
     fi
-  ' _ "$BACKUP" "$TARGET" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE"
+  ' _ "$BACKUP" "$TARGET" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG"
   log_success "Original login screen restored. It shows the next time the login screen starts."
 }
 

@@ -279,7 +279,8 @@ export class SystemTab extends Activity {
             const ratio = s.memTotal ? s.memUsed / s.memTotal : 0;
             mem.value.text = gb(s.memUsed);
             mem.sub.text = `${Math.round(ratio * 100)}% of ${gb(s.memTotal)}`;
-            fill.width = Math.round(bar.width * ratio);
+            if (bar.mapped && bar.width > 0)
+                fill.width = Math.round(bar.width * ratio);
             gpu.value.text = s.gpu === null ? '—' : `${s.gpu}%`;
             gpu.sub.text = s.gpu === null ? 'Not reported' : '';
             disk.value.text = formatRate(s.disk);
@@ -432,6 +433,28 @@ export class ClipboardActivity extends Activity {
         ], 'mackali-island-tab-body', true);
     }
 }
+
+// Lightweight menu bar clipboard trigger used when Dynamic Island is enabled
+// with "Show when idle" turned off, so clipboard history stays one click away.
+export const ClipboardLauncherButton = GObject.registerClass(
+class ClipboardLauncherButton extends PanelMenu.Button {
+    _init(onActivate) {
+        super._init(0.5, 'Clipboard', true);
+        this._onActivate = onActivate;
+        this.add_style_class_name('mackali-clipboard-button cc-status-indicator');
+        this.add_child(new St.Icon({
+            icon_name: 'edit-paste-symbolic',
+            fallback_icon_name: 'edit-copy-symbolic',
+            style_class: 'system-status-icon mackali-clipboard-icon',
+            icon_size: 14,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this.connect('button-press-event', () => {
+            this._onActivate?.();
+            return Clutter.EVENT_STOP;
+        });
+    }
+});
 
 // Standalone menu bar clipboard menu when Dynamic Island is disabled but clipboard history is on.
 // Shares the same privacy rules: memory-only, skips password manager secrets, clears on lock.

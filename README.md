@@ -1,37 +1,22 @@
 # macKali
 
-**Turn Kali Linux GNOME into a macOS Tahoe desktop — with a Mac menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native GTK4 Settings app — while staying rootless by default and never touching Kali's security tools.**
+macOS look and feel for Kali Linux GNOME. Rootless by default, backed up before every change, and never touches your Kali tools.
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Platform: Kali Linux | GNOME](https://img.shields.io/badge/Platform-Kali%20Linux%20%7C%20GNOME-blueviolet.svg)](#)
 [![Release: v2.0.0](https://img.shields.io/badge/Release-v2.0.0-success.svg)](https://github.com/realmadede/macKali/releases)
 [![macKali CI](https://github.com/realmadede/macKali/actions/workflows/ci.yml/badge.svg)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
-[![Live Showcase](https://img.shields.io/badge/Live%20Showcase-mackali.madede.workers.dev-success.svg)](https://mackali.madede.workers.dev/)
-
-🌐 **Live Showcase Portal**: [https://mackali.madede.workers.dev/](https://mackali.madede.workers.dev/)
-
----
-
-## Highlights in v2.0.0
-
-- **One Profile, Zero Hassle**: Everything on by default (`profiles/default.json`) except GPU-heavy or opt-in extras (**Liquid Glass**, **Wobbly Windows**, **Desktop Cube**, **GDM Login Screen**). Customize at install time with `--with` / `--without` or interactively with `./install.sh --interactive`.
-- **MacTahoe Look & Automatic Light/Dark**: Pinned MacTahoe GTK3/GTK4/libadwaita themes, icons, cursors, and GNOME Shell theme, kept in sync with Light/Dark mode by **`mackalid`** (Rust user service). WhiteSur stays available in Settings.
-- **Circular Traffic Lights Everywhere**: Exact 14px macOS-proportioned circles with hover glow and no glyphs across GTK3 (including GNOME Terminal and maximized windows), GTK4/libadwaita, and Firefox.
-- **Mac Menu Bar & Dynamic Island** ([docs/dynamic-island.md](docs/dynamic-island.md)):
-  - Logo menu (About, System Settings, Force Quit, Power actions) + focused app name on the left.
-  - **Dynamic Island** in the center: screen recording, VPN/`tun0`, reverse-shell listener connections (`nc`, `socat`, `pwncat`, Metasploit), media controls, volume/brightness OSD, battery, timer, downloads, screenshots, calendar, focus, plus clickable **Now / Calendar / Clipboard / System / Files** tabs that auto-close when you move away.
-  - **Clipboard Fallback**: If you disable the Dynamic Island, clipboard history (`Super+Shift+V`, memory-only, cleared on screen lock) automatically moves to a compact menu bar icon.
-- **Control Center, Notification Center & Spotlight**: Integrated `MacOs-CC-Gnome` with Control Center pinned to the far-right corner and Spotlight on `Alt+Space`.
-- **GlideDock, Blur & Animations**: Magnifying bottom dock (`GlideDock`, preserving your pinned Kali apps), frosted Blur My Shell with optional **Liquid Glass**, rounded corners on every window, and Magic Lamp minimize.
-- **macKali Settings App** (`mackali-settings`, Rust + GTK4/libadwaita): Live graphical settings for **Appearance**, **Menu Bar**, **Dynamic Island**, **Dock**, **Animations**, **Fonts & Sounds**, **Keyboard (opt-in ⌘ shortcuts)**, **Login Screen (GDM)**, and **General** (update check, one-click update, backups, restore, uninstall), with multi-window (`New Window`) support in GlideDock.
-- **Apple Fonts & Open UI Sound Fallback**: `apple-assets-provider.sh` downloads **SF Pro** and **SF Mono** directly from Apple onto your own machine at install time, and installs macKali's own open-licensed subtle UI sound theme (`themes/sounds/macKali`) when local Apple sounds are not present. Apple assets are never committed or shipped; users who have local macOS sounds, wallpapers, or icons can import them with `--from DIR`.
-- **Quick Look & Opt-in Login Screen**: Checks for GNOME Sushi (`Space` to preview files in Files) and offers an opt-in MacTahoe GDM login screen (`--with gdm` or Settings → Login Screen) built as your user with a single elevation prompt and byte-for-byte revert.
-
----
-
-## Preview
+[![Website](https://img.shields.io/badge/Website-mackali.madede.workers.dev-blue.svg)](https://mackali.madede.workers.dev/)
 
 ![macKali v2 Dark Desktop with Dynamic Island and GlideDock](assets/desktop-dark.png)
+
+## What's in v2
+
+- **MacTahoe look & auto Light/Dark** — MacTahoe GTK3, GTK4/libadwaita, icons, cursors, and Shell theme synced automatically by `mackalid` (WhiteSur stays switchable in Settings).
+- **Menu bar & Dynamic Island** — Top-left logo menu, focused app menu, and a centered Dynamic Island for VPN/`tun0`, reverse-shell listeners, downloads, screenshots, media, timer, system monitor, and memory-only clipboard history ([details & limits](docs/dynamic-island.md)). Turn the island off and clipboard history moves to a menu bar icon (`Super+Shift+V`).
+- **Control Center, Spotlight & GlideDock** — Control Center pinned top-right, Spotlight on `Alt+Space`, and a magnifying bottom dock (`GlideDock`) that preserves your pinned Kali apps.
+- **Circular 14px traffic lights** — Red/yellow/green circles with hover glow and no glyphs across GTK3 (Terminal), GTK4/libadwaita, and Firefox.
+- **macKali Settings app** — Native Rust + GTK4/libadwaita window to change appearance, Liquid Glass, menu bar, island, dock, animations, fonts/sounds, updates, backups, and uninstall live.
+- **Fonts, sounds & opt-in extras** — Downloads SF Pro/SF Mono directly from Apple on your machine, bundles an open-licensed UI sound theme (`themes/sounds/macKali`), checks Quick Look (GNOME Sushi), and keeps heavy or root extras (`--with liquid-glass`, `--with gdm`, `--with cmd-shortcuts`, `--with wobbly`, `--with cube`) opt-in.
 
 | Control Center (Dark) | Light Mode |
 | :---: | :---: |
@@ -156,7 +141,7 @@ macKali/
 ├── config/                     # dconf templates & GTK3/GTK4/Firefox traffic-light CSS
 ├── themes/                     # Bundled 4K day/night wallpapers & WhiteSur vector cursors
 ├── docs/                       # Detailed guides (installation, dynamic island, safety, troubleshooting)
-└── tests/                      # 89-test isolated sandbox suite + nested preview helper
+└── tests/                      # 92-test isolated sandbox suite + nested preview helper
 ```
 
 ---

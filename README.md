@@ -18,9 +18,15 @@ macOS look and feel for Kali Linux GNOME. Rootless by default, backed up before 
 - **macKali Settings app** — Native Rust + GTK4/libadwaita window to change appearance, Liquid Glass, menu bar, island, dock, animations, fonts/sounds, updates, backups, and uninstall live.
 - **Fonts, sounds & opt-in extras** — Downloads SF Pro/SF Mono directly from Apple on your machine, bundles an open-licensed UI sound theme (`themes/sounds/macKali`), checks Quick Look (GNOME Sushi), and keeps heavy or root extras (`--with liquid-glass`, `--with gdm`, `--with cmd-shortcuts`, `--with wobbly`, `--with cube`) opt-in.
 
+![macKali Dynamic Island expanded over macKali Settings](assets/dynamic-island.png)
+
 | Control Center (Dark) | Light Mode |
 | :---: | :---: |
 | ![Control Center](assets/control-center.png) | ![Light Mode](assets/desktop-light.png) |
+
+| Kali App Overview | Frosted App Folder |
+| :---: | :---: |
+| ![Kali App Overview](assets/app-overview.png) | ![Frosted App Folder](assets/app-folder.png) |
 
 | Logo Menu Bar | macKali Settings App (GTK4) |
 | :---: | :---: |

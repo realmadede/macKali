@@ -576,7 +576,7 @@ export class DeviceActivity extends Activity {
     }
 
     _added(path, announce) {
-        DeviceProxy(this._bus, 'org.freedesktop.UPower', path, (proxy, error) => {
+        new DeviceProxy(this._bus, 'org.freedesktop.UPower', path, (proxy, error) => {
             if (error || !this.island)
                 return;
             const kind = DEVICE_KINDS[proxy.Type];
@@ -630,22 +630,31 @@ function scanProxychains(uid) {
         if (info.get_attribute_uint32('unix::uid') !== uid)
             continue;
         const comm = readText(`/proc/${pid}/comm`).trim();
-        if (comm !== 'proxychains' && comm !== 'proxychains4')
+        const isWrapper = comm === 'proxychains' || comm === 'proxychains4';
+        let isPreloaded = false;
+        if (!isWrapper) {
+            const env = readText(`/proc/${pid}/environ`);
+            isPreloaded = env.includes('libproxychains');
+        }
+        if (!isWrapper && !isPreloaded)
             continue;
         const raw = readText(`/proc/${pid}/cmdline`);
         const parts = raw.split('\0').filter(Boolean);
-        // Pick the target tool after proxychains flags (e.g. -q -f conf nmap ...)
-        let target = '';
-        for (let i = 1; i < parts.length; i++) {
-            const p = parts[i];
-            if (p === '-f') {
-                i++;
-                continue;
+        let target = comm;
+        if (isWrapper) {
+            for (let i = 1; i < parts.length; i++) {
+                const p = parts[i];
+                if (p === '-f') {
+                    i++;
+                    continue;
+                }
+                if (p.startsWith('-'))
+                    continue;
+                target = p.split('/').pop();
+                break;
             }
-            if (p.startsWith('-'))
-                continue;
-            target = p.split('/').pop();
-            break;
+        } else if (parts.length > 0) {
+            target = parts[0].split('/').pop();
         }
         found.push({pid, target: target || comm});
         if (found.length >= 4)
@@ -738,9 +747,12 @@ export class ProxyActivity extends Activity {
         const key = list => JSON.stringify(list);
         if (key(manual) === key(this._manual) && key(chains) === key(this._chains))
             return;
+        const wasActive = this.isActive();
         this._manual = manual;
         this._chains = chains;
-        this.island?.refresh();
+        if (wasActive && this.isActive())
+            this.island?.refresh(this);
+        this.changed();
     }
 
     isActive() {
@@ -855,7 +867,7 @@ export class TmuxActivity extends Activity {
         if (!hasTmuxSocket(this._uid)) {
             if (this._sessions.length > 0) {
                 this._sessions = [];
-                this.island?.refresh();
+                this.changed();
             }
             return;
         }
@@ -882,8 +894,11 @@ export class TmuxActivity extends Activity {
                     next = [];
                 }
                 if (JSON.stringify(next) !== JSON.stringify(this._sessions)) {
+                    const wasActive = this.isActive();
                     this._sessions = next;
-                    this.island?.refresh();
+                    if (wasActive && this.isActive())
+                        this.island?.refresh(this);
+                    this.changed();
                 }
             });
         } catch {

@@ -512,7 +512,7 @@ export class BatteryActivity extends Activity {
     }
 
     start() {
-        UPowerProxy(Gio.DBus.system, 'org.freedesktop.UPower', '/org/freedesktop/UPower/devices/DisplayDevice', (proxy, error) => {
+        new UPowerProxy(Gio.DBus.system, 'org.freedesktop.UPower', '/org/freedesktop/UPower/devices/DisplayDevice', (proxy, error) => {
             if (error || !this.island)
                 return;
             this._proxy = proxy;

@@ -404,6 +404,37 @@ pub fn gdm_theme_installed() -> bool {
         .unwrap_or(false)
 }
 
+/// Wallpaper filename embedded in the macKali GDM login resource (`wallpaper=<name>`), if any.
+pub fn gdm_synced_wallpaper() -> Option<String> {
+    let out = Command::new("gresource")
+        .args(["extract", GDM_GRESOURCE, GDM_MARKER])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let txt = String::from_utf8_lossy(&out.stdout);
+    let idx = txt.find("wallpaper=")?;
+    let val = txt[idx + "wallpaper=".len()..].trim();
+    (!val.is_empty()).then(|| val.to_string())
+}
+
+/// Basename of the user's current GNOME dark desktop wallpaper (used to check GDM sync state).
+pub fn current_dark_wallpaper_name() -> Option<String> {
+    let bg = ext::system_settings("org.gnome.desktop.background")?;
+    let mut uri = bg.string("picture-uri-dark").to_string();
+    if uri.is_empty() {
+        uri = bg.string("picture-uri").to_string();
+    }
+    let path = uri.strip_prefix("file://")?;
+    Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_string())
+}
+
+pub fn apt_available() -> bool {
+    glib::find_program_in_path("apt-get").is_some()
+}
+
 pub fn mactahoe_shell_installed() -> bool {
     glib::user_data_dir()
         .join("themes/MacTahoe-Dark/gnome-shell/gnome-shell.css")

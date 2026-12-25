@@ -241,30 +241,44 @@
     color: #1d1d1f !important;
 }
 
-/* ---- Overview Search Pill (macOS Spotlight / Launchpad glass pill) ------------------------------ */
+/* Standalone menu bar clipboard icon (shown when Dynamic Island is off) */
+#panel .mackali-clipboard-button {
+    -natural-hpadding: 6px;
+    -minimum-hpadding: 4px;
+}
+#panel .mackali-clipboard-icon {
+    icon-size: 14px;
+}
+
+/* ---- Overview Search Pill (glassy pill matching top-corner notification glass) ------------------ */
 #overview .search-entry {
     border-radius: 999px !important;
-    background-color: rgba(255, 255, 255, 0.15) !important;
+    background-color: rgba(24, 26, 34, 0.28) !important;
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(255, 255, 255, 0.16);
+    background-gradient-end: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.24) !important;
     color: rgba(255, 255, 255, 0.94) !important;
-    padding: 2px 14px !important;
-    min-height: 32px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.20) !important;
+    padding: 2px 16px !important;
+    min-height: 34px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 20px rgba(0, 0, 0, 0.26) !important;
 }
 #overview .search-entry:hover {
-    background-color: rgba(255, 255, 255, 0.21) !important;
+    background-gradient-start: rgba(255, 255, 255, 0.22);
+    background-gradient-end: rgba(255, 255, 255, 0.07);
     border-color: rgba(255, 255, 255, 0.34) !important;
 }
 #overview .search-entry:focus {
-    background-color: rgba(255, 255, 255, 0.24) !important;
-    border-color: rgba(255, 255, 255, 0.44) !important;
+    background-gradient-start: rgba(255, 255, 255, 0.25);
+    background-gradient-end: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.46) !important;
     color: #ffffff !important;
 }
 #overview .search-entry StIcon.search-entry-icon {
-    color: rgba(255, 255, 255, 0.88) !important;
+    color: rgba(255, 255, 255, 0.90) !important;
 }
 #overview .search-entry .search-entry-hint {
-    color: rgba(255, 255, 255, 0.68) !important;
+    color: rgba(255, 255, 255, 0.70) !important;
 }
 
 /* ---- Island tabs (System, Clipboard, Files, Calendar) ---------------------------------------------- */

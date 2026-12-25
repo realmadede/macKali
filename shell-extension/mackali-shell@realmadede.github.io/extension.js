@@ -53,6 +53,9 @@ export default class MacKaliShell extends Extension {
                 this._island.add(activity);
         } else if (s.get_boolean('island-clipboard')) {
             // Keep clipboard history reachable from the menu bar (and Super+Shift+V) when the island is off
+            try {
+                Main.panel.statusArea['mackali-clipboard']?.destroy();
+            } catch {}
             this._clipboardMenu = new ClipboardMenuButton(s);
             Main.panel.addToStatusArea('mackali-clipboard', this._clipboardMenu, 0, 'right');
         }

@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.2] - 2026-12-25
+
+### Fixed
+- **Dynamic Island `tmux` & `proxychains4` updates**: Fixed `ProxyActivity` and `TmuxActivity` calling `refresh()` without `sync()`, so active `tmux` sessions now appear immediately and `proxychains4` badges clear cleanly when commands exit (also detects `LD_PRELOAD` `libproxychains` child processes).
+- **Clipboard shortcut (`Super+Shift+V`) & standalone menu bar clipboard icon**: Anchors the Dynamic Island clipboard card cleanly below the menu bar when `Show when idle` is off, toggles closed on second press, and styles `ClipboardMenuButton` with adaptive dark/light panel tone when Dynamic Island is off.
+- **GDM Login Screen wallpaper**: Converts the synced desktop wallpaper to a genuine PNG, installs a GDM dconf drop-in (`/etc/dconf/db/gdm.d/99-mackali-wallpaper`) so Kali's default wallpaper override no longer hides it, and shows live `Synced (<name>)` / `Out of sync` status in **macKali Settings → Login Screen**.
+- **Keyboard `Super as ⌘` switch**: Automatically installs Kali's `keyd` package inside the single elevation prompt when enabled in **macKali Settings → Keyboard**.
+- **Notification banner font sizes & Overview polish**: Increased notification popup text (`16px` title / `14.5px` body), fixed dark/light App Folder text contrast (`style-dialogs=2`), upgraded the Overview search bar to a glossy glass pill, and added macOS Tahoe `1px` window hairline rims + translucent Finder sidebar styling.
+
+---
+
 ## [2.1.1] - 2026-12-25
 
 ### Added

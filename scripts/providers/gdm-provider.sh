@@ -22,6 +22,9 @@ source "$REPO_ROOT/scripts/lib/common.sh"
 
 TARGET="${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}"
 BACKUP="$TARGET.mackali-orig"
+GDM_DCONF_DIR="${MACKALI_GDM_DCONF_DIR:-/etc/dconf/db/gdm.d}"
+GDM_DCONF_FILE="$GDM_DCONF_DIR/99-mackali-wallpaper"
+GDM_BG_FILE="${MACKALI_GDM_BG_FILE:-/usr/share/backgrounds/mackali/login-wallpaper.png}"
 PREFIX="/org/gnome/shell/theme"
 MARKER="mackali-login.txt"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -124,8 +127,24 @@ add_shell_theme() {
       "$src/gnome-shell.css" > "$dir/gnome-shell-$variant.css"
 }
 
+# Convert any image (JPG/PNG/WebP) to a real PNG so GNOME Shell / GDM always renders it cleanly.
+write_png() {
+  local src="$1" dst="$2"
+  mkdir -p "$(dirname "$dst")"
+  if python3 - "$src" "$dst" <<'PYEOF' 2>/dev/null
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+im.save(sys.argv[2], format="PNG")
+PYEOF
+  then
+    return 0
+  fi
+  cp "$src" "$dst"
+}
+
 build_resource() {
-  local out="$1" stock work tmp resolved_wp
+  local out="$1" png_out="${2:-}" stock work tmp resolved_wp
   require_tools || return 1
   stock="$(stock_resource)" || { log_error "The original login theme resource was not found ($TARGET)."; return 1; }
   if [ ! -f "$SHELL_THEME_DARK/gnome-shell.css" ]; then
@@ -153,9 +172,12 @@ build_resource() {
   if ! add_shell_theme "$SHELL_THEME_LIGHT" "$work" light; then
     cp "$work/gnome-shell-dark.css" "$work/gnome-shell-light.css"
   fi
-  # 3. The login background: synced with user's selected desktop wallpaper (or macKali night fallback)
+  # 3. The login background: converted to a real PNG and synced with the user's selected wallpaper
   mkdir -p "$work/assets"
-  cp "$resolved_wp" "$work/assets/background.png"
+  write_png "$resolved_wp" "$work/assets/background.png"
+  if [ -n "$png_out" ]; then
+    cp "$work/assets/background.png" "$png_out"
+  fi
   echo "macKali login screen, built $(date -u +%Y-%m-%dT%H:%M:%SZ) from $(basename "$stock") wallpaper=$(basename "$resolved_wp")" > "$work/$MARKER"
 
   # 4. Compile
@@ -206,26 +228,63 @@ do_install() {
     log_info "[dry-run] Would install the new resource at $TARGET (sudo)"
     return 0
   fi
-  local built
-  built="$(mktemp -d)/gnome-shell-theme.gresource"
-  build_resource "$built" || return 1
-  log_info "Built $(du -h "$built" | cut -f1) login theme. Installing it needs administrator rights once."
-  if ! is_mackali_resource "$TARGET"; then
-    $SUDO sh -c 'cp -p "$1" "$2" && install -m 0644 "$3" "$1"' _ "$TARGET" "$BACKUP" "$built"
-  else
-    $SUDO install -m 0644 "$built" "$TARGET"
+  local tmpdir built bg_png dconf_dropin apply_gdm_dconf="0"
+  tmpdir="$(mktemp -d)"
+  built="$tmpdir/gnome-shell-theme.gresource"
+  bg_png="$tmpdir/login-wallpaper.png"
+  build_resource "$built" "$bg_png" || { rm -rf "$tmpdir"; return 1; }
+  dconf_dropin="$tmpdir/99-mackali-wallpaper"
+  cat > "$dconf_dropin" <<EOF
+[org/gnome/desktop/background]
+picture-uri='file://${GDM_BG_FILE}'
+picture-uri-dark='file://${GDM_BG_FILE}'
+picture-options='zoom'
+EOF
+  # Apply GDM dconf background drop-in on real systems (or when sandbox overrides GDM_DCONF_DIR)
+  if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_GDM_DCONF_DIR:-}" ]; then
+    apply_gdm_dconf="1"
   fi
-  rm -rf "$(dirname "$built")"
+  log_info "Built $(du -h "$built" | cut -f1) login theme. Installing it needs administrator rights once."
+  local need_backup="0"
+  is_mackali_resource "$TARGET" || need_backup="1"
+  $SUDO sh -c '
+    set -e
+    target="$1"; backup="$2"; built="$3"; need_backup="$4"
+    apply_dconf="$5"; bg_src="$6"; bg_dst="$7"; dconf_src="$8"; dconf_dst="$9"
+    if [ "$need_backup" = "1" ]; then
+      cp -p "$target" "$backup"
+    fi
+    install -m 0644 "$built" "$target"
+    if [ "$apply_dconf" = "1" ]; then
+      mkdir -p "$(dirname "$bg_dst")" "$(dirname "$dconf_dst")"
+      install -m 0644 "$bg_src" "$bg_dst"
+      install -m 0644 "$dconf_src" "$dconf_dst"
+      if command -v dconf >/dev/null 2>&1; then
+        dconf update || true
+      fi
+    fi
+  ' _ "$TARGET" "$BACKUP" "$built" "$need_backup" "$apply_gdm_dconf" "$bg_png" "$GDM_BG_FILE" "$dconf_dropin" "$GDM_DCONF_FILE"
+  rm -rf "$tmpdir"
   log_success "macKali login screen installed. It shows the next time the login screen starts."
   log_info "Undo any time: ./scripts/providers/gdm-provider.sh --revert"
 }
 
 do_revert() {
+  local clean_dconf="0"
+  if [ -z "${MACKALI_GDM_GRESOURCE:-}" ] || [ -n "${MACKALI_GDM_DCONF_DIR:-}" ]; then
+    clean_dconf="1"
+  fi
   if ! is_mackali_resource "$TARGET"; then
-    if [ -f "$BACKUP" ]; then
-      if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would remove the stale backup $BACKUP (sudo)"; return 0; fi
-      $SUDO rm -f "$BACKUP"
-      log_info "The login screen was already the original (likely restored by a package upgrade); removed the stale backup."
+    if [ -f "$BACKUP" ] || { [ "$clean_dconf" = "1" ] && [ -f "$GDM_DCONF_FILE" ]; }; then
+      if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would remove stale backup/dconf override (sudo)"; return 0; fi
+      $SUDO sh -c '
+        rm -f "$1"
+        if [ "$2" = "1" ]; then
+          rm -f "$3" "$4"
+          command -v dconf >/dev/null 2>&1 && dconf update || true
+        fi
+      ' _ "$BACKUP" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE"
+      log_info "The login screen was already the original; cleaned up macKali login files."
     else
       log_info "The macKali login screen is not installed; nothing to revert."
     fi
@@ -236,7 +295,15 @@ do_revert() {
     return 1
   fi
   if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would restore $BACKUP to $TARGET (sudo)"; return 0; fi
-  $SUDO sh -c 'install -m 0644 "$1" "$2" && rm -f "$1"' _ "$BACKUP" "$TARGET"
+  $SUDO sh -c '
+    set -e
+    install -m 0644 "$1" "$2"
+    rm -f "$1"
+    if [ "$3" = "1" ]; then
+      rm -f "$4" "$5"
+      command -v dconf >/dev/null 2>&1 && dconf update || true
+    fi
+  ' _ "$BACKUP" "$TARGET" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE"
   log_success "Original login screen restored. It shows the next time the login screen starts."
 }
 

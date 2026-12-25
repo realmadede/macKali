@@ -204,12 +204,16 @@ export class Island {
         this._openCard(null);
     }
 
-    // Open the card on a given tab (the clipboard shortcut), or switch to it if open
+    // Open the card on a given tab (the clipboard shortcut), toggle closed if already showing it
     openTab(id) {
-        if (this._card)
-            this._showTab(id);
-        else
+        if (this._card) {
+            if (this._activeTab?.id === id)
+                this.closeCard();
+            else
+                this._showTab(id);
+        } else {
             this._openCard(id);
+        }
     }
 
     // The Now tab: the pill's activity, or the home sections when nothing is happening
@@ -284,15 +288,24 @@ export class Island {
         this._showTab(id ?? fallback);
         Main.layoutManager.addTopChrome(this._card);
 
-        // Grow out of the pill: start at the pill's size and position, then open
-        const [, py] = this.pill.get_transformed_position();
+        // Grow out of the pill (or cleanly below the top panel when island-idle-pill is off)
         const [, natW] = this._card.get_preferred_width(-1);
         const monitor = Main.layoutManager.primaryMonitor;
         const x = Math.round(monitor.x + (monitor.width - natW) / 2);
-        const y = Math.round(py + this.pill.height + 6);
+        let y;
+        let startScaleX;
+        if (this.pill.visible && this.pill.height > 0 && this.pill.width > 0) {
+            const [, py] = this.pill.get_transformed_position();
+            y = Math.round(py + this.pill.height + 6);
+            startScaleX = Math.min(1, this.pill.width / Math.max(natW, 1));
+        } else {
+            const panelHeight = Main.panel.height || 24;
+            y = Math.round(monitor.y + panelHeight + 6);
+            startScaleX = 0.45;
+        }
         this._card.set_position(x, y);
         this._card.set_pivot_point(0.5, 0);
-        this._card.scale_x = Math.min(1, this.pill.width / Math.max(natW, 1));
+        this._card.scale_x = startScaleX;
         this._card.scale_y = 0.3;
         this._card.ease({
             opacity: 255,

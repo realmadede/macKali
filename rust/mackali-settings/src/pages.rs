@@ -628,14 +628,17 @@ fn keyboard() -> Page {
     let g = group("Keyboard Shortcuts");
 
     let has_keyd = desktop::keyd_installed();
+    let can_install_keyd = has_keyd || desktop::apt_available();
     let active = has_keyd && desktop::cmd_shortcuts_installed();
     let script = desktop::find_script("scripts/providers/cmd-shortcuts-provider.sh");
     let has_pkexec = glib::find_program_in_path("pkexec").is_some();
 
-    let subtitle = if !has_keyd {
-        "Requires keyd (sudo apt install keyd)"
+    let subtitle = if !can_install_keyd {
+        "Requires keyd"
     } else if !has_pkexec {
         "Requires administrator access"
+    } else if !has_keyd {
+        "Installs keyd automatically; keeps Ctrl+C in terminals"
     } else {
         "Use Super for ⌘ shortcuts; keeps Ctrl+C in terminals"
     };
@@ -645,7 +648,7 @@ fn keyboard() -> Page {
         .subtitle(subtitle)
         .active(active)
         .build();
-    toggle.set_sensitive(has_keyd && has_pkexec && script.is_some());
+    toggle.set_sensitive(can_install_keyd && has_pkexec && script.is_some());
 
     if let Some(script_path) = script {
         let busy = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -661,14 +664,21 @@ fn keyboard() -> Page {
             row.set_sensitive(false);
             let row_c = row.clone();
             let busy_c = busy.clone();
-            let flag = if want_on { "--install" } else { "--revert" };
+            let args = if want_on {
+                vec!["--install".to_string(), "--install-keyd".to_string()]
+            } else {
+                vec!["--revert".to_string()]
+            };
             desktop::run_script_async(
                 script_path.clone(),
-                vec![flag.to_string()],
+                args,
                 vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
                 move |res| {
                     let now_on = desktop::cmd_shortcuts_installed();
                     row_c.set_active(now_on);
+                    if desktop::keyd_installed() {
+                        row_c.set_subtitle("Use Super for ⌘ shortcuts; keeps Ctrl+C in terminals");
+                    }
                     row_c.set_sensitive(true);
                     busy_c.set(false);
                     if !res.success {
@@ -685,6 +695,39 @@ fn keyboard() -> Page {
 
 // ---------------------------------------------------------------------------- Login Screen (GDM)
 
+fn update_gdm_sync_row(
+    sync_row: &adw::ActionRow,
+    sync_btn: &gtk::Button,
+    gdm_on: bool,
+    can_run: bool,
+) {
+    if !gdm_on {
+        sync_row.set_subtitle("Enable login screen first");
+        sync_btn.set_label("Sync");
+        sync_btn.set_sensitive(false);
+        sync_row.set_sensitive(false);
+        return;
+    }
+    let synced = desktop::gdm_synced_wallpaper();
+    let current = desktop::current_dark_wallpaper_name();
+    let is_matched = synced.is_some() && synced == current;
+    sync_row.set_sensitive(can_run);
+    if is_matched {
+        let name = synced.unwrap_or_default();
+        sync_row.set_subtitle(&format!("Synced ({name})"));
+        sync_btn.set_label("Synced");
+        sync_btn.set_sensitive(false);
+    } else {
+        match (synced, current) {
+            (Some(s), Some(c)) => sync_row.set_subtitle(&format!("Out of sync ({s} → {c})")),
+            (None, Some(c)) => sync_row.set_subtitle(&format!("Ready to sync ({c})")),
+            _ => sync_row.set_subtitle("Match current desktop wallpaper"),
+        }
+        sync_btn.set_label("Sync");
+        sync_btn.set_sensitive(can_run);
+    }
+}
+
 fn login_screen() -> Page {
     let g = group("Login Screen");
 
@@ -693,6 +736,7 @@ fn login_screen() -> Page {
     let has_shell_theme = desktop::mactahoe_shell_installed();
     let script = desktop::find_script("scripts/providers/gdm-provider.sh");
     let has_pkexec = glib::find_program_in_path("pkexec").is_some();
+    let can_run = present && has_pkexec && script.is_some();
 
     let mut toggle_builder = adw::SwitchRow::builder()
         .title("macKali Login Screen")
@@ -705,15 +749,22 @@ fn login_screen() -> Page {
         toggle_builder = toggle_builder.subtitle("Requires MacTahoe shell theme");
     }
     let toggle = toggle_builder.build();
-    toggle.set_sensitive(present && has_pkexec && script.is_some() && (installed || has_shell_theme));
+    toggle.set_sensitive(can_run && (installed || has_shell_theme));
 
     let sync_row = adw::ActionRow::builder()
         .title("Sync login wallpaper")
-        .subtitle("Match current desktop wallpaper")
         .build();
     let sync_btn = gtk::Button::builder().label("Sync").valign(gtk::Align::Center).build();
     sync_row.add_suffix(&sync_btn);
-    sync_row.set_sensitive(installed && present && has_pkexec && script.is_some());
+    update_gdm_sync_row(&sync_row, &sync_btn, installed, can_run);
+
+    if let Some(bg) = ext::system_settings("org.gnome.desktop.background") {
+        let sync_row_c = sync_row.clone();
+        let sync_btn_c = sync_btn.clone();
+        bg.connect_changed(Some("picture-uri-dark"), move |_, _| {
+            update_gdm_sync_row(&sync_row_c, &sync_btn_c, desktop::gdm_theme_installed(), can_run);
+        });
+    }
 
     if let Some(script_path) = script {
         let busy = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -721,6 +772,7 @@ fn login_screen() -> Page {
             let script_path = script_path.clone();
             let busy = busy.clone();
             let sync_row_c = sync_row.clone();
+            let sync_btn_c = sync_btn.clone();
             toggle.connect_active_notify(move |row| {
                 if busy.get() {
                     return;
@@ -733,8 +785,10 @@ fn login_screen() -> Page {
                 busy.set(true);
                 row.set_sensitive(false);
                 sync_row_c.set_sensitive(false);
+                sync_btn_c.set_sensitive(false);
                 let row_c = row.clone();
                 let sync_row_d = sync_row_c.clone();
+                let sync_btn_d = sync_btn_c.clone();
                 let busy_c = busy.clone();
                 let flag = if want_on { "--install" } else { "--revert" };
                 desktop::run_script_async(
@@ -745,7 +799,7 @@ fn login_screen() -> Page {
                         let now_on = desktop::gdm_theme_installed();
                         row_c.set_active(now_on);
                         row_c.set_sensitive(true);
-                        sync_row_d.set_sensitive(now_on);
+                        update_gdm_sync_row(&sync_row_d, &sync_btn_d, now_on, can_run);
                         busy_c.set(false);
                         if !res.success {
                             show_message(
@@ -767,6 +821,7 @@ fn login_screen() -> Page {
             }
             busy.set(true);
             btn.set_sensitive(false);
+            btn.set_label("Syncing…");
             toggle_c.set_sensitive(false);
             let btn_c = btn.clone();
             let toggle_d = toggle_c.clone();
@@ -780,14 +835,11 @@ fn login_screen() -> Page {
                     let now_on = desktop::gdm_theme_installed();
                     toggle_d.set_active(now_on);
                     toggle_d.set_sensitive(true);
-                    sync_row_d.set_sensitive(now_on);
-                    btn_c.set_sensitive(true);
+                    update_gdm_sync_row(&sync_row_d, &btn_c, now_on, can_run);
                     busy_c.set(false);
-                    show_message(
-                        &btn_c,
-                        if res.success { "Login Wallpaper Synced" } else { "Sync Failed" },
-                        &res.text,
-                    );
+                    if !res.success {
+                        show_message(&btn_c, "Sync Failed", &res.text);
+                    }
                 },
             );
         });

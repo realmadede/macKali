@@ -367,8 +367,12 @@ export class ClipboardActivity extends Activity {
             if (Main.sessionMode.isLocked)
                 this.clear();
         });
+        try {
+            Main.wm.removeKeybinding('island-clipboard-shortcut');
+        } catch {}
         Main.wm.addKeybinding('island-clipboard-shortcut', this.island._settings,
-            Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
             () => this.island?.openTab('clipboard'));
     }
 
@@ -434,13 +438,17 @@ export class ClipboardActivity extends Activity {
 export const ClipboardMenuButton = GObject.registerClass(
 class ClipboardMenuButton extends PanelMenu.Button {
     _init(settings) {
-        super._init(0.5, 'Clipboard');
+        super._init(0.5, 'Clipboard', false);
         this._settings = settings;
         this.items = [];
+        this.add_style_class_name('mackali-clipboard-button cc-status-indicator');
 
         this.add_child(new St.Icon({
             icon_name: 'edit-paste-symbolic',
-            style_class: 'system-status-icon',
+            fallback_icon_name: 'edit-copy-symbolic',
+            style_class: 'system-status-icon mackali-clipboard-icon',
+            icon_size: 14,
+            y_align: Clutter.ActorAlign.CENTER,
         }));
 
         const selection = global.display.get_selection();
@@ -462,8 +470,12 @@ class ClipboardMenuButton extends PanelMenu.Button {
             if (open)
                 this._rebuildMenu();
         });
+        try {
+            Main.wm.removeKeybinding('island-clipboard-shortcut');
+        } catch {}
         Main.wm.addKeybinding('island-clipboard-shortcut', this._settings,
-            Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
             () => this.menu.toggle());
         this._rebuildMenu();
     }

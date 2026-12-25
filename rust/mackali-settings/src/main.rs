@@ -137,8 +137,17 @@ fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
     for page in &pages {
         stack.add_named(&page.widget, Some(page.title));
         let row_box = gtk::Box::builder().spacing(12).margin_top(6).margin_bottom(6).margin_start(6).build();
-        row_box.append(&gtk::Image::from_icon_name(page.icon));
-        row_box.append(&gtk::Label::builder().label(page.title).xalign(0.0).build());
+        let img = gtk::Image::builder()
+            .icon_name(page.icon)
+            .valign(gtk::Align::Center)
+            .build();
+        let lbl = gtk::Label::builder()
+            .label(page.title)
+            .xalign(0.0)
+            .valign(gtk::Align::Center)
+            .build();
+        row_box.append(&img);
+        row_box.append(&lbl);
         let row = gtk::ListBoxRow::builder().child(&row_box).name(page.title).build();
         sidebar.append(&row);
     }

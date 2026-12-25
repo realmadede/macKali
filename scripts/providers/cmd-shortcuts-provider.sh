@@ -22,15 +22,17 @@ SUDO="${MACKALI_SUDO-sudo}"
 
 ACTION="check"
 DRY_RUN=false
+INSTALL_KEYD=false
 
 usage() {
   cat <<EOF
-Usage: $0 [--check | --install | --revert] [--dry-run]
+Usage: $0 [--check | --install | --revert] [--install-keyd] [--dry-run]
 
-  --check      Show whether macKali ⌘ shortcuts are installed (default, read-only)
-  --install    Install $CONF_FILE and enable keyd (asks for elevation once)
-  --revert     Remove $CONF_FILE and reload keyd (asks for elevation once)
-  --dry-run    Preview what would happen; change nothing
+  --check         Show whether macKali ⌘ shortcuts are installed (default, read-only)
+  --install       Install $CONF_FILE and enable keyd (asks for elevation once)
+  --install-keyd  Install the 'keyd' package via apt first if missing (same elevation prompt)
+  --revert        Remove $CONF_FILE and reload keyd (asks for elevation once)
+  --dry-run       Preview what would happen; change nothing
 EOF
 }
 
@@ -38,6 +40,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) ACTION="check" ;;
     --install) ACTION="install" ;;
+    --install-keyd) INSTALL_KEYD=true ;;
     --revert|--uninstall) ACTION="revert" ;;
     --dry-run) DRY_RUN=true ;;
     -h|--help) usage; exit 0 ;;
@@ -93,11 +96,17 @@ do_check() {
 }
 
 do_install() {
+  local need_pkg="0"
   if ! keyd_installed; then
-    log_error "'keyd' is not installed. Install it first with: sudo apt install -y keyd"
-    return 1
+    if [ "$INSTALL_KEYD" = true ] && has_cmd apt-get; then
+      need_pkg="1"
+    else
+      log_error "'keyd' is not installed. Install it first with: sudo apt install -y keyd"
+      return 1
+    fi
   fi
   if [ "$DRY_RUN" = true ]; then
+    [ "$need_pkg" = "1" ] && log_info "[dry-run] Would install keyd via apt-get"
     log_info "[dry-run] Would write $CONF_FILE and reload keyd (elevation once)"
     return 0
   fi
@@ -108,7 +117,17 @@ do_install() {
   if [ "${MACKALI_NO_SYSTEMD:-0}" = "1" ]; then
     $SUDO sh -c 'mkdir -p "$1" && install -m 0644 "$2" "$3"' _ "$KEYD_DIR" "$tmp" "$CONF_FILE"
   else
-    $SUDO sh -c 'mkdir -p "$1" && install -m 0644 "$2" "$3" && systemctl enable --now keyd && keyd reload' _ "$KEYD_DIR" "$tmp" "$CONF_FILE"
+    $SUDO sh -c '
+      set -e
+      if [ "$4" = "1" ]; then
+        DEBIAN_FRONTEND=noninteractive apt-get update -qq
+        DEBIAN_FRONTEND=noninteractive apt-get install -y keyd
+      fi
+      mkdir -p "$1"
+      install -m 0644 "$2" "$3"
+      systemctl enable --now keyd
+      keyd reload
+    ' _ "$KEYD_DIR" "$tmp" "$CONF_FILE" "$need_pkg"
   fi
   rm -f "$tmp"
   log_success "macKali ⌘ shortcuts enabled (⌘C/V/W/T/Q, ⌘Tab, ⌘Space for Spotlight; physical Ctrl+C unchanged)."

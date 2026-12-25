@@ -4,14 +4,16 @@ name: macKali Website CI
   push:
     branches: [ website ]
     paths:
-      - 'app/**'
+      - 'website-src/**'
       - 'website/**'
+      - 'wrangler.jsonc'
       - '.github/workflows/website.yml'
   pull_request:
     branches: [ website ]
     paths:
-      - 'app/**'
+      - 'website-src/**'
       - 'website/**'
+      - 'wrangler.jsonc'
       - '.github/workflows/website.yml'
 
 permissions:
@@ -31,7 +33,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: 'app/package-lock.json'
+          cache-dependency-path: 'website-src/package-lock.json'
 
       - name: Verify build script syntax
         run: |

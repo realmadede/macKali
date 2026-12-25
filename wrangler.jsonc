@@ -1,0 +1,8 @@
+{
+  "name": "mackali",
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "./website",
+    "not_found_handling": "404-page"
+  }
+}

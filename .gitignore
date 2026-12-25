@@ -1,6 +1,7 @@
 # Git Ignore for macKali (website branch)
 
 # Node dependencies and TypeScript build cache
+website-src/node_modules/
 app/node_modules/
 website/node_modules/
 website/dist/

@@ -1,9 +1,9 @@
-# Git Ignore for macKali
+# Git Ignore for macKali (website branch)
 
-# Website and release build output
-website/dist/
+# Node dependencies and TypeScript build cache
+app/node_modules/
 website/node_modules/
-website/public/assets/
+website/dist/
 *.tsbuildinfo
 dist/
 *.tar.gz

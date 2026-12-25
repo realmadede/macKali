@@ -4,11 +4,13 @@ name: macKali Website CI
   push:
     branches: [ website ]
     paths:
+      - 'app/**'
       - 'website/**'
       - '.github/workflows/website.yml'
   pull_request:
     branches: [ website ]
     paths:
+      - 'app/**'
       - 'website/**'
       - '.github/workflows/website.yml'
 
@@ -29,23 +31,23 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: 'website/package-lock.json'
+          cache-dependency-path: 'app/package-lock.json'
 
       - name: Verify build script syntax
         run: |
           chmod +x website/build.sh
           bash -n website/build.sh
 
-      - name: Build static website distribution (Vite + React + Glisse)
+      - name: Build static website (Vite + React + Glisse)
         run: |
           bash website/build.sh
 
-      - name: Validate distribution files
+      - name: Validate compiled website files
         run: |
           python3 - <<'PYEOF'
           import glob, os, sys
 
-          dist_dir = 'website/dist'
+          out_dir = 'website'
           required = [
               'index.html',
               '404.html',
@@ -62,22 +64,26 @@ jobs:
               'assets/mackali-settings.png',
           ]
           for rf in required:
-              p = os.path.join(dist_dir, rf)
+              p = os.path.join(out_dir, rf)
               if not os.path.isfile(p) or os.path.getsize(p) == 0:
                   print(f'ERROR: Missing or empty: {p}', file=sys.stderr)
                   sys.exit(1)
-          if not glob.glob(os.path.join(dist_dir, 'assets', '*.js')):
+          if not glob.glob(os.path.join(out_dir, 'assets', 'index-*.js')):
               print('ERROR: Missing compiled JS bundle', file=sys.stderr)
               sys.exit(1)
-          if not glob.glob(os.path.join(dist_dir, 'assets', '*.css')):
+          if not glob.glob(os.path.join(out_dir, 'assets', 'index-*.css')):
               print('ERROR: Missing compiled CSS bundle', file=sys.stderr)
               sys.exit(1)
-          print(f'All {len(required)} required distribution files + Vite bundles validated.')
+          html = open(os.path.join(out_dir, 'index.html')).read()
+          if '/src/main.tsx' in html:
+              print('ERROR: website/index.html is uncompiled', file=sys.stderr)
+              sys.exit(1)
+          print(f'All {len(required)} required static files + compiled Vite bundles validated.')
           PYEOF
 
       - name: Upload website artifact
         uses: actions/upload-artifact@v4
         with:
           name: mackali-static-website
-          path: website/dist/
+          path: website/
           retention-days: 7

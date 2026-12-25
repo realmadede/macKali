@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>macKali — macOS look and feel for Kali GNOME</title>
+  <meta name="description" content="Menu bar, Dynamic Island, Control Center, GlideDock, circular traffic lights, and a native GTK4 Settings app for Kali Linux GNOME. Rootless by default.">
+  <meta name="theme-color" content="#0b0c10">
+  <link rel="canonical" href="https://mackali.madede.workers.dev/">
+  <meta name="google-site-verification" content="googleba0b552605fc629e">
+
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mackali.madede.workers.dev/">
+  <meta property="og:title" content="macKali — macOS look and feel for Kali GNOME">
+  <meta property="og:description" content="Menu bar, Dynamic Island, Control Center, GlideDock, circular traffic lights, and a GTK4 Settings app for Kali Linux GNOME.">
+  <meta property="og:image" content="https://mackali.madede.workers.dev/assets/desktop-dark.png">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="macKali — macOS look and feel for Kali GNOME">
+  <meta name="twitter:description" content="Menu bar, Dynamic Island, Control Center, GlideDock, circular traffic lights, and a GTK4 Settings app for Kali Linux GNOME.">
+  <meta name="twitter:image" content="https://mackali.madede.workers.dev/assets/desktop-dark.png">
+
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('mackali-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

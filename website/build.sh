@@ -1,32 +1,33 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # macKali Website Static Build & Validation Engine (Vite + React + Glisse)
-# Compiles and validates the static distribution in website/dist/
+# Compiles app/ into static files in website/ for direct static hosting
 # ==============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DIST_DIR="$SCRIPT_DIR/dist"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+APP_DIR="$REPO_ROOT/app"
+OUT_DIR="$SCRIPT_DIR"
 
 echo "============================================================"
 echo "      macKali Liquid Glass Website Build (Vite + Glisse)    "
 echo "============================================================"
 
-cd "$SCRIPT_DIR"
+cd "$APP_DIR"
 
-# Ensure public static assets stay in sync with assets/
-mkdir -p "$SCRIPT_DIR/public/assets"
-cp -p "$SCRIPT_DIR/assets/"*.png "$SCRIPT_DIR/public/assets/"
-
-if [ ! -d "$SCRIPT_DIR/node_modules" ]; then
-  echo "[INFO] Installing npm dependencies..."
+if [ ! -d "$APP_DIR/node_modules" ]; then
+  echo "[INFO] Installing npm dependencies in app/..."
   npm ci --no-audit --no-fund
 fi
 
-echo "[INFO] Building static bundle into website/dist/..."
+# Remove stale hashed bundles before rebuilding
+rm -f "$OUT_DIR/assets/"index-*.js "$OUT_DIR/assets/"index-*.css
+
+echo "[INFO] Building static bundle from app/ into website/..."
 npm run build
 
-echo "[INFO] Validating distribution files..."
+echo "[INFO] Validating website distribution files..."
 REQUIRED_FILES=(
   "index.html"
   "404.html"
@@ -44,11 +45,16 @@ REQUIRED_FILES=(
 )
 
 for f in "${REQUIRED_FILES[@]}"; do
-  [ -s "$DIST_DIR/$f" ] || { echo "[FAIL] Missing or empty: $DIST_DIR/$f" >&2; exit 1; }
+  [ -s "$OUT_DIR/$f" ] || { echo "[FAIL] Missing or empty: $OUT_DIR/$f" >&2; exit 1; }
 done
 
-ls "$DIST_DIR/assets/"*.js >/dev/null 2>&1 || { echo "[FAIL] Missing compiled JS bundle in dist/assets/" >&2; exit 1; }
-ls "$DIST_DIR/assets/"*.css >/dev/null 2>&1 || { echo "[FAIL] Missing compiled CSS bundle in dist/assets/" >&2; exit 1; }
+ls "$OUT_DIR/assets/"index-*.js >/dev/null 2>&1 || { echo "[FAIL] Missing compiled JS bundle in website/assets/" >&2; exit 1; }
+ls "$OUT_DIR/assets/"index-*.css >/dev/null 2>&1 || { echo "[FAIL] Missing compiled CSS bundle in website/assets/" >&2; exit 1; }
 
-echo "[ OK ] Build succeeded ($(du -sh "$DIST_DIR" | awk '{print $1}'))"
+if grep -q '/src/main.tsx' "$OUT_DIR/index.html"; then
+  echo "[FAIL] website/index.html still references uncompiled /src/main.tsx" >&2
+  exit 1
+fi
+
+echo "[ OK ] Build succeeded (website/ ready for static deploy)"
 exit 0

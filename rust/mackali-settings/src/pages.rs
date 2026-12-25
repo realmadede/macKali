@@ -23,6 +23,7 @@ pub fn all() -> Vec<Page> {
         dock(shell.as_ref()),
         animations(shell.as_ref()),
         fonts_and_sounds(),
+        keyboard(),
         login_screen(),
         general(),
     ]
@@ -472,7 +473,7 @@ fn fonts_and_sounds() -> Page {
             let refs: Vec<&str> = themes.iter().map(String::as_str).collect();
             let row = adw::ComboRow::builder()
                 .title("Sound theme")
-                .subtitle("Select macOS when imported, or freedesktop")
+                .subtitle("macOS (if imported), macKali (bundled open sounds), or freedesktop")
                 .model(&gtk::StringList::new(&refs))
                 .build();
             if let Some(idx) = themes.iter().position(|t| t == current.as_str()) {
@@ -494,6 +495,81 @@ fn fonts_and_sounds() -> Page {
     }
 
     page("Fonts & Sounds", "preferences-desktop-font-symbolic", &[fonts, sounds])
+}
+
+// ---------------------------------------------------------------------------- Keyboard (⌘ shortcuts)
+
+fn keyboard() -> Page {
+    let g = group(
+        "macOS ⌘ Shortcuts (Opt-in)",
+        Some("Use Super as Cmd (⌘C, ⌘V, ⌘W, ⌘T, ⌘Q, ⌘Tab, ⌘Space for Spotlight) via keyd. Tapping Super still opens Overview, and physical Ctrl+C stays intact for Kali terminals."),
+    );
+
+    let has_keyd = desktop::keyd_installed();
+    let active = has_keyd && desktop::cmd_shortcuts_installed();
+    let script = desktop::find_script("scripts/providers/cmd-shortcuts-provider.sh");
+    let has_pkexec = glib::find_program_in_path("pkexec").is_some();
+
+    let toggle = adw::SwitchRow::builder()
+        .title("Super as ⌘ (Cmd)")
+        .subtitle(if !has_keyd {
+            "Needs keyd first: sudo apt install -y keyd"
+        } else if !has_pkexec {
+            "Use terminal: ./scripts/providers/cmd-shortcuts-provider.sh --install / --revert"
+        } else if active {
+            "Active via /etc/keyd/mackali-cmd.conf. Turn off to restore stock Kali shortcuts."
+        } else {
+            "Off (standard Kali shortcuts). Turn on to enable; asks for your password once."
+        })
+        .active(active)
+        .build();
+    toggle.set_sensitive(has_keyd && has_pkexec && script.is_some());
+
+    if let Some(script_path) = script {
+        let busy = std::rc::Rc::new(std::cell::Cell::new(false));
+        toggle.connect_active_notify(move |row| {
+            if busy.get() {
+                return;
+            }
+            let want_on = row.is_active();
+            if want_on == desktop::cmd_shortcuts_installed() {
+                return;
+            }
+            busy.set(true);
+            row.set_sensitive(false);
+            let row_c = row.clone();
+            let busy_c = busy.clone();
+            let flag = if want_on { "--install" } else { "--revert" };
+            desktop::run_script_async(
+                script_path.clone(),
+                vec![flag.to_string()],
+                vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
+                move |res| {
+                    let now_on = desktop::cmd_shortcuts_installed();
+                    row_c.set_active(now_on);
+                    row_c.set_subtitle(if now_on {
+                        "Active via /etc/keyd/mackali-cmd.conf. Turn off to restore stock Kali shortcuts."
+                    } else {
+                        "Off (standard Kali shortcuts). Turn on to enable; asks for your password once."
+                    });
+                    row_c.set_sensitive(true);
+                    busy_c.set(false);
+                    show_message(
+                        &row_c,
+                        if res.success {
+                            if now_on { "⌘ Shortcuts Enabled" } else { "⌘ Shortcuts Disabled" }
+                        } else {
+                            "⌘ Shortcuts Change Failed"
+                        },
+                        &res.text,
+                    );
+                },
+            );
+        });
+    }
+    g.add(&toggle);
+
+    page("Keyboard", "input-keyboard-symbolic", &[g])
 }
 
 // ---------------------------------------------------------------------------- Login Screen (GDM)
@@ -643,6 +719,35 @@ fn general() -> Page {
     }
     update_row.add_suffix(&update_btn);
     maint.add(&update_row);
+
+    // One-click self-update
+    let self_upd_row = adw::ActionRow::builder()
+        .title("Update macKali")
+        .subtitle("Downloads the latest verified release (or pulls main) and applies it")
+        .build();
+    let self_upd_btn = gtk::Button::builder()
+        .label("Update")
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    if let Some(script) = desktop::find_script("scripts/update.sh") {
+        self_upd_btn.connect_clicked(move |btn| {
+            btn.set_sensitive(false);
+            let btn = btn.clone();
+            desktop::run_script_async(script.clone(), vec!["--yes".to_string()], vec![], move |res| {
+                btn.set_sensitive(true);
+                show_message(
+                    &btn,
+                    if res.success { "Update Complete" } else { "Update Failed" },
+                    &res.text,
+                );
+            });
+        });
+    } else {
+        self_upd_btn.set_sensitive(false);
+    }
+    self_upd_row.add_suffix(&self_upd_btn);
+    maint.add(&self_upd_row);
 
     // Backup now
     let backup_row = adw::ActionRow::builder()

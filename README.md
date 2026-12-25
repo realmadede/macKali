@@ -23,8 +23,8 @@
   - **Clipboard Fallback**: If you disable the Dynamic Island, clipboard history (`Super+Shift+V`, memory-only, cleared on screen lock) automatically moves to a compact menu bar icon.
 - **Control Center, Notification Center & Spotlight**: Integrated `MacOs-CC-Gnome` with Control Center pinned to the far-right corner and Spotlight on `Alt+Space`.
 - **GlideDock, Blur & Animations**: Magnifying bottom dock (`GlideDock`, preserving your pinned Kali apps), frosted Blur My Shell with optional **Liquid Glass**, rounded corners on every window, and Magic Lamp minimize.
-- **macKali Settings App** (`mackali-settings`, Rust + GTK4/libadwaita): Live graphical settings for **Appearance**, **Menu Bar**, **Dynamic Island**, **Dock**, **Animations**, **Fonts & Sounds**, **Login Screen (GDM)**, and **General** (updates, backups, restore, uninstall), with multi-window (`New Window`) support in GlideDock.
-- **Apple Fonts & Optional Local Assets**: `apple-assets-provider.sh` downloads **SF Pro** and **SF Mono** directly from Apple onto your own machine at install time. Apple assets are never committed or shipped; users who have local macOS sounds, Tahoe wallpapers, or icons can import them with `--from DIR`.
+- **macKali Settings App** (`mackali-settings`, Rust + GTK4/libadwaita): Live graphical settings for **Appearance**, **Menu Bar**, **Dynamic Island**, **Dock**, **Animations**, **Fonts & Sounds**, **Keyboard (opt-in ⌘ shortcuts)**, **Login Screen (GDM)**, and **General** (update check, one-click update, backups, restore, uninstall), with multi-window (`New Window`) support in GlideDock.
+- **Apple Fonts & Open UI Sound Fallback**: `apple-assets-provider.sh` downloads **SF Pro** and **SF Mono** directly from Apple onto your own machine at install time, and installs macKali's own open-licensed subtle UI sound theme (`themes/sounds/macKali`) when local Apple sounds are not present. Apple assets are never committed or shipped; users who have local macOS sounds, wallpapers, or icons can import them with `--from DIR`.
 - **Quick Look & Opt-in Login Screen**: Checks for GNOME Sushi (`Space` to preview files in Files) and offers an opt-in MacTahoe GDM login screen (`--with gdm` or Settings → Login Screen) built as your user with a single elevation prompt and byte-for-byte revert.
 
 ---
@@ -112,6 +112,7 @@ Then **log out and back in once** so GNOME Shell loads the new v2 extensions (an
 ```bash
 ./install.sh --check          # Inspect Kali/GNOME version and extension compatibility
 ./install.sh --check-update   # Check GitHub Releases for a newer version
+./install.sh --update         # Verify SHA-256 and update macKali automatically
 ```
 
 ### 5. Apple Fonts & Optional Local Assets

@@ -134,6 +134,12 @@ if [ -x "$REPO_ROOT/scripts/providers/gdm-provider.sh" ] && \
   "$REPO_ROOT/scripts/providers/gdm-provider.sh" --revert || log_warn "Login screen not reverted; run: ./scripts/providers/gdm-provider.sh --revert"
 fi
 
+# 2.48 Remove optional macKali ⌘ shortcuts config if installed (asks for sudo once)
+if [ -x "$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh" ] && \
+   [ -f "${MACKALI_KEYD_DIR:-/etc/keyd}/mackali-cmd.conf" ]; then
+  "$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh" --revert || log_warn "⌘ shortcuts not reverted; run: ./scripts/providers/cmd-shortcuts-provider.sh --revert"
+fi
+
 # 2.5 Remove macKali wallpapers and tracked provider assets
 WALLPAPER_DIR="$HOME/.local/share/backgrounds/macKali"
 if [ -d "$WALLPAPER_DIR" ]; then

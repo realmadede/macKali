@@ -198,8 +198,9 @@ printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/mackalid-stub"
 chmod +x "$SANDBOX/mackalid-stub"
 export MACKALI_MACKALID_BIN="$SANDBOX/mackalid-stub"
 export MACKALI_SETTINGS_BIN="$SANDBOX/mackalid-stub"
-# Never inspect or touch the host's /usr/share/gnome-shell/gnome-shell-theme.gresource during uninstall tests
+# Never inspect or touch the host's GDM or keyd files during uninstall tests
 export MACKALI_GDM_GRESOURCE="$SANDBOX/no-gdm-on-host"
+export MACKALI_KEYD_DIR="$SANDBOX/no-keyd-on-host"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 
 echo "============================================================"
@@ -221,6 +222,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/backup.sh"
     "$REPO_ROOT/scripts/restore.sh"
     "$REPO_ROOT/scripts/uninstall.sh"
+    "$REPO_ROOT/scripts/update.sh"
     "$REPO_ROOT/scripts/lib/common.sh"
     "$REPO_ROOT/scripts/package-release.sh"
     "$REPO_ROOT/scripts/providers/wallpaper-provider.sh"
@@ -232,6 +234,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/logo-provider.sh"
     "$REPO_ROOT/scripts/providers/mackalid-provider.sh"
     "$REPO_ROOT/scripts/providers/gdm-provider.sh"
+    "$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -389,6 +392,78 @@ test_gdm_provider() {
   return $rc
 }
 run_test "v2: login screen provider builds as the user, backs up once, reverts byte for byte" test_gdm_provider
+
+# Self-updater: dry-run, up-to-date no-op, verified tarball extraction and SHA-256 tamper rejection
+test_self_updater() {
+  local d="$SANDBOX/updater" u="$REPO_ROOT/scripts/update.sh"
+  rm -rf "$d"; mkdir -p "$d/server" "$d/dest"
+  local cur_ver
+  cur_ver="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
+  # 1. Up to date: exits cleanly without touching anything
+  MACKALI_LATEST_RELEASE="$cur_ver" MACKALI_UPDATE_MODE=tarball "$u" --no-apply | grep -q "already up to date" || return 1
+  # 2. Dry run on a newer version writes nothing
+  MACKALI_LATEST_RELEASE="v9.9.0" MACKALI_UPDATE_MODE=tarball MACKALI_UPDATE_DIR="$d/dest" "$u" --dry-run --no-apply | grep -q "Would download" || return 1
+  [ ! -e "$d/dest/macKali-v9.9.0" ] || return 1
+  # 3. Valid archive + SHA256SUMS extracts cleanly
+  mkdir -p "$d/pkg/macKali-v9.9.0"
+  printf '#!/bin/sh\nexit 0\n' > "$d/pkg/macKali-v9.9.0/install.sh"
+  chmod +x "$d/pkg/macKali-v9.9.0/install.sh"
+  tar -czf "$d/server/macKali-v9.9.0.tar.gz" -C "$d/pkg" macKali-v9.9.0
+  (cd "$d/server" && sha256sum macKali-v9.9.0.tar.gz > SHA256SUMS)
+  MACKALI_LATEST_RELEASE="v9.9.0" MACKALI_UPDATE_MODE=tarball MACKALI_RELEASE_BASE_URL="file://$d/server" \
+    MACKALI_UPDATE_DIR="$d/dest" "$u" --no-apply >/dev/null || return 1
+  [ -x "$d/dest/macKali-v9.9.0/install.sh" ] || return 1
+  # 4. Tampered archive is rejected
+  printf 'corrupt' >> "$d/server/macKali-v9.9.0.tar.gz"
+  rm -rf "$d/dest/macKali-v9.9.0"
+  if MACKALI_LATEST_RELEASE="v9.9.0" MACKALI_UPDATE_MODE=tarball MACKALI_RELEASE_BASE_URL="file://$d/server" \
+     MACKALI_UPDATE_DIR="$d/dest" "$u" --no-apply >/dev/null 2>&1; then
+    echo "tampered release archive should have been rejected"
+    return 1
+  fi
+  [ ! -e "$d/dest/macKali-v9.9.0" ] || return 1
+  return 0
+}
+run_test "v2: self-updater (--update) checks version, verifies SHA-256 and rejects tampered archives" test_self_updater
+
+# Open-licensed UI sound theme fallback when no local Apple sounds exist
+test_open_sound_fallback() {
+  local h="$SANDBOX/open_sounds_home" p="$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
+  rm -rf "$h"; mkdir -p "$h"
+  HOME="$h" XDG_DATA_HOME="$h/.local/share" XDG_CONFIG_HOME="$h/.config" \
+    MACKALI_APPLE_ASSETS="$SANDBOX/no-apple-sounds-here" "$p" --install --sounds --no-download >/dev/null || return 1
+  [ -f "$h/.local/share/sounds/macKali/index.theme" ] || return 1
+  [ -f "$h/.local/share/sounds/macKali/stereo/bell.wav" ] || return 1
+  HOME="$h" XDG_DATA_HOME="$h/.local/share" XDG_CONFIG_HOME="$h/.config" \
+    "$p" --uninstall >/dev/null || return 1
+  [ ! -e "$h/.local/share/sounds/macKali" ] || return 1
+  return 0
+}
+run_test "v2: open-licensed macKali UI sound theme installs as fallback and uninstalls cleanly" test_open_sound_fallback
+
+# Opt-in Cmd shortcuts provider (keyd): writes only its own conf, preserves user configs, reverts cleanly
+test_cmd_shortcuts_provider() {
+  local d="$SANDBOX/keyd_test" p="$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh"
+  rm -rf "$d"; mkdir -p "$d/etc"
+  echo "# user config" > "$d/etc/user.conf"
+  printf '#!/bin/sh\nexit 0\n' > "$d/fake-keyd"; chmod +x "$d/fake-keyd"
+  (
+    set -e
+    export MACKALI_KEYD_DIR="$d/etc" MACKALI_SUDO="" MACKALI_KEYD_BIN="$d/fake-keyd" MACKALI_NO_SYSTEMD=1
+    "$p" --check | grep -q "off"
+    "$p" --install --dry-run >/dev/null
+    [ ! -e "$d/etc/mackali-cmd.conf" ]
+    "$p" --install >/dev/null
+    grep -q "macKali Cmd Shortcuts" "$d/etc/mackali-cmd.conf"
+    grep -q "space = A-space" "$d/etc/mackali-cmd.conf"
+    "$p" --check | grep -q "active"
+    "$p" --revert >/dev/null
+    [ ! -e "$d/etc/mackali-cmd.conf" ]
+    grep -q "# user config" "$d/etc/user.conf"
+    [ "$(jq -r '.components[] | select(.id=="cmd-shortcuts") | .default' "$REPO_ROOT/profiles/default.json")" = "false" ]
+  )
+}
+run_test "v2: opt-in Cmd shortcuts provider writes keyd config, keeps user configs and reverts cleanly" test_cmd_shortcuts_provider
 
 # Test 7: Appearance status and preview modes
 test_appearance_preview() {

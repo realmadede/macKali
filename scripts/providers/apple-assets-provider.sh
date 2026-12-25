@@ -21,6 +21,9 @@ MANIFEST_FILE="$STATE_DIR/file-manifest.json"
 FONT_DIR="$DATA_HOME/fonts/macKali"
 SOUND_THEME_NAME="macOS"
 SOUND_DIR="$DATA_HOME/sounds/$SOUND_THEME_NAME"
+OPEN_SOUND_THEME_NAME="macKali"
+OPEN_SOUND_DIR="$DATA_HOME/sounds/$OPEN_SOUND_THEME_NAME"
+BUNDLED_OPEN_SOUNDS="$REPO_ROOT/themes/sounds/$OPEN_SOUND_THEME_NAME"
 WALLPAPER_DIR="$DATA_HOME/backgrounds/macKali/apple"
 
 APPLE_FONT_URL_BASE="https://devimages-cdn.apple.com/design/resources/download"
@@ -245,10 +248,24 @@ install_fonts() {
   fi
 }
 
+install_open_sounds() {
+  [ -f "$BUNDLED_OPEN_SOUNDS/index.theme" ] || return 0
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would install open-licensed '$OPEN_SOUND_THEME_NAME' sound theme into $OPEN_SOUND_DIR"
+    return 0
+  fi
+  mkdir -p "$OPEN_SOUND_DIR/stereo"
+  cp -p "$BUNDLED_OPEN_SOUNDS/index.theme" "$OPEN_SOUND_DIR/index.theme"
+  cp -p "$BUNDLED_OPEN_SOUNDS/stereo/"*.wav "$OPEN_SOUND_DIR/stereo/" 2>/dev/null || true
+  track_installed_dir "$OPEN_SOUND_DIR"
+  log_success "Installed open-licensed '$OPEN_SOUND_THEME_NAME' UI sound theme in $OPEN_SOUND_DIR"
+}
+
 install_sounds() {
   local src="$SOURCE_DIR/sounds" entry name file found=0 missing=0
   if [ ! -d "$src" ]; then
-    log_warn "No sounds folder at $src; skipping the macOS sound theme."
+    log_info "No local Apple sounds folder at $src; installing open-licensed '$OPEN_SOUND_THEME_NAME' UI sound theme."
+    install_open_sounds
     return 0
   fi
 
@@ -309,7 +326,7 @@ install_wallpapers() {
 
 uninstall_assets() {
   local d
-  for d in "$FONT_DIR" "$SOUND_DIR" "$WALLPAPER_DIR"; do
+  for d in "$FONT_DIR" "$SOUND_DIR" "$OPEN_SOUND_DIR" "$WALLPAPER_DIR"; do
     if [ -d "$d" ]; then
       if [ "$DRY_RUN" = true ]; then
         log_info "[DRY-RUN] Would remove $d"
@@ -322,9 +339,13 @@ uninstall_assets() {
   done
   if [ "$DRY_RUN" = false ]; then
     rmdir "$DATA_HOME/backgrounds/macKali" 2>/dev/null || true
-    if has_cmd gsettings && [ "$(gsettings get org.gnome.desktop.sound theme-name 2>/dev/null)" = "'$SOUND_THEME_NAME'" ]; then
-      gsettings reset org.gnome.desktop.sound theme-name 2>/dev/null || true
-      log_info "Sound theme reset to the system default."
+    if has_cmd gsettings; then
+      local cur_snd
+      cur_snd="$(gsettings get org.gnome.desktop.sound theme-name 2>/dev/null || true)"
+      if [ "$cur_snd" = "'$SOUND_THEME_NAME'" ] || [ "$cur_snd" = "'$OPEN_SOUND_THEME_NAME'" ]; then
+        gsettings reset org.gnome.desktop.sound theme-name 2>/dev/null || true
+        log_info "Sound theme reset to the system default."
+      fi
     fi
     if has_cmd fc-cache; then
       fc-cache -f >/dev/null 2>&1 || true

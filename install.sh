@@ -19,6 +19,10 @@ case "$1" in
     check_for_updates 6 "check" "$@"
     exit 0
     ;;
+  --update)
+    shift
+    exec "$SCRIPT_DIR/scripts/update.sh" "$@"
+    ;;
   --check|--profile|--with|--without|--with-liquid-glass|--no-extensions|--cursors-only|--preset|--dry-run|--backup|--no-backup|--appearance|--no-appearance|--traffic-lights|--no-traffic-lights|--wallpaper|--mode|--extensions|--dock-only|--with-magic-lamp|--with-wobbly|--with-cube|--no-update-check)
     exec "$SCRIPT_DIR/scripts/install.sh" "$@"
     ;;
@@ -46,6 +50,7 @@ case "$1" in
     echo "  $0 --mode <dark|light>   Start in dark (default) or light mode"
     echo "  $0 --check               Check system and GNOME extension compatibility"
     echo "  $0 --check-update        Check official GitHub releases for newer version"
+    echo "  $0 --update              Download, verify SHA-256, and update macKali"
     echo "  $0 --no-update-check     Skip online release update check"
     echo "  $0 --backup              Create desktop backup before installing (default)"
     echo "  $0 --no-backup           Skip automatic desktop backup before installing"

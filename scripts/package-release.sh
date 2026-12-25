@@ -160,12 +160,13 @@ for tool in mackalid mackali-settings; do
   fi
 done
 
-# Themes (Wallpapers, Cursors, GTK, Qt)
-mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" "$STAGE_DIR/themes/qt"
+# Themes (Wallpapers, Cursors, GTK, Qt, Sounds)
+mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" "$STAGE_DIR/themes/qt" "$STAGE_DIR/themes/sounds"
 cp -p "$REPO_ROOT/themes/wallpapers/"*.png "$STAGE_DIR/themes/wallpapers/"
 cp -rp "$REPO_ROOT/themes/cursors/"* "$STAGE_DIR/themes/cursors/"
 cp -rp "$REPO_ROOT/themes/gtk/"* "$STAGE_DIR/themes/gtk/" 2>/dev/null || true
 cp -rp "$REPO_ROOT/themes/qt/"* "$STAGE_DIR/themes/qt/" 2>/dev/null || true
+cp -rp "$REPO_ROOT/themes/sounds/"* "$STAGE_DIR/themes/sounds/" 2>/dev/null || true
 
 # Assets & Documentation
 mkdir -p "$STAGE_DIR/assets" "$STAGE_DIR/docs"
@@ -268,6 +269,7 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/backup.sh"
     "scripts/restore.sh"
     "scripts/uninstall.sh"
+    "scripts/update.sh"
     "scripts/extensions-manager.sh"
     "scripts/lib/common.sh"
     "scripts/providers/gtk-provider.sh"
@@ -275,12 +277,14 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/providers/mactahoe-provider.sh"
     "scripts/providers/mackalid-provider.sh"
     "scripts/providers/gdm-provider.sh"
+    "scripts/providers/cmd-shortcuts-provider.sh"
     "scripts/providers/apple-assets-provider.sh"
     "scripts/providers/logo-provider.sh"
     "profiles/default.json"
     "themes/wallpapers/macOS-macKali-Light.png"
     "themes/wallpapers/macOS-macKali-Dark.png"
     "themes/cursors/install.sh"
+    "themes/sounds/macKali/index.theme"
     "extensions/manifests/dash-to-dock.json"
     "extensions/manifests/glidedock.json"
     "extensions/manifests/mackali-shell.json"
@@ -338,8 +342,10 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/appearance.sh"
     "scripts/restore.sh"
     "scripts/uninstall.sh"
+    "scripts/update.sh"
     "scripts/extensions-manager.sh"
     "scripts/providers/gdm-provider.sh"
+    "scripts/providers/cmd-shortcuts-provider.sh"
     "scripts/providers/mactahoe-provider.sh"
     "scripts/providers/mackalid-provider.sh"
     "themes/cursors/install.sh"

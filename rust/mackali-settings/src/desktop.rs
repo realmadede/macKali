@@ -359,8 +359,9 @@ pub fn available_sound_themes(current: &str) -> Vec<String> {
     found.sort_by(|a, b| {
         let rank = |s: &str| match s {
             "macOS" => 0,
-            "freedesktop" => 1,
-            _ => 2,
+            "macKali" => 1,
+            "freedesktop" => 2,
+            _ => 3,
         };
         rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
     });
@@ -393,6 +394,18 @@ pub fn mactahoe_shell_installed() -> bool {
     glib::user_data_dir()
         .join("themes/MacTahoe-Dark/gnome-shell/gnome-shell.css")
         .is_file()
+}
+
+pub fn keyd_installed() -> bool {
+    glib::find_program_in_path("keyd").is_some()
+        || Path::new("/usr/bin/keyd").is_file()
+        || Path::new("/usr/local/bin/keyd").is_file()
+}
+
+pub fn cmd_shortcuts_installed() -> bool {
+    std::fs::read_to_string("/etc/keyd/mackali-cmd.conf")
+        .map(|c| c.contains("macKali Cmd Shortcuts"))
+        .unwrap_or(false)
 }
 
 /// Locate the macKali checkout/release directory from ~/.config/macKali/install-root.

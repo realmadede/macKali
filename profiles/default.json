@@ -14,6 +14,7 @@
     { "id": "rounded-corners", "kind": "extension", "uuid": "rounded-window-corners@fxgn", "default": true, "config": "config/rounded/rounded-corners.dconf", "summary": "Rounded corners on every window, maximized ones too (as on macOS)" },
     { "id": "quick-look", "kind": "check", "default": true, "summary": "Quick Look: press Space in Files to preview (GNOME Sushi, checked only)" },
     { "id": "gdm", "kind": "root", "default": false, "summary": "Login screen: MacTahoe look with the macKali night wallpaper (asks for sudo once; revert with gdm-provider.sh --revert)" },
+    { "id": "cmd-shortcuts", "kind": "root", "default": false, "summary": "⌘ shortcuts: Super acts as Cmd (⌘C/V/W/Q/Space) via keyd while physical Ctrl+C stays intact (asks for sudo once)" },
     { "id": "magic-lamp", "kind": "extension", "uuid": "compiz-alike-magic-lamp-effect@hermes83.github.com", "default": true, "config": "config/animations/magic-lamp.dconf", "summary": "Genie minimize animation" },
     { "id": "wobbly", "kind": "extension", "uuid": "compiz-windows-effect@hermes83.github.com", "default": false, "config": "config/animations/compiz-windows.dconf", "summary": "Wobbly windows (not a macOS behaviour)" },
     { "id": "cube", "kind": "extension", "uuid": "desktop-cube@schneegans.github.com", "default": false, "config": "config/animations/desktop-cube.dconf", "summary": "3D desktop cube (not a macOS behaviour)" }

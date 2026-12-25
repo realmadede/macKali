@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=macKali
+Comment=Original open-licensed subtle desktop UI sounds for macKali
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

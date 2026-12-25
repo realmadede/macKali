@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **One-command updater (`./install.sh --update`, `scripts/update.sh`)**: Checks GitHub Releases, verifies `SHA256SUMS` (or fast-forwards a clean Git checkout), and applies the new version cleanly; also available in **macKali Settings → General**.
+- **Open-licensed macKali UI sound theme (`themes/sounds/macKali/`)**: 16 subtle, original synthesized desktop UI sounds (bell, notifications, timer complete, screenshot shutter, trash, volume pop, device connect/disconnect) installed automatically as the fallback when local Apple sounds are not provided.
+- **Opt-in macOS ⌘ shortcuts (`scripts/providers/cmd-shortcuts-provider.sh`, `--with cmd-shortcuts`)**: Uses Kali's official `keyd` daemon so holding Super acts as `⌘` (`⌘C/V/W/T/Q`, `⌘Tab`, `⌘Space` for Spotlight) while tapping Super keeps GNOME Overview and physical `Ctrl+C` remains untouched in Kali terminals. Toggleable in **macKali Settings → Keyboard**.
+
 ---
 
 ## [2.0.0] - 2026-12-25

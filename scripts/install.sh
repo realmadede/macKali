@@ -58,6 +58,10 @@ while [[ $# -gt 0 ]]; do
       ACTION="check_update"
       shift
       ;;
+    --update)
+      shift
+      exec "$SCRIPT_DIR/update.sh" "$@"
+      ;;
     --no-update-check)
       CHECK_UPDATES=false
       shift
@@ -158,6 +162,7 @@ while [[ $# -gt 0 ]]; do
       echo "  -i, --interactive      Run interactive terminal customization wizard (TUI)"
       echo "      --check            Run environment and GNOME compatibility checks"
       echo "      --check-update     Check official GitHub releases for newer version"
+      echo "      --update           Download, verify SHA-256, and update macKali"
       echo "      --no-update-check  Disable automatic online release update checks"
       echo "      --profile NAME     Install profile [default: default]"
       echo "      --with ID          Turn a component on (e.g. liquid-glass, wobbly, cube)"
@@ -397,6 +402,15 @@ if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK
   GDM_CMD=("$SCRIPT_DIR/providers/gdm-provider.sh" "--install")
   [ "$DRY_RUN" = true ] && GDM_CMD+=("--dry-run")
   "${GDM_CMD[@]}" || log_warn "Login screen skipped; the rest of macKali is installed."
+fi
+
+# 7. ⌘ shortcuts (opt-in): Super acts as Cmd via keyd; physical Ctrl+C stays intact
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on cmd-shortcuts; then
+  echo ""
+  log_step "Enabling macKali ⌘ shortcuts (asks for your password once)..."
+  CMD_SC=("$SCRIPT_DIR/providers/cmd-shortcuts-provider.sh" "--install")
+  [ "$DRY_RUN" = true ] && CMD_SC+=("--dry-run")
+  "${CMD_SC[@]}" || log_warn "⌘ shortcuts skipped; the rest of macKali is installed."
 fi
 
 echo ""

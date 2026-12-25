@@ -1002,6 +1002,9 @@ if [ -n "$REQ_SOUND_THEME" ]; then
   if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/sounds/$REQ_SOUND_THEME/index.theme" ] || [ -f "/usr/share/sounds/$REQ_SOUND_THEME/index.theme" ]; then
     gsettings set org.gnome.desktop.sound theme-name "$REQ_SOUND_THEME" 2>/dev/null || true
     log_success "Set sound theme: $REQ_SOUND_THEME"
+  elif [ "$REQ_SOUND_THEME" = "macOS" ] && [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/sounds/macKali/index.theme" ]; then
+    gsettings set org.gnome.desktop.sound theme-name "macKali" 2>/dev/null || true
+    log_success "Set open-licensed fallback sound theme: macKali"
   else
     log_warn "Sound theme '$REQ_SOUND_THEME' is not installed; keeping current sounds."
   fi

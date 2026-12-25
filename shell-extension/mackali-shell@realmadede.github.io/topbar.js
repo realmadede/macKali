@@ -312,3 +312,144 @@ export class BlurThemeSync {
         this._iface = null;
     }
 }
+
+// Control Center's compact 24px bar inflates the Wi-Fi glyph to 105% (22x15) with
+// clip_to_allocation=true, slicing the top pixel of the outer Wi-Fi arc, and stretches
+// the battery capsule to 31x12 (2.55x). Re-tuning both glyphs at PRIORITY_LOW after
+// Control Center's adaptive sizing pass keeps Wi-Fi unclipped and proportional to
+// Spotlight/Control Center, and trims the battery capsule to a sleek macOS ratio.
+const CC_WIFI_ROLE = `${CC_ROLE}-wifi`;
+const CC_BATTERY_ROLE = `${CC_ROLE}-battery`;
+
+const WIFI_BOX_W = 18;
+const WIFI_BOX_H = 13;
+const WIFI_ICON_SIZE = 21;
+
+const BATTERY_BOX_W = 24;
+const BATTERY_BOX_H = 10;
+const BATTERY_ICON_SIZE = 28;
+
+export class PanelGlyphTuner {
+    constructor() {
+        this._box = Main.panel._rightBox;
+        this._tuning = false;
+        this._idle = 0;
+        this._timer = 0;
+        this._watchedGlyphs = new Map();
+        this._boxIds = [
+            this._box.connect('child-added', () => this._schedule()),
+            this._box.connect('child-removed', () => this._schedule()),
+        ];
+        this._panelIds = [
+            Main.panel.connect('notify::height', () => this._schedule()),
+            Main.panel.connect('style-changed', () => this._schedule()),
+        ];
+        this._modeId = Main.sessionMode.connect('updated', () => this._schedule());
+        this._schedule();
+    }
+
+    _isCompact() {
+        return Main.panel.has_style_class_name('macos-cc-panel') ||
+            (Main.panel.height > 0 && Main.panel.height <= 28);
+    }
+
+    _watchGlyph(glyph) {
+        if (!glyph || this._watchedGlyphs.has(glyph))
+            return;
+        const ids = [
+            glyph.connect('notify::allocation', () => {
+                if (!this._tuning)
+                    this._scheduleImmediate();
+            }),
+            glyph.connect('destroy', () => this._watchedGlyphs.delete(glyph)),
+        ];
+        this._watchedGlyphs.set(glyph, ids);
+    }
+
+    _scheduleImmediate() {
+        if (this._idle)
+            return;
+        this._idle = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            this._idle = 0;
+            this._apply();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _schedule() {
+        this._scheduleImmediate();
+        if (this._timer)
+            return;
+        this._timer = GLib.timeout_add(GLib.PRIORITY_LOW, 300, () => {
+            this._timer = 0;
+            this._apply();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _apply() {
+        if (this._tuning || Main.sessionMode.isLocked || !this._isCompact())
+            return;
+        this._tuning = true;
+        try {
+            const wifi = Main.panel.statusArea[CC_WIFI_ROLE];
+            if (wifi && typeof wifi.setGlyphSize === 'function') {
+                const glyph = wifi._glyph;
+                if (glyph) {
+                    this._watchGlyph(glyph);
+                    if (glyph.clip_to_allocation)
+                        glyph.clip_to_allocation = false;
+                    if (glyph._boxWidth !== WIFI_BOX_W || glyph._boxHeight !== WIFI_BOX_H ||
+                        glyph._iconSize !== WIFI_ICON_SIZE) {
+                        wifi.setGlyphSize(WIFI_BOX_W, WIFI_BOX_H, WIFI_ICON_SIZE);
+                    }
+                }
+            }
+
+            const battery = Main.panel.statusArea[CC_BATTERY_ROLE];
+            if (battery && typeof battery.setGlyphSize === 'function') {
+                const glyph = battery._glyph;
+                if (glyph) {
+                    this._watchGlyph(glyph);
+                    if (glyph._boxWidth !== BATTERY_BOX_W || glyph._boxHeight !== BATTERY_BOX_H ||
+                        glyph._iconSize !== BATTERY_ICON_SIZE) {
+                        battery.setGlyphSize(BATTERY_BOX_W, BATTERY_BOX_H, BATTERY_ICON_SIZE);
+                    }
+                }
+            }
+        } finally {
+            this._tuning = false;
+        }
+    }
+
+    destroy() {
+        if (this._idle)
+            GLib.source_remove(this._idle);
+        if (this._timer)
+            GLib.source_remove(this._timer);
+        this._idle = 0;
+        this._timer = 0;
+        for (const id of this._boxIds)
+            this._box.disconnect(id);
+        this._boxIds = [];
+        for (const id of this._panelIds)
+            Main.panel.disconnect(id);
+        this._panelIds = [];
+        for (const [glyph, ids] of this._watchedGlyphs) {
+            for (const id of ids) {
+                try {
+                    glyph.disconnect(id);
+                } catch {}
+            }
+        }
+        this._watchedGlyphs.clear();
+        Main.sessionMode.disconnect(this._modeId);
+        // Restore Wi-Fi glyph clipping default
+        const wifi = Main.panel.statusArea[CC_WIFI_ROLE];
+        if (wifi?._glyph) {
+            try {
+                wifi._glyph.clip_to_allocation = true;
+            } catch {}
+        }
+    }
+}

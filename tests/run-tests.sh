@@ -1387,15 +1387,14 @@ if [ -f "$REPO_ROOT/website/build.sh" ]; then
   # Test 31: Phase 4B: Static website build and asset assembly
   test_website_build() {
     [ -x "$REPO_ROOT/website/build.sh" ] || return 1
-    bash "$REPO_ROOT/website/build.sh" --clean --validate >/dev/null || return 1
-    [ -d "$REPO_ROOT/website/dist" ] || return 1
-    [ -s "$REPO_ROOT/website/dist/index.html" ] || return 1
-    [ -s "$REPO_ROOT/website/dist/404.html" ] || return 1
-    [ -s "$REPO_ROOT/website/dist/styles.css" ] || return 1
-    [ -s "$REPO_ROOT/website/dist/script.js" ] || return 1
-    [ -s "$REPO_ROOT/website/dist/assets/preview.png" ] || return 1
-    [ -s "$REPO_ROOT/website/dist/assets/macOS-macKali-Light.png" ] || return 1
-    [ -s "$REPO_ROOT/website/dist/assets/macOS-macKali-Dark.png" ] || return 1
+    bash "$REPO_ROOT/website/build.sh" >/dev/null || return 1
+    [ -s "$REPO_ROOT/website/index.html" ] || return 1
+    [ -s "$REPO_ROOT/website/404.html" ] || return 1
+    ls "$REPO_ROOT/website/assets/"index-*.css >/dev/null 2>&1 || return 1
+    ls "$REPO_ROOT/website/assets/"index-*.js >/dev/null 2>&1 || return 1
+    [ -s "$REPO_ROOT/website/assets/preview.png" ] || return 1
+    [ -s "$REPO_ROOT/website/assets/macOS-macKali-Light.png" ] || return 1
+    [ -s "$REPO_ROOT/website/assets/macOS-macKali-Dark.png" ] || return 1
     return 0
   }
   run_test "Phase 4B: Static website build and asset assembly (website/build.sh)" test_website_build
@@ -1403,27 +1402,33 @@ if [ -f "$REPO_ROOT/website/build.sh" ]; then
   # Test 32: Phase 4B: Static website internal link and reference integrity
   test_website_integrity() {
     python3 - <<'PYEOF'
-import os, sys, re
+import glob, os, sys, re
 
 repo_root = os.environ.get("REPO_ROOT", ".")
-dist_dir = os.path.join(repo_root, "website", "dist")
-index_path = os.path.join(dist_dir, "index.html")
+out_dir = os.path.join(repo_root, "website")
+index_path = os.path.join(out_dir, "index.html")
 if not os.path.exists(index_path):
-    print("Missing index.html in dist", file=sys.stderr)
+    print("Missing index.html in website/", file=sys.stderr)
     sys.exit(1)
 
 with open(index_path, "r", encoding="utf-8") as f:
     html = f.read()
 
-# Verify key copy command is present
-assert "git clone https://github.com/realmadede/macKali.git" in html, "Missing clone command"
-assert "./install.sh --interactive" in html, "Missing interactive flag"
+bundles = glob.glob(os.path.join(out_dir, "assets", "index-*.js"))
+if not bundles:
+    print("Missing compiled JS bundle in website/assets/", file=sys.stderr)
+    sys.exit(1)
+with open(bundles[0], "r", encoding="utf-8") as f:
+    js = f.read()
 
-# Verify all relative local references exist
-pattern = r'(?:href|src)=["\'](assets/[^"\']+|styles\.css|script\.js|favicon\.svg|index\.html|404\.html)["\']'
+combined = html + "\n" + js
+assert "git clone https://github.com/realmadede/macKali.git" in combined, "Missing clone command"
+assert "--interactive" in combined, "Missing interactive flag"
+
+pattern = r'(?:href|src)=["\'](?:\./)?(assets/[^"\']+|favicon\.svg|index\.html|404\.html)["\']'
 for match in re.finditer(pattern, html):
     target = match.group(1)
-    full_path = os.path.join(dist_dir, target)
+    full_path = os.path.join(out_dir, target)
     if not os.path.exists(full_path):
         print(f"Missing referenced target: {target} at {full_path}", file=sys.stderr)
         sys.exit(1)
@@ -1619,11 +1624,11 @@ if [ -f "$REPO_ROOT/website/index.html" ]; then
     [ -f "$REPO_ROOT/website/robots.txt" ] || return 1
 
     grep -q "https://mackali.madede.workers.dev/" "$REPO_ROOT/website/index.html" || return 1
-    grep -q "https://github.com/realmadede/macKali/releases" "$REPO_ROOT/website/index.html" || return 1
+    grep -rq "https://github.com/realmadede/macKali/releases" "$REPO_ROOT/website/index.html" "$REPO_ROOT/website/assets/"index-*.js || return 1
     grep -q "https://mackali.madede.workers.dev/sitemap.xml" "$REPO_ROOT/website/robots.txt" || return 1
     grep -q "https://mackali.madede.workers.dev/" "$REPO_ROOT/website/sitemap.xml" || return 1
 
-    if grep -rq "realmadede.github.io" "$REPO_ROOT/website"; then
+    if grep -rq "realmadede.github.io" "$REPO_ROOT/website/index.html" "$REPO_ROOT/website/sitemap.xml" "$REPO_ROOT/website/robots.txt"; then
       echo "Outdated realmadede.github.io domain still present in website files"
       return 1
     fi

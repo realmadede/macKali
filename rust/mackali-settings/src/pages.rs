@@ -31,12 +31,8 @@ pub fn all() -> Vec<Page> {
 
 // ---------------------------------------------------------------------------- row helpers
 
-fn group(title: &str, description: Option<&str>) -> adw::PreferencesGroup {
-    let g = adw::PreferencesGroup::builder().title(title).build();
-    if let Some(d) = description {
-        g.set_description(Some(d));
-    }
-    g
+fn group(title: &str) -> adw::PreferencesGroup {
+    adw::PreferencesGroup::builder().title(title).build()
 }
 
 fn page(title: &'static str, icon: &'static str, groups: &[adw::PreferencesGroup]) -> Page {
@@ -47,8 +43,12 @@ fn page(title: &'static str, icon: &'static str, groups: &[adw::PreferencesGroup
     Page { title, icon, widget }
 }
 
-fn switch(settings: &gio::Settings, key: &str, title: &str, subtitle: &str) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).build();
+fn switch(settings: &gio::Settings, key: &str, title: &str, subtitle: Option<&str>) -> adw::SwitchRow {
+    let mut b = adw::SwitchRow::builder().title(title);
+    if let Some(sub) = subtitle {
+        b = b.subtitle(sub);
+    }
+    let row = b.build();
     settings.bind(key, &row, "active").build();
     row
 }
@@ -66,11 +66,20 @@ fn show_message(anchor: &impl IsA<gtk::Widget>, heading: &str, body: &str) {
 }
 
 /// On/off row for a whole GNOME Shell extension.
-fn extension_switch(shell: Option<&gio::Settings>, uuid: &str, title: &str, subtitle: &str) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).build();
+fn extension_switch(
+    shell: Option<&gio::Settings>,
+    uuid: &str,
+    title: &str,
+    subtitle: Option<&str>,
+) -> adw::SwitchRow {
+    let mut b = adw::SwitchRow::builder().title(title);
+    if let Some(sub) = subtitle {
+        b = b.subtitle(sub);
+    }
+    let row = b.build();
     let Some(shell) = shell.filter(|_| ext::installed(uuid)) else {
         row.set_sensitive(false);
-        row.set_subtitle("Not installed. Run the macKali installer to add it.");
+        row.set_subtitle("Not installed");
         return row;
     };
     row.set_active(ext::is_enabled(shell, uuid));
@@ -91,8 +100,8 @@ fn extension_switch(shell: Option<&gio::Settings>, uuid: &str, title: &str, subt
 }
 
 /// Row with a button that opens an extension's own preferences.
-fn prefs_row(uuid: &'static str, title: &str, subtitle: &str) -> adw::ActionRow {
-    let row = adw::ActionRow::builder().title(title).subtitle(subtitle).build();
+fn prefs_row(uuid: &'static str, title: &str) -> adw::ActionRow {
+    let row = adw::ActionRow::builder().title(title).build();
     let button = gtk::Button::builder()
         .icon_name("go-next-symbolic")
         .valign(gtk::Align::Center)
@@ -113,7 +122,7 @@ const PLAIN: &str = "pipeline_default";
 const GLASS_PARTS: [&str; 4] = ["panel", "overview", "appfolder", "popup"];
 
 fn appearance(shell: Option<&gio::Settings>) -> Page {
-    let look = group("Appearance", Some("Themes, icons and wallpaper follow light or dark automatically."));
+    let look = group("Appearance");
 
     let iface = ext::system_settings("org.gnome.desktop.interface");
     if let Some(ref iface) = iface {
@@ -144,13 +153,11 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         }
         look.add(&style);
 
-        // Theme family switcher (MacTahoe / WhiteSur) when installed
         let families = desktop::installed_theme_families();
         if !families.is_empty() {
             let labels: Vec<&str> = families.iter().map(|f| f.label()).collect();
             let theme_row = adw::ComboRow::builder()
                 .title("Theme family")
-                .subtitle("GTK and GNOME Shell theme paired with light and dark mode")
                 .model(&gtk::StringList::new(&labels))
                 .build();
             if let Some(cur) = desktop::detect_theme_family(&iface.string("gtk-theme")) {
@@ -167,10 +174,9 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
             look.add(&theme_row);
         }
 
-        // One-click GTK4 / libadwaita CSS toggle (safety escape hatch after GNOME updates)
         let libadw = adw::SwitchRow::builder()
-            .title("GTK4 / libadwaita theming")
-            .subtitle("Apply MacTahoe styling to modern GTK4 apps (reopen apps to see changes)")
+            .title("GTK4 apps")
+            .subtitle("Applies to newly opened apps")
             .build();
         if desktop::libadwaita_assets_installed() {
             libadw.set_active(desktop::gtk4_libadwaita_is_enabled());
@@ -181,14 +187,14 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
             });
         } else {
             libadw.set_sensitive(false);
-            libadw.set_subtitle("MacTahoe libadwaita files are not installed.");
+            libadw.set_subtitle("Not installed");
         }
         look.add(&libadw);
     }
 
     let glass = adw::SwitchRow::builder()
         .title("Liquid Glass")
-        .subtitle("Refractive glass for the menu bar, overview and menus (uses more GPU)")
+        .subtitle("Higher GPU usage")
         .build();
     let parts: Vec<gio::Settings> = GLASS_PARTS
         .iter()
@@ -215,7 +221,7 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         });
     } else {
         glass.set_sensitive(false);
-        glass.set_subtitle("Needs Blur My Shell, which the macKali installer adds.");
+        glass.set_subtitle("Requires Blur My Shell");
     }
     look.add(&glass);
 
@@ -225,7 +231,6 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
             let names: Vec<&str> = pairs.iter().map(|p| p.name).collect();
             let wallpaper = adw::ComboRow::builder()
                 .title("Wallpaper")
-                .subtitle("Each wallpaper has a day and a night picture")
                 .model(&gtk::StringList::new(&names))
                 .build();
             let current = background.string("picture-uri");
@@ -241,11 +246,10 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         }
     }
 
-    let windows = group("Windows", None);
+    let windows = group("Windows");
     if let Some(wm) = ext::system_settings("org.gnome.desktop.wm.preferences") {
         let side = adw::ComboRow::builder()
             .title("Window buttons")
-            .subtitle("Close, minimise and maximise: top left like macOS, or top right")
             .model(&gtk::StringList::new(&["Left", "Right"]))
             .build();
         let sync = {
@@ -262,8 +266,8 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         side.connect_selected_notify(move |row| desktop::set_buttons_side(&wm, row.selected() == 0));
         windows.add(&side);
     }
-    windows.add(&extension_switch(shell, "rounded-window-corners@fxgn", "Rounded corners", "macOS-style rounded corners on every window"));
-    windows.add(&extension_switch(shell, BLUR_UUID, "Blur", "Frosted menu bar, overview and dock"));
+    windows.add(&extension_switch(shell, "rounded-window-corners@fxgn", "Rounded corners", None));
+    windows.add(&extension_switch(shell, BLUR_UUID, "Blur", Some("Menu bar, overview, and dock")));
     windows.add(&see_through_row());
 
     page("Appearance", "preferences-desktop-appearance-symbolic", &[look, windows])
@@ -273,11 +277,11 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
 fn see_through_row() -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
         .title("See-through windows")
-        .subtitle("App windows let the wallpaper show through, blurred")
+        .subtitle("Translucent window backgrounds")
         .build();
     let Some(apps) = ext::settings(BLUR_UUID, "org.gnome.shell.extensions.blur-my-shell.applications") else {
         row.set_sensitive(false);
-        row.set_subtitle("Needs Blur My Shell, which the macKali installer adds.");
+        row.set_subtitle("Requires Blur My Shell");
         return row;
     };
     let on = |s: &gio::Settings| s.boolean("blur") && s.boolean("enable-all");
@@ -304,24 +308,24 @@ fn see_through_row() -> adw::SwitchRow {
 // ---------------------------------------------------------------------------- Menu bar
 
 fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> Page {
-    let bar = group("Menu Bar", Some("The logo menu and the name of the app you are using, at the top left."));
+    let bar = group("Menu Bar");
     match mackali {
         Some(s) => {
-            bar.add(&switch(s, "show-logo-menu", "Logo menu", "About, System Settings, Force Quit, Sleep, Restart, Shut Down"));
-            bar.add(&switch(s, "show-app-menu", "App name", "Bold name of the focused app, with New Window, Hide and Quit"));
-            bar.add(&switch(s, "hide-activities", "Hide Activities", "Remove GNOME's Activities button"));
-            bar.add(&switch(s, "menu-bar-autohide", "Automatically hide and show the menu bar", "It slides away; touch the top of the screen to bring it back"));
-            bar.add(&switch(s, "cc-icon-last", "Control Center icon after the clock", "Off: just left of the clock, as on macOS"));
-            let name = adw::EntryRow::builder().title("Name shown on the desktop").build();
+            bar.add(&switch(s, "show-logo-menu", "Logo menu", None));
+            bar.add(&switch(s, "show-app-menu", "App name", None));
+            bar.add(&switch(s, "hide-activities", "Hide Activities", None));
+            bar.add(&switch(s, "menu-bar-autohide", "Auto-hide menu bar", None));
+            bar.add(&switch(s, "cc-icon-last", "Control Center on far right", Some("Place after the clock")));
+            let name = adw::EntryRow::builder().title("Desktop name").build();
             s.bind("desktop-app-name", &name, "text").build();
             bar.add(&name);
         }
-        None => bar.add(&info_row("macKali Shell is not installed", "Run the macKali installer to add the menu bar.")),
+        None => bar.add(&info_row("macKali Shell", "Not installed")),
     }
 
-    let cc = group("Control Center", None);
-    cc.add(&extension_switch(shell, "macos-control-center@keyunge.dev", "Control Center", "macOS Control Center, clock and notification banners"));
-    cc.add(&prefs_row("macos-control-center@keyunge.dev", "Control Center settings", "Modules, clock format, banners"));
+    let cc = group("Control Center");
+    cc.add(&extension_switch(shell, "macos-control-center@keyunge.dev", "Control Center", None));
+    cc.add(&prefs_row("macos-control-center@keyunge.dev", "Control Center settings"));
 
     page("Menu Bar", "view-app-grid-symbolic", &[bar, cc])
 }
@@ -330,31 +334,31 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
 
 fn island(mackali: Option<&gio::Settings>) -> Page {
     let Some(s) = mackali else {
-        let g = group("Dynamic Island", None);
-        g.add(&info_row("macKali Shell is not installed", "Run the macKali installer to add the Dynamic Island."));
+        let g = group("Dynamic Island");
+        g.add(&info_row("macKali Shell", "Not installed"));
         return page("Dynamic Island", "media-record-symbolic", &[g]);
     };
 
-    let main = group("Dynamic Island", Some("A black pill in the middle of the menu bar that grows to show what is happening. Click it for more; move away to close."));
-    main.add(&switch(s, "island-enabled", "Dynamic Island", "Show the island in the menu bar"));
-    main.add(&switch(s, "island-idle-pill", "Show when idle", "Keep the small pill visible when nothing is happening"));
+    let main = group("Dynamic Island");
+    main.add(&switch(s, "island-enabled", "Dynamic Island", None));
+    main.add(&switch(s, "island-idle-pill", "Show when idle", None));
 
-    let shows = group("Shows", None);
-    let rows = [
-        ("island-recording", "Screen recording", "Red dot and timer, with a stop button"),
-        ("island-vpn", "VPN and tunnels", "Tunnel name and IP when a VPN, WireGuard or tun0 connects"),
-        ("island-media", "Now playing", "Artwork and controls for music and videos"),
-        ("island-osd", "Volume and brightness", "Instead of GNOME's on-screen popup"),
-        ("island-timer", "Timer", "Countdown started from the island"),
-        ("island-battery", "Battery", "Charging, unplugged and low battery"),
-        ("island-notifications", "Notifications", "Short preview (Control Center already shows banners)"),
-        ("island-calendar", "Calendar", "Today's events, and a heads-up 10 minutes before one starts"),
-        ("island-focus", "Focus", "Do Not Disturb switch, and a moon when it turns on or off"),
-        ("island-listeners", "Listener connections", "When a netcat, socat, pwncat or Metasploit listener gets a connection"),
-        ("island-downloads", "Downloads", "Firefox and Chrome downloads in progress, and when they finish"),
-        ("island-screenshots", "Screenshots", "A thumbnail when a screenshot is saved, with Open"),
-        ("island-keyboard", "Caps Lock and keyboard layout", "A short flash when they change"),
-        ("island-devices", "Headphones and devices", "When headphones, speakers, mice or keyboards connect, with their battery"),
+    let shows = group("Activities");
+    let rows: [(&str, &str, Option<&str>); 14] = [
+        ("island-recording", "Screen recording", None),
+        ("island-vpn", "VPN and tunnels", None),
+        ("island-media", "Now playing", None),
+        ("island-osd", "Volume and brightness", Some("Replaces default on-screen popup")),
+        ("island-timer", "Timer", None),
+        ("island-battery", "Battery", None),
+        ("island-notifications", "Notifications", None),
+        ("island-calendar", "Calendar", None),
+        ("island-focus", "Focus", None),
+        ("island-listeners", "Listener connections", Some("nc, socat, pwncat, Metasploit")),
+        ("island-downloads", "Downloads", None),
+        ("island-screenshots", "Screenshots", None),
+        ("island-keyboard", "Caps Lock and keyboard layout", None),
+        ("island-devices", "Headphones and devices", None),
     ];
     for (key, title, subtitle) in rows {
         let row = switch(s, key, title, subtitle);
@@ -362,8 +366,8 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         shows.add(&row);
     }
 
-    let tabs = group("Tabs & Clipboard", Some("Click the island to open tabs. Clipboard moves to the menu bar automatically if the island is off."));
-    let sys_row = switch(s, "island-system", "System", "CPU, memory, GPU, disk, network and the busiest apps (measured only while open)");
+    let tabs = group("Tabs & Clipboard");
+    let sys_row = switch(s, "island-system", "System monitor", None);
     s.bind("island-enabled", &sys_row, "sensitive").get_only().build();
     tabs.add(&sys_row);
 
@@ -372,18 +376,17 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         s,
         "island-clipboard",
         "Clipboard history",
-        "In memory only, cleared on lock (Super+Shift+V). Shows in the menu bar when the island is off",
+        Some("In memory only, cleared on lock (Super+Shift+V)"),
     );
     tabs.add(&clip_row);
 
     let size = adw::SpinRow::with_range(5.0, 50.0, 1.0);
     size.set_title("Clipboard history size");
-    size.set_subtitle("How many copies to keep");
     s.bind("island-clipboard-size", &size, "value").build();
     s.bind("island-clipboard", &size, "sensitive").get_only().build();
     tabs.add(&size);
 
-    let files_row = switch(s, "island-files", "Files", "Recent files and the newest downloads");
+    let files_row = switch(s, "island-files", "Recent files", None);
     s.bind("island-enabled", &files_row, "sensitive").get_only().build();
     tabs.add(&files_row);
 
@@ -394,41 +397,39 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
 
 fn dock(shell: Option<&gio::Settings>) -> Page {
     const GLIDEDOCK: &str = "glidedock@bquangthien25.github.io";
-    let g = group("Dock", Some("GlideDock, with your own settings kept."));
-    g.add(&extension_switch(shell, GLIDEDOCK, "Dock", "Magnifying dock at the bottom of the screen"));
-    g.add(&prefs_row(GLIDEDOCK, "Dock settings", "Size, magnification, position, behaviour"));
+    let g = group("Dock");
+    g.add(&extension_switch(shell, GLIDEDOCK, "Dock", None));
+    g.add(&prefs_row(GLIDEDOCK, "Dock settings"));
     page("Dock", "user-desktop-symbolic", &[g])
 }
 
 // ---------------------------------------------------------------------------- Animations
 
 fn animations(shell: Option<&gio::Settings>) -> Page {
-    let g = group("Window Animations", Some("Changes apply right away."));
-    g.add(&extension_switch(shell, "compiz-alike-magic-lamp-effect@hermes83.github.com", "Magic lamp", "Windows minimise into the dock like the genie effect"));
-    g.add(&extension_switch(shell, "compiz-windows-effect@hermes83.github.com", "Wobbly windows", "Windows wobble while you move them"));
-    g.add(&extension_switch(shell, "desktop-cube@schneegans.github.com", "Desktop cube", "Switch workspaces on a 3D cube"));
+    let g = group("Window Animations");
+    g.add(&extension_switch(shell, "compiz-alike-magic-lamp-effect@hermes83.github.com", "Magic lamp", None));
+    g.add(&extension_switch(shell, "compiz-windows-effect@hermes83.github.com", "Wobbly windows", None));
+    g.add(&extension_switch(shell, "desktop-cube@schneegans.github.com", "Desktop cube", None));
     page("Animations", "applications-graphics-symbolic", &[g])
 }
 
 // ---------------------------------------------------------------------------- Fonts & Sounds
 
 fn fonts_and_sounds() -> Page {
-    let fonts = group("Fonts", Some("Switch between Apple SF Pro / SF Mono and open fallback fonts."));
+    let fonts = group("Fonts");
     if let Some(iface) = ext::system_settings("org.gnome.desktop.interface") {
         let wm = ext::system_settings("org.gnome.desktop.wm.preferences");
         let has_sf = desktop::font_installed("SF Pro Text");
-        let preset = adw::ComboRow::builder()
+        let mut preset_builder = adw::ComboRow::builder()
             .title("Font set")
-            .subtitle(if has_sf {
-                "SF Pro Text / SF Mono installed locally"
-            } else {
-                "SF Pro not found locally; run apple-assets-provider.sh --install to add it"
-            })
             .model(&gtk::StringList::new(&[
                 if has_sf { "Apple SF Pro & SF Mono" } else { "Apple SF Pro (not installed)" },
                 "Open fallback (Inter / Cantarell)",
-            ]))
-            .build();
+            ]));
+        if !has_sf {
+            preset_builder = preset_builder.subtitle("SF Pro not installed");
+        }
+        let preset = preset_builder.build();
         let current_font = iface.string("font-name");
         preset.set_selected(u32::from(!current_font.starts_with("SF Pro")));
         {
@@ -462,10 +463,10 @@ fn fonts_and_sounds() -> Page {
         fonts.add(&mono_info);
     }
 
-    let sounds = group("Sounds", Some("System alert and interface feedback sounds."));
+    let sounds = group("Sounds");
     if let Some(snd) = ext::system_settings("org.gnome.desktop.sound") {
-        sounds.add(&switch(&snd, "event-sounds", "Event sounds", "Play alert, screenshot, volume and device sounds"));
-        sounds.add(&switch(&snd, "input-feedback-sounds", "Input feedback sounds", "Play subtle clicks on UI actions"));
+        sounds.add(&switch(&snd, "event-sounds", "Event sounds", None));
+        sounds.add(&switch(&snd, "input-feedback-sounds", "Input feedback sounds", None));
 
         let current = snd.string("theme-name");
         let themes = desktop::available_sound_themes(&current);
@@ -473,7 +474,6 @@ fn fonts_and_sounds() -> Page {
             let refs: Vec<&str> = themes.iter().map(String::as_str).collect();
             let row = adw::ComboRow::builder()
                 .title("Sound theme")
-                .subtitle("macOS (if imported), macKali (bundled open sounds), or freedesktop")
                 .model(&gtk::StringList::new(&refs))
                 .build();
             if let Some(idx) = themes.iter().position(|t| t == current.as_str()) {
@@ -491,7 +491,7 @@ fn fonts_and_sounds() -> Page {
             sounds.add(&row);
         }
     } else {
-        sounds.add(&info_row("Sound settings unavailable", "Schema org.gnome.desktop.sound was not found."));
+        sounds.add(&info_row("Sound settings", "Unavailable"));
     }
 
     page("Fonts & Sounds", "preferences-desktop-font-symbolic", &[fonts, sounds])
@@ -500,27 +500,24 @@ fn fonts_and_sounds() -> Page {
 // ---------------------------------------------------------------------------- Keyboard (⌘ shortcuts)
 
 fn keyboard() -> Page {
-    let g = group(
-        "macOS ⌘ Shortcuts (Opt-in)",
-        Some("Use Super as Cmd (⌘C, ⌘V, ⌘W, ⌘T, ⌘Q, ⌘Tab, ⌘Space for Spotlight) via keyd. Tapping Super still opens Overview, and physical Ctrl+C stays intact for Kali terminals."),
-    );
+    let g = group("Keyboard Shortcuts");
 
     let has_keyd = desktop::keyd_installed();
     let active = has_keyd && desktop::cmd_shortcuts_installed();
     let script = desktop::find_script("scripts/providers/cmd-shortcuts-provider.sh");
     let has_pkexec = glib::find_program_in_path("pkexec").is_some();
 
+    let subtitle = if !has_keyd {
+        "Requires keyd (sudo apt install keyd)"
+    } else if !has_pkexec {
+        "Requires administrator access"
+    } else {
+        "Use Super for ⌘ shortcuts; keeps Ctrl+C in terminals"
+    };
+
     let toggle = adw::SwitchRow::builder()
-        .title("Super as ⌘ (Cmd)")
-        .subtitle(if !has_keyd {
-            "Needs keyd first: sudo apt install -y keyd"
-        } else if !has_pkexec {
-            "Use terminal: ./scripts/providers/cmd-shortcuts-provider.sh --install / --revert"
-        } else if active {
-            "Active via /etc/keyd/mackali-cmd.conf. Turn off to restore stock Kali shortcuts."
-        } else {
-            "Off (standard Kali shortcuts). Turn on to enable; asks for your password once."
-        })
+        .title("Super as ⌘")
+        .subtitle(subtitle)
         .active(active)
         .build();
     toggle.set_sensitive(has_keyd && has_pkexec && script.is_some());
@@ -547,22 +544,11 @@ fn keyboard() -> Page {
                 move |res| {
                     let now_on = desktop::cmd_shortcuts_installed();
                     row_c.set_active(now_on);
-                    row_c.set_subtitle(if now_on {
-                        "Active via /etc/keyd/mackali-cmd.conf. Turn off to restore stock Kali shortcuts."
-                    } else {
-                        "Off (standard Kali shortcuts). Turn on to enable; asks for your password once."
-                    });
                     row_c.set_sensitive(true);
                     busy_c.set(false);
-                    show_message(
-                        &row_c,
-                        if res.success {
-                            if now_on { "⌘ Shortcuts Enabled" } else { "⌘ Shortcuts Disabled" }
-                        } else {
-                            "⌘ Shortcuts Change Failed"
-                        },
-                        &res.text,
-                    );
+                    if !res.success {
+                        show_message(&row_c, "⌘ Shortcuts Change Failed", &res.text);
+                    }
                 },
             );
         });
@@ -575,10 +561,7 @@ fn keyboard() -> Page {
 // ---------------------------------------------------------------------------- Login Screen (GDM)
 
 fn login_screen() -> Page {
-    let g = group(
-        "Login Screen (GDM)",
-        Some("Optional MacTahoe login screen with the macKali night wallpaper. Built as your user, then copied with one administrator prompt; fully reversible."),
-    );
+    let g = group("Login Screen");
 
     let present = desktop::gdm_present();
     let installed = present && desktop::gdm_theme_installed();
@@ -586,25 +569,17 @@ fn login_screen() -> Page {
     let script = desktop::find_script("scripts/providers/gdm-provider.sh");
     let has_pkexec = glib::find_program_in_path("pkexec").is_some();
 
-    let subtitle_for = |on: bool| -> &'static str {
-        if !present {
-            "GDM is not installed on this system"
-        } else if !has_pkexec {
-            "Use terminal: ./scripts/providers/gdm-provider.sh --install / --revert"
-        } else if on {
-            "Active (MacTahoe theme with macKali night wallpaper). Turn off to restore the stock login screen."
-        } else if !has_shell_theme {
-            "Install the MacTahoe shell theme first"
-        } else {
-            "Off (using stock Kali/GNOME login screen). Turn on to install; asks for your password once."
-        }
-    };
-
-    let toggle = adw::SwitchRow::builder()
+    let mut toggle_builder = adw::SwitchRow::builder()
         .title("macKali Login Screen")
-        .subtitle(subtitle_for(installed))
-        .active(installed)
-        .build();
+        .active(installed);
+    if !present {
+        toggle_builder = toggle_builder.subtitle("GDM not installed");
+    } else if !has_pkexec {
+        toggle_builder = toggle_builder.subtitle("Requires administrator access");
+    } else if !installed && !has_shell_theme {
+        toggle_builder = toggle_builder.subtitle("Requires MacTahoe shell theme");
+    }
+    let toggle = toggle_builder.build();
     toggle.set_sensitive(present && has_pkexec && script.is_some() && (installed || has_shell_theme));
 
     if let Some(script_path) = script {
@@ -630,23 +605,12 @@ fn login_screen() -> Page {
                 move |res| {
                     let now_on = desktop::gdm_theme_installed();
                     row_c.set_active(now_on);
-                    row_c.set_subtitle(if now_on {
-                        "Active (MacTahoe theme with macKali night wallpaper). Turn off to restore the stock login screen."
-                    } else {
-                        "Off (using stock Kali/GNOME login screen). Turn on to install; asks for your password once."
-                    });
                     row_c.set_sensitive(true);
                     busy_c.set(false);
                     if !res.success {
                         show_message(
                             &row_c,
                             if want_on { "Login Screen Not Installed" } else { "Restore Failed" },
-                            &res.text,
-                        );
-                    } else {
-                        show_message(
-                            &row_c,
-                            if now_on { "macKali Login Screen Enabled" } else { "Stock Login Screen Restored" },
                             &res.text,
                         );
                     }
@@ -662,18 +626,18 @@ fn login_screen() -> Page {
 // ---------------------------------------------------------------------------- General & About
 
 fn general() -> Page {
-    let status_group = group("macKali", None);
+    let status_group = group("macKali");
     status_group.add(&info_row("Version", env!("CARGO_PKG_VERSION")));
     let mackalid = if glib_home_bin("mackalid").is_file() {
-        "Installed: themes follow light and dark"
+        "Installed"
     } else {
         "Not installed"
     };
-    status_group.add(&info_row("Light/dark helper", mackalid));
+    status_group.add(&info_row("Theme sync", mackalid));
     let quick_look = if glib::find_program_in_path("sushi").is_some() {
-        "Ready: select a file in Files and press Space"
+        "Available"
     } else {
-        "Needs GNOME Sushi: sudo apt install gnome-sushi"
+        "Not installed"
     };
     status_group.add(&info_row("Quick Look", quick_look));
 
@@ -693,16 +657,9 @@ fn general() -> Page {
     });
     status_group.add(&credits);
 
-    let maint = group(
-        "Backup, Updates & Removal",
-        Some("Manage desktop snapshots, check for new macKali releases, or uninstall safely."),
-    );
+    let maint = group("Updates & Recovery");
 
-    // Check for updates
-    let update_row = adw::ActionRow::builder()
-        .title("Check for updates")
-        .subtitle("Queries GitHub Releases for a newer macKali version")
-        .build();
+    let update_row = adw::ActionRow::builder().title("Check for updates").build();
     let update_btn = gtk::Button::builder().label("Check").valign(gtk::Align::Center).build();
     if let Some(script) = desktop::find_script("install.sh") {
         update_btn.connect_clicked(move |btn| {
@@ -715,16 +672,12 @@ fn general() -> Page {
         });
     } else {
         update_btn.set_sensitive(false);
-        update_row.set_subtitle("macKali directory not recorded; run the installer once to link it");
+        update_row.set_subtitle("Unavailable");
     }
     update_row.add_suffix(&update_btn);
     maint.add(&update_row);
 
-    // One-click self-update
-    let self_upd_row = adw::ActionRow::builder()
-        .title("Update macKali")
-        .subtitle("Downloads the latest verified release (or pulls main) and applies it")
-        .build();
+    let self_upd_row = adw::ActionRow::builder().title("Update macKali").build();
     let self_upd_btn = gtk::Button::builder()
         .label("Update")
         .valign(gtk::Align::Center)
@@ -749,12 +702,8 @@ fn general() -> Page {
     self_upd_row.add_suffix(&self_upd_btn);
     maint.add(&self_upd_row);
 
-    // Backup now
-    let backup_row = adw::ActionRow::builder()
-        .title("Backup desktop settings")
-        .subtitle("Save a timestamped snapshot in ~/.config/macKali/backups/")
-        .build();
-    let backup_btn = gtk::Button::builder().label("Backup Now").valign(gtk::Align::Center).build();
+    let backup_row = adw::ActionRow::builder().title("Backup desktop settings").build();
+    let backup_btn = gtk::Button::builder().label("Backup").valign(gtk::Align::Center).build();
     if let Some(script) = desktop::find_script("scripts/backup.sh") {
         backup_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
@@ -774,11 +723,7 @@ fn general() -> Page {
     backup_row.add_suffix(&backup_btn);
     maint.add(&backup_row);
 
-    // Restore latest backup
-    let restore_row = adw::ActionRow::builder()
-        .title("Restore latest backup")
-        .subtitle("Revert GNOME settings to the most recent snapshot")
-        .build();
+    let restore_row = adw::ActionRow::builder().title("Restore latest backup").build();
     let restore_btn = gtk::Button::builder().label("Restore").valign(gtk::Align::Center).build();
     if let Some(script) = desktop::find_script("scripts/restore.sh") {
         restore_btn.connect_clicked(move |btn| {
@@ -815,11 +760,7 @@ fn general() -> Page {
     restore_row.add_suffix(&restore_btn);
     maint.add(&restore_row);
 
-    // Uninstall macKali
-    let uninstall_row = adw::ActionRow::builder()
-        .title("Uninstall macKali")
-        .subtitle("Scoped removal of macKali themes, extensions and settings (keeps unrelated user files)")
-        .build();
+    let uninstall_row = adw::ActionRow::builder().title("Uninstall macKali").build();
     let uninstall_btn = gtk::Button::builder()
         .label("Uninstall")
         .valign(gtk::Align::Center)

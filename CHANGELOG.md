@@ -9,10 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [2.0.1] - 2026-12-25
+
 ### Added
 - **One-command updater (`./install.sh --update`, `scripts/update.sh`)**: Checks GitHub Releases, verifies `SHA256SUMS` (or fast-forwards a clean Git checkout), and applies the new version cleanly; also available in **macKali Settings → General**.
 - **Open-licensed macKali UI sound theme (`themes/sounds/macKali/`)**: 16 subtle, original synthesized desktop UI sounds (bell, notifications, timer complete, screenshot shutter, trash, volume pop, device connect/disconnect) installed automatically as the fallback when local Apple sounds are not provided.
 - **Opt-in macOS ⌘ shortcuts (`scripts/providers/cmd-shortcuts-provider.sh`, `--with cmd-shortcuts`)**: Uses Kali's official `keyd` daemon so holding Super acts as `⌘` (`⌘C/V/W/T/Q`, `⌘Tab`, `⌘Space` for Spotlight) while tapping Super keeps GNOME Overview and physical `Ctrl+C` remains untouched in Kali terminals. Toggleable in **macKali Settings → Keyboard**.
+
+### Changed
+- **Cleaner `macKali Settings` across all 9 tabs**: Removed verbose group descriptions, redundant status text (`Active...` / `Off...`) on switches, and internal implementation details so every tab matches native GNOME Settings restraint.
+
+### Fixed
+- **Top bar Wi-Fi & Battery icon sizing (`PanelGlyphTuner` in `mackali-shell`)**: Re-tunes Control Center's Wi-Fi glyph (`18×13`, unclipped) so the top arc is no longer sliced off in the 24px compact bar, and trims the Battery capsule (`24×10`) to match the rest of the menu bar icons cleanly without patching upstream extension files.
 
 ---
 

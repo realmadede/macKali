@@ -239,7 +239,7 @@ pub fn apply_theme_family(iface: &gio::Settings, family: ThemeFamily) {
 // ---------------------------------------------------------------------------- wallpapers
 
 pub struct WallpaperPair {
-    pub name: &'static str,
+    pub name: String,
     pub light: String,
     pub dark: String,
     pub light_path: PathBuf,
@@ -254,8 +254,28 @@ fn first_existing_path(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates.iter().find(|p| p.is_file()).cloned()
 }
 
-/// The pairs that are installed on this machine: macKali's own, and Apple's Tahoe
-/// (4K day/night when you added them, else the smaller copies).
+fn wallpaper_title_from_stem(stem: &str) -> String {
+    let words: Vec<String> = stem
+        .split(['-', '_', ' '])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut chars = w.chars();
+            match chars.next() {
+                Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+                None => String::new(),
+            }
+        })
+        .collect();
+    if words.is_empty() {
+        "Wallpaper".to_string()
+    } else {
+        words.join(" ")
+    }
+}
+
+/// The wallpapers installed on this machine: macKali's own pair, Apple's Tahoe
+/// (4K day/night when available), plus any extra images placed in `backgrounds/macKali/apple/`
+/// (such as `sequoia-floresta.jpg`).
 pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
     let dir = backgrounds();
     let apple = dir.join("apple");
@@ -270,7 +290,7 @@ pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
         first_existing_path(&[dir.join("macOS-macKali-Dark.png")]),
     ) {
         pairs.push(WallpaperPair {
-            name: "macKali",
+            name: "macKali".to_string(),
             light: to_uri(&light_path),
             dark: to_uri(&dark_path),
             light_path,
@@ -282,12 +302,44 @@ pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
         first_existing_path(&[apple.join("tahoe-night.jpg"), apple.join("tahoe-escuro.jpg")]),
     ) {
         pairs.push(WallpaperPair {
-            name: "Tahoe",
+            name: "Tahoe".to_string(),
             light: to_uri(&light_path),
             dark: to_uri(&dark_path),
             light_path,
             dark_path,
         });
+    }
+    if let Ok(entries) = std::fs::read_dir(&apple) {
+        let mut extras: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .filter(|p| {
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.to_ascii_lowercase());
+                matches!(ext.as_deref(), Some("jpg" | "jpeg" | "png" | "webp"))
+            })
+            .filter(|p| {
+                !matches!(
+                    p.file_name().and_then(|n| n.to_str()),
+                    Some("tahoe-day.jpg" | "tahoe-night.jpg" | "tahoe-claro.jpg" | "tahoe-escuro.jpg")
+                )
+            })
+            .collect();
+        extras.sort();
+        for path in extras {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Wallpaper");
+            let uri = to_uri(&path);
+            pairs.push(WallpaperPair {
+                name: wallpaper_title_from_stem(stem),
+                light: uri.clone(),
+                dark: uri,
+                light_path: path.clone(),
+                dark_path: path,
+            });
+        }
     }
     pairs
 }
@@ -400,6 +452,113 @@ pub fn available_sound_themes(current: &str) -> Vec<String> {
         rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
     });
     found
+}
+
+fn macos_alerts_dir() -> PathBuf {
+    glib::user_data_dir().join("sounds/macOS/alerts")
+}
+
+fn macos_stereo_dir() -> PathBuf {
+    glib::user_data_dir().join("sounds/macOS/stereo")
+}
+
+fn alert_sound_conf_path() -> PathBuf {
+    glib::user_config_dir().join("macKali/alert-sound")
+}
+
+/// Classic macOS alert tones found in `~/.local/share/sounds/macOS/alerts/`
+/// (excludes single-purpose system SFX like trash/volume/mail sounds).
+pub fn available_alert_sounds() -> Vec<String> {
+    const SYSTEM_SFX: &[&str] = &[
+        "drag_to_trash",
+        "empty_trash",
+        "move_to_trash",
+        "mail-sent",
+        "new-mail",
+        "Media_Keys",
+        "ReceivedMessage",
+        "Screen_Capture",
+        "Volume_Mount",
+        "Volume_Unmount",
+        "poof_item_off_dock",
+        "Grab",
+    ];
+    let Ok(entries) = std::fs::read_dir(macos_alerts_dir()) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+        })
+        .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(String::from))
+        .filter(|stem| !SYSTEM_SFX.iter().any(|sfx| sfx.eq_ignore_ascii_case(stem)))
+        .collect();
+    names.sort_by(|a, b| {
+        let rank = |s: &str| match s {
+            "Tink" => 0,
+            "Glass" => 1,
+            "Pop" => 2,
+            "Ping" => 3,
+            "Hero" => 4,
+            "Submarine" => 5,
+            "Sosumi" => 6,
+            _ => 10,
+        };
+        rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
+    });
+    names
+}
+
+pub fn current_alert_sound(available: &[String]) -> String {
+    if let Ok(saved) = std::fs::read_to_string(alert_sound_conf_path()) {
+        let s = saved.trim();
+        if available.iter().any(|x| x == s) {
+            return s.to_string();
+        }
+    }
+    if available.iter().any(|x| x == "Tink") {
+        "Tink".to_string()
+    } else {
+        available.first().cloned().unwrap_or_default()
+    }
+}
+
+pub fn preview_alert_sound(name: &str) {
+    let wav = macos_alerts_dir().join(format!("{name}.wav"));
+    if !wav.is_file() {
+        return;
+    }
+    if let Some(pw) = glib::find_program_in_path("pw-play") {
+        let _ = Command::new(pw).arg(&wav).spawn();
+    } else if let Some(pa) = glib::find_program_in_path("paplay") {
+        let _ = Command::new(pa).arg(&wav).spawn();
+    } else if let Some(cb) = glib::find_program_in_path("canberra-gtk-play") {
+        let _ = Command::new(cb).arg("-f").arg(&wav).spawn();
+    }
+}
+
+pub fn set_alert_sound(name: &str) -> bool {
+    let src = macos_alerts_dir().join(format!("{name}.wav"));
+    let stereo = macos_stereo_dir();
+    if !src.is_file() || !stereo.is_dir() {
+        return false;
+    }
+    for event in ["bell.wav", "bell-window-system.wav", "dialog-information.wav"] {
+        let dest = stereo.join(event);
+        let tmp = stereo.join(format!(".{event}.mackali"));
+        if std::fs::copy(&src, &tmp).and_then(|_| std::fs::rename(&tmp, &dest)).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            return false;
+        }
+    }
+    write_atomic(&alert_sound_conf_path(), &format!("{name}\n"));
+    preview_alert_sound(name);
+    true
 }
 
 // ---------------------------------------------------------------------------- Login Screen (GDM) & scripts
@@ -769,5 +928,11 @@ mod tests {
         assert_eq!(parse_semver("v2.3.0"), Some((2, 3, 0)));
         assert_eq!(parse_semver("2.4.1"), Some((2, 4, 1)));
         assert_eq!(parse_semver("invalid"), None);
+    }
+
+    #[test]
+    fn wallpaper_stem_formats_clean_title() {
+        assert_eq!(wallpaper_title_from_stem("sequoia-floresta"), "Sequoia Floresta");
+        assert_eq!(wallpaper_title_from_stem("sonoma_horizon"), "Sonoma Horizon");
     }
 }

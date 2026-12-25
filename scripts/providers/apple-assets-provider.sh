@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# macKali Apple Assets Provider (v2)
-# Installs Apple's SF fonts, macOS sounds and macOS wallpapers on the user's own machine.
-# These files belong to Apple Inc. and are NEVER committed to the repository or shipped in a release:
-#   - SF Pro / SF Mono are taken from a local folder or downloaded from Apple (developer.apple.com/fonts)
-#   - sounds and wallpapers are imported from a local folder the user provides
+# macKali Apple Assets Provider
+# Installs SF fonts, macOS sounds, and wallpapers under $HOME:
+#   - SF Pro / SF Mono from local folder or developer.apple.com/fonts
+#   - sounds and wallpapers from a local folder (~/.local/share/macKali/apple or --from DIR)
 # Everything goes under $HOME, is recorded in the macKali file manifest, and is removed by --uninstall.
 
 set -e
@@ -80,9 +79,6 @@ print_usage() {
   echo "  --no-download      Never download fonts from Apple; use the local folder only"
   echo "  --dry-run          Show what would happen without changing anything"
   echo "  -h, --help         Show this help message"
-  echo ""
-  echo "Apple's fonts, sounds and wallpapers belong to Apple Inc. macKali installs them only on"
-  echo "your own machine and never redistributes them."
 }
 
 while [[ $# -gt 0 ]]; do
@@ -381,7 +377,7 @@ case "$ACTION" in
     ;;
   install)
     check_not_root
-    log_step "Installing Apple assets for $USER (personal use, never redistributed)..."
+    log_step "Installing local Apple assets for $USER..."
     [ "$DO_FONTS" = true ] && install_fonts
     [ "$DO_SOUNDS" = true ] && install_sounds
     [ "$DO_WALLPAPERS" = true ] && install_wallpapers

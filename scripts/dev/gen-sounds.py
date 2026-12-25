@@ -2,7 +2,7 @@
 """Generate macKali's original, open-licensed (CC0 / GPL-3.0) subtle desktop UI sound theme.
 
 Produces crisp, warm, acoustic-inspired short WAV sounds in themes/sounds/macKali/stereo/
-using pure stdlib math + wave (no external audio tools or proprietary files).
+using pure stdlib math + wave (no external audio dependencies).
 Run: python3 scripts/dev/gen-sounds.py
 """
 import math

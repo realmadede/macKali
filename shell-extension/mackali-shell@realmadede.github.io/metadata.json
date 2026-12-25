@@ -6,5 +6,5 @@
   "url": "https://github.com/realmadede/macKali",
   "settings-schema": "org.gnome.shell.extensions.mackali-shell",
   "gettext-domain": "mackali-shell",
-  "version-name": "2.3.2"
+  "version-name": "2.3.3"
 }

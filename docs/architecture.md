@@ -67,6 +67,6 @@ macKali/
 
 1. **Rootless by Default**: Themes, icons, fonts, sounds, extensions, and binaries install under `~/.local/` and `~/.config/`. Only the opt-in GDM login screen (`gdm-provider.sh`) builds the `.gresource` as your user and uses a single elevation step to back up and copy it.
 2. **Pinned & Verified Upstream Components**: Third-party archives and commits (MacTahoe, GlideDock, MacOs-CC-Gnome, EGO extensions) are pinned and SHA-256 verified before installation.
-3. **Zero Proprietary Redistribution**: Apple fonts, sounds, wallpapers, and icons are never committed to Git or bundled in releases. `apple-assets-provider.sh` fetches SF Pro/SF Mono directly from Apple onto the user's machine or imports user-supplied local assets.
+3. **Local User Assets**: `apple-assets-provider.sh` fetches SF Pro/SF Mono directly onto the user's machine or imports optional local fonts, sounds, wallpapers, and icons from `~/.local/share/macKali/apple`.
 4. **Scoped Reversibility & Hardened Dry-Run**: Every modified setting records a pre-macKali baseline snapshot so `uninstall.sh` reverses only macKali's changes while keeping unrelated user tweaks intact. `--dry-run` is regression-tested to modify zero files and zero settings.
 5. **Forward-Compatible GNOME Detection**: Extensions are evaluated independently across four tiers (`VERIFIED_COMPATIBLE`, `REPORTED_COMPATIBLE`, `UNSUPPORTED`, `COMPATIBILITY_UNKNOWN`) so an incompatible extension on a future GNOME release never blocks the rest of the desktop setup.

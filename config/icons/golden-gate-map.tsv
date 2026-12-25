@@ -1,4 +1,4 @@
-# Apple macOS 27 icon file (local, never committed)	Linux icon names it replaces (space separated)
+# Source icon filename	Linux icon names it replaces (space separated)
 Finder.png	org.gnome.Nautilus system-file-manager
 Settings.png	org.gnome.Settings preferences-system gnome-control-center
 Terminal.png	org.gnome.Terminal utilities-terminal org.gnome.Console
@@ -23,4 +23,15 @@ Notes.png	org.gnome.Notes
 Reminders.png	org.gnome.Todo
 Photo Booth.png	org.gnome.Snapshot
 App Store.png	org.gnome.Software
-Tips.png	yelp org.gnome.Yelp
+Mail.png	org.mozilla.Thunderbird thunderbird org.gnome.Geary mail-client
+Safari.png	org.gnome.Epiphany epiphany-browser
+Voice Memos.png	org.gnome.SoundRecorder audio-recorder
+Books.png	org.gnome.Books calibre-gui com.github.johnfactotum.Foliate
+Dictionary.png	org.gnome.Dictionary accessories-dictionary
+Time Machine.png	org.gnome.DejaDup timeshift
+Tips.png	org.gnome.Tour yelp org.gnome.Yelp help-browser
+Keychain Access.png	org.gnome.seahorse.Application seahorse
+Passwords.png	org.keepassxc.KeePassXC keepassxc bitwarden
+Screen Sharing.png	org.gnome.Connections remmina
+Print Center.png	system-config-printer org.gnome.Settings-printers
+Audio MIDI Setup.png	org.pulseaudio.pavucontrol pavucontrol multimedia-volume-control

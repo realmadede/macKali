@@ -134,6 +134,17 @@ if [ "$MODE" = "register" ]; then
   entry() {
     printf '  <wallpaper deleted="false">\n    <name>%s</name>\n    <filename>%s</filename>\n    <filename-dark>%s</filename-dark>\n    <options>zoom</options>\n    <shade_type>solid</shade_type>\n    <pcolor>#1c2a5e</pcolor>\n    <scolor>#000000</scolor>\n  </wallpaper>\n' "$(xml_escape "$1")" "$(xml_escape "$2")" "$(xml_escape "$3")"
   }
+  title_from_file() {
+    local base="${1##*/}"
+    base="${base%.*}"
+    base="${base//-/ }"
+    base="${base//_/ }"
+    local out="" word
+    for word in $base; do
+      out+="${out:+ }${word^}"
+    done
+    printf '%s' "${out:-Wallpaper}"
+  }
   {
     echo '<?xml version="1.0" encoding="UTF-8"?>'
     echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'
@@ -141,6 +152,15 @@ if [ "$MODE" = "register" ]; then
     entry "macKali" "$DEST_DIR/macOS-macKali-Light.png" "$DEST_DIR/macOS-macKali-Dark.png"
     if day="$(pick "$APPLE_DIR/tahoe-day.jpg" "$APPLE_DIR/tahoe-claro.jpg")" && night="$(pick "$APPLE_DIR/tahoe-night.jpg" "$APPLE_DIR/tahoe-escuro.jpg")"; then
       entry "Tahoe" "$day" "$night"
+    fi
+    if [ -d "$APPLE_DIR" ]; then
+      while IFS= read -r extra; do
+        [ -f "$extra" ] || continue
+        case "$(basename "$extra")" in
+          tahoe-day.jpg|tahoe-night.jpg|tahoe-claro.jpg|tahoe-escuro.jpg) continue ;;
+        esac
+        entry "$(title_from_file "$extra")" "$extra" "$extra"
+      done < <(find "$APPLE_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | sort)
     fi
     echo '</wallpapers>'
   } > "$PROPS_FILE"

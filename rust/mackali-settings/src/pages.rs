@@ -321,7 +321,7 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                 preview.append(&dark_pic);
 
                 let caption = gtk::Label::builder()
-                    .label(pair.name)
+                    .label(&pair.name)
                     .css_classes(["caption-heading"])
                     .margin_top(6)
                     .build();
@@ -375,7 +375,12 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                 });
             }
 
-            wp_group.add(&strip);
+            let scroller = gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Automatic)
+                .vscrollbar_policy(gtk::PolicyType::Never)
+                .child(&strip)
+                .build();
+            wp_group.add(&scroller);
             groups.push(wp_group);
         }
     }
@@ -401,7 +406,7 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         windows.add(&side);
     }
     windows.add(&extension_switch(shell, "rounded-window-corners@fxgn", "Rounded corners", None));
-    windows.add(&extension_switch(shell, BLUR_UUID, "Blur", Some("Menu bar, overview, and dock")));
+    windows.add(&extension_switch(shell, BLUR_UUID, "Blur", None));
     windows.add(&see_through_row());
     groups.push(windows);
 
@@ -412,7 +417,6 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
 fn see_through_row() -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
         .title("See-through windows")
-        .subtitle("Translucent window backgrounds")
         .build();
     let Some(apps) = ext::settings(BLUR_UUID, "org.gnome.shell.extensions.blur-my-shell.applications") else {
         row.set_sensitive(false);
@@ -489,7 +493,7 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
             bar.add(&switch(s, "show-app-menu", "App name", None));
             bar.add(&switch(s, "hide-activities", "Hide Activities", None));
             bar.add(&switch(s, "menu-bar-autohide", "Auto-hide menu bar", None));
-            bar.add(&switch(s, "cc-icon-last", "Control Center on far right", Some("Place after the clock")));
+            bar.add(&switch(s, "cc-icon-last", "Control Center on far right", None));
             let name = adw::EntryRow::builder().title("Desktop name").build();
             s.bind("desktop-app-name", &name, "text").build();
             bar.add(&name);
@@ -555,12 +559,12 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
     let shows = group("Activities");
     let rows: [(&str, &str, Option<&str>); 17] = [
         ("island-recording", "Screen recording", None),
-        ("island-audio", "Audio output and mic mute", Some("Quick output switcher and mute controls")),
+        ("island-audio", "Audio output and mic mute", None),
         ("island-vpn", "VPN and tunnels", None),
-        ("island-proxy", "Proxy and proxychains", Some("System proxy or running proxychains")),
-        ("island-tmux", "tmux sessions", Some("Active sessions with quick terminal launch")),
+        ("island-proxy", "Proxy and proxychains", None),
+        ("island-tmux", "tmux sessions", None),
         ("island-media", "Now playing", None),
-        ("island-osd", "Volume and brightness", Some("Replaces default on-screen popup")),
+        ("island-osd", "Volume and brightness", None),
         ("island-timer", "Timer", None),
         ("island-battery", "Battery", None),
         ("island-notifications", "Notifications", None),
@@ -578,7 +582,7 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         shows.add(&row);
     }
     if s.settings_schema().is_some_and(|sc| sc.has_key("island-updates")) {
-        let upd_row = switch(s, "island-updates", "macKali update alerts", Some("Flash when a new release is detected"));
+        let upd_row = switch(s, "island-updates", "Update alerts", None);
         s.bind("island-enabled", &upd_row, "sensitive").get_only().build();
         shows.add(&upd_row);
     }
@@ -1046,6 +1050,45 @@ fn fonts_and_sounds() -> Page {
             });
             sounds.add(&row);
         }
+
+        let alerts = desktop::available_alert_sounds();
+        if !alerts.is_empty() {
+            let alert_refs: Vec<&str> = alerts.iter().map(String::as_str).collect();
+            let cur_alert = desktop::current_alert_sound(&alerts);
+            let alert_row = adw::ComboRow::builder()
+                .title("Alert sound")
+                .model(&gtk::StringList::new(&alert_refs))
+                .build();
+            if let Some(idx) = alerts.iter().position(|a| a == &cur_alert) {
+                alert_row.set_selected(idx as u32);
+            }
+            let alerts_play = alerts.clone();
+            let play_btn = gtk::Button::builder()
+                .icon_name("media-playback-start-symbolic")
+                .tooltip_text("Preview alert sound")
+                .valign(gtk::Align::Center)
+                .build();
+            {
+                let row_c = alert_row.clone();
+                play_btn.connect_clicked(move |_| {
+                    if let Some(name) = alerts_play.get(row_c.selected() as usize) {
+                        desktop::preview_alert_sound(name);
+                    }
+                });
+            }
+            alert_row.add_suffix(&play_btn);
+            let alerts_sel = alerts.clone();
+            let ready = std::rc::Rc::new(std::cell::Cell::new(true));
+            alert_row.connect_selected_notify(move |r| {
+                if !ready.get() {
+                    return;
+                }
+                if let Some(name) = alerts_sel.get(r.selected() as usize) {
+                    desktop::set_alert_sound(name);
+                }
+            });
+            sounds.add(&alert_row);
+        }
     } else {
         sounds.add(&info_row("Sound settings", "Unavailable"));
     }
@@ -1332,7 +1375,6 @@ fn general() -> Page {
 
     let auto_upd = adw::SwitchRow::builder()
         .title("Automatic update notifications")
-        .subtitle("Check daily and notify when a new macKali release is out")
         .active(desktop::auto_update_notify_enabled())
         .build();
     auto_upd.connect_active_notify(|row| {

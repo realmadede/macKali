@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.3] - 2026-12-25
+
+### Added
+- **Auto-discovery of extra Apple wallpapers (`Sequoia Floresta`, etc.)**: Both `wallpaper-provider.sh --register` and **macKali Settings → Appearance** now automatically list all extra wallpapers in `~/.local/share/backgrounds/macKali/apple/` alongside `macKali` and `Tahoe` in a horizontally scrollable visual picker.
+- **macOS Alert Sound picker (`macKali Settings → Fonts & Sounds`)**: Added an **Alert sound** dropdown with instant **Play** preview for all alert tones in `~/.local/share/sounds/macOS/alerts/` (`Tink`, `Glass`, `Pop`, `Ping`, `Hero`, `Submarine`, `Sosumi`, etc.).
+- **Expanded Apple app icon overlay (`mactahoe-provider.sh`, `golden-gate-map.tsv`)**: Added `icons/tahoe-macosicons/` fallback support and expanded mappings to 70 app icons (Thunderbird, Geary, GNOME Web, Sound Recorder, Books, Dictionary, DejaDup/Timeshift, Seahorse, KeePassXC, Remmina, Printers, Pavucontrol).
+
+### Changed
+- **Cleaner UI & repository copy**: Trimmed redundant subtitles and verbose notes across `macKali Settings`, extension `prefs.js`, `profiles/default.json` (TUI installer), providers, and docs.
+
+---
+
 ## [2.3.2] - 2026-12-25
 
 ### Improved
@@ -159,7 +171,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MacTahoe Look & Automatic Light/Dark (`mackalid`)**:
   - Pinned, SHA-256 verified **MacTahoe** GTK3/GTK4/libadwaita themes, icons, cursors, and GNOME Shell theme, paired with a Rust systemd user daemon (`mackalid`) that keeps themes, icon overlays, and GTK4 libadwaita CSS in sync with Light/Dark mode.
   - **WhiteSur** remains available and switchable live inside **macKali Settings → Appearance**.
-  - Automatic download of **SF Pro** & **SF Mono** directly from Apple's official developer CDN onto the user's machine (never redistributed), with clean open-font fallbacks and optional `--from DIR` import for local macOS sounds, wallpapers, and icons.
+  - Automatic download of **SF Pro** & **SF Mono** onto the user's machine, with open-font fallbacks and optional `--from DIR` import for local sounds, wallpapers, and icons.
   - Four wallpapers as two day/night pairs (macKali bundled 4K + optional local Tahoe 4K), registered in GNOME's wallpaper picker and synced with Control Center.
   - Kali's default headerbar dragon logo is cleanly removed on GTK4/libadwaita windows.
 - **Mac Menu Bar & Dynamic Island (`mackali-shell`)**:

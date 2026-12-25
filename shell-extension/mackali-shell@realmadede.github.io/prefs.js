@@ -181,16 +181,11 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         const barGroup = new Adw.PreferencesGroup({
             title: _('Top Bar'),
         });
-        addSwitch(barGroup, settings, 'show-logo-menu', _('Logo menu'),
-            _('System menu at the top-left corner'));
-        addSwitch(barGroup, settings, 'show-app-menu', _('Focused app menu'),
-            _('Show the active application name and window actions'));
-        addSwitch(barGroup, settings, 'hide-activities', _('Hide Activities button'),
-            _('Super key and hot corner still open the Overview'));
-        addSwitch(barGroup, settings, 'cc-icon-last', _('Control Center on far right'),
-            _('Keep the Control Center icon after the clock when installed'));
-        addSwitch(barGroup, settings, 'menu-bar-autohide', _('Auto-hide menu bar'),
-            _('Slide the bar away until the pointer touches the top edge'));
+        addSwitch(barGroup, settings, 'show-logo-menu', _('Logo menu'));
+        addSwitch(barGroup, settings, 'show-app-menu', _('Focused app menu'));
+        addSwitch(barGroup, settings, 'hide-activities', _('Hide Activities button'));
+        addSwitch(barGroup, settings, 'cc-icon-last', _('Control Center on far right'));
+        addSwitch(barGroup, settings, 'menu-bar-autohide', _('Auto-hide menu bar'));
 
         const desktopNameRow = new Adw.EntryRow({
             title: _('Desktop app label'),
@@ -214,8 +209,7 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         const logoGroup = new Adw.PreferencesGroup({
             title: _('Logo Icon'),
         });
-        addCombo(logoGroup, settings, 'logo-icon-style', _('Icon style'),
-            _('Automatic uses the Kali emblem if installed, otherwise your distribution logo'), [
+        addCombo(logoGroup, settings, 'logo-icon-style', _('Icon style'), null, [
                 [_('Automatic'), 'auto'],
                 [_('Kali emblem'), 'kali'],
                 [_('Distribution logo'), 'distro'],
@@ -286,12 +280,9 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         const islandGeneral = new Adw.PreferencesGroup({
             title: _('Dynamic Island'),
         });
-        addSwitch(islandGeneral, settings, 'island-enabled', _('Enable Dynamic Island'),
-            _('Centered pill and expandable card in the top bar'));
-        addSwitch(islandGeneral, settings, 'island-idle-pill', _('Show when idle'),
-            _('When off, hover the top-center edge to open the card'));
-        addCombo(islandGeneral, settings, 'island-monitor', _('Expanded card monitor'),
-            _('Choose whether the drop-down card and OSD follow your active display'), [
+        addSwitch(islandGeneral, settings, 'island-enabled', _('Enable Dynamic Island'));
+        addSwitch(islandGeneral, settings, 'island-idle-pill', _('Show when idle'));
+        addCombo(islandGeneral, settings, 'island-monitor', _('Expanded card monitor'), null, [
                 [_('Primary monitor'), 'primary'],
                 [_('Active monitor'), 'active'],
             ]);
@@ -301,9 +292,9 @@ export default class MacKaliPreferences extends ExtensionPreferences {
             title: _('Keyboard Shortcuts'),
         });
         addShortcutRow(shortcutGroup, window, settings, 'island-toggle-shortcut',
-            _('Toggle Dynamic Island'), _('Open or close the expanded notch card'));
+            _('Toggle Dynamic Island'));
         addShortcutRow(shortcutGroup, window, settings, 'island-clipboard-shortcut',
-            _('Open Clipboard history'), _('Jump straight to copied items'));
+            _('Open Clipboard history'));
         islandPage.add(shortcutGroup);
 
         const islandTabs = new Adw.PreferencesGroup({
@@ -327,36 +318,32 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         settings.bind('island-clipboard-size', clipSizeRow, 'value', Gio.SettingsBindFlags.DEFAULT);
         islandTabs.add(clipSizeRow);
 
-        addSwitch(islandTabs, settings, 'island-system', _('System monitor'),
-            _('CPU, memory, disk, network, and busiest apps'));
+        addSwitch(islandTabs, settings, 'island-system', _('System monitor'));
         addSwitch(islandTabs, settings, 'island-files', _('Recent &amp; Downloads files'));
         addSwitch(islandTabs, settings, 'island-focus', _('Focus (Do Not Disturb)'));
         islandPage.add(islandTabs);
 
         const islandActivities = new Adw.PreferencesGroup({
-            title: _('Live Activities &amp; Home Controls'),
+            title: _('Activities'),
         });
         addSwitch(islandActivities, settings, 'island-recording', _('Screen recording'));
-        addSwitch(islandActivities, settings, 'island-audio', _('Audio output &amp; mic mute'),
-            _('Quick output switcher and speaker/mic mute in the Home tab'));
-        addSwitch(islandActivities, settings, 'island-timer', _('Countdown &amp; Pomodoro timer'),
-            _('5m, 15m, Pomodoro, and custom duration presets'));
+        addSwitch(islandActivities, settings, 'island-audio', _('Audio output &amp; mic mute'));
+        addSwitch(islandActivities, settings, 'island-timer', _('Timer'));
         addSwitch(islandActivities, settings, 'island-vpn', _('VPN and tunnels'));
         addSwitch(islandActivities, settings, 'island-listeners', _('Active listeners'),
-            _('Alerts when netcat, socat, pwncat, or Metasploit gets a connection'));
+            _('nc, socat, pwncat, Metasploit'));
         addSwitch(islandActivities, settings, 'island-proxy', _('Proxy and proxychains'));
         addSwitch(islandActivities, settings, 'island-tmux', _('tmux sessions'));
-        addSwitch(islandActivities, settings, 'island-media', _('Now playing (MPRIS)'),
-            _('Displays track controls and fetches remote album art over HTTPS'));
-        addSwitch(islandActivities, settings, 'island-osd', _('Volume and brightness OSD'));
-        addSwitch(islandActivities, settings, 'island-downloads', _('Browser downloads'));
-        addSwitch(islandActivities, settings, 'island-screenshots', _('Screenshot preview'));
+        addSwitch(islandActivities, settings, 'island-media', _('Now playing'),
+            _('Fetches remote album art over HTTPS'));
+        addSwitch(islandActivities, settings, 'island-osd', _('Volume and brightness'));
+        addSwitch(islandActivities, settings, 'island-downloads', _('Downloads'));
+        addSwitch(islandActivities, settings, 'island-screenshots', _('Screenshots'));
         addSwitch(islandActivities, settings, 'island-keyboard', _('Caps Lock and keyboard layout'));
-        addSwitch(islandActivities, settings, 'island-devices', _('Connected Bluetooth &amp; USB devices'));
-        addSwitch(islandActivities, settings, 'island-battery', _('Battery and charging'));
-        addSwitch(islandActivities, settings, 'island-updates', _('macKali update alerts'),
-            _('Flash in the island when a new macKali release is detected'));
-        addSwitch(islandActivities, settings, 'island-notifications', _('Notification previews'));
+        addSwitch(islandActivities, settings, 'island-devices', _('Connected devices'));
+        addSwitch(islandActivities, settings, 'island-battery', _('Battery'));
+        addSwitch(islandActivities, settings, 'island-updates', _('Update alerts'));
+        addSwitch(islandActivities, settings, 'island-notifications', _('Notifications'));
         islandPage.add(islandActivities);
 
         window.add(islandPage);
@@ -372,10 +359,9 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         const widgetsMain = new Adw.PreferencesGroup({
             title: _('Desktop Widgets'),
         });
-        addSwitch(widgetsMain, settings, 'widgets-enabled', _('Enable desktop widgets'),
-            _('Translucent cards pinned behind windows on the wallpaper'));
+        addSwitch(widgetsMain, settings, 'widgets-enabled', _('Desktop widgets'));
         addSwitch(widgetsMain, settings, 'widgets-locked', _('Lock positions'));
-        addCombo(widgetsMain, settings, 'widgets-alignment', _('Default alignment'), null, [
+        addCombo(widgetsMain, settings, 'widgets-alignment', _('Position'), null, [
             [_('Right'), 'right'],
             [_('Left'), 'left'],
             [_('Center'), 'center'],
@@ -385,7 +371,7 @@ export default class MacKaliPreferences extends ExtensionPreferences {
             [_('All monitors'), 'all'],
         ]);
         addShortcutRow(widgetsMain, window, settings, 'widgets-toggle-shortcut',
-            _('Toggle Desktop Widgets'), _('Show or hide desktop widgets with a hotkey'));
+            _('Toggle Desktop Widgets'));
 
         const resetRow = new Adw.ActionRow({
             title: _('Reset layout'),

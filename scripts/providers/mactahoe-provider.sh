@@ -4,8 +4,7 @@
 #   - MacTahoe GTK 3/4 + GNOME Shell themes (prebuilt release archives, SHA-256 checked)
 #   - MacTahoe libadwaita CSS for GTK4 apps (~/.config/gtk-4.0/mackali/, switched by @import)
 #   - MacTahoe icons and cursors (exact upstream commit, verified by git)
-#   - an optional "macKali" icon overlay that gives core apps Apple's macOS 27 icons,
-#     built only from local Apple files (never redistributed)
+#   - an optional "macKali" app icon overlay built from local icons when present
 # Upstream: github.com/vinceliuice/MacTahoe-gtk-theme (MIT), MacTahoe-icon-theme (GPL-3.0).
 # Mirrors and tests may override sources and pins with MACKALI_MACTAHOE_GTK_URL,
 # MACKALI_MACTAHOE_SHA256_LIGHT/_DARK, MACKALI_MACTAHOE_ICON_URL and MACKALI_MACTAHOE_ICON_COMMIT.
@@ -41,12 +40,14 @@ GTK_BASE_URL="${MACKALI_MACTAHOE_GTK_URL:-https://raw.githubusercontent.com/$GTK
 ICON_URL="${MACKALI_MACTAHOE_ICON_URL:-$ICON_REPO_URL}"
 
 if [ -n "${MACKALI_APPLE_ASSETS:-}" ]; then
-  APPLE_ICONS="$MACKALI_APPLE_ASSETS/icons/goldengate"
-elif [ -d "$DATA_HOME/macKali/apple/icons/goldengate" ]; then
-  APPLE_ICONS="$DATA_HOME/macKali/apple/icons/goldengate"
+  APPLE_ROOT="$MACKALI_APPLE_ASSETS"
+elif [ -d "$DATA_HOME/macKali/apple" ]; then
+  APPLE_ROOT="$DATA_HOME/macKali/apple"
 else
-  APPLE_ICONS="$REPO_ROOT/local-assets/apple/icons/goldengate"
+  APPLE_ROOT="$REPO_ROOT/local-assets/apple"
 fi
+APPLE_ICONS="$APPLE_ROOT/icons/goldengate"
+APPLE_ICONS_ALT="$APPLE_ROOT/icons/tahoe-macosicons"
 OVERLAY_MAP="$REPO_ROOT/config/icons/golden-gate-map.tsv"
 SHELL_OVERRIDES="$REPO_ROOT/config/shell/mactahoe-overrides.css"
 
@@ -268,7 +269,7 @@ install_cursors() {
 # macKali-Light / macKali-Dark: tiny overlay themes that only replace core app icons
 # with Apple's icons and inherit everything else from MacTahoe
 install_overlay() {
-  if [ ! -d "$APPLE_ICONS" ] || [ ! -f "$OVERLAY_MAP" ]; then
+  if { [ ! -d "$APPLE_ICONS" ] && [ ! -d "$APPLE_ICONS_ALT" ]; } || [ ! -f "$OVERLAY_MAP" ]; then
     log_warn "No local Apple icons at $APPLE_ICONS; skipping the macKali icon overlay."
     return 0
   fi
@@ -282,12 +283,19 @@ install_overlay() {
   safe_replace_dir "$light" || return 0
   mkdir -p "$dark/apps/512" "$light"
 
-  local mapped=0 file names n
+  local mapped=0 file names n src_icon
   while IFS=$'\t' read -r file names; do
     [ -z "$file" ] || [[ "$file" = \#* ]] && continue
-    [ -f "$APPLE_ICONS/$file" ] || continue
+    src_icon=""
+    if [ -f "$APPLE_ICONS/$file" ]; then
+      src_icon="$APPLE_ICONS/$file"
+    elif [ -f "$APPLE_ICONS_ALT/$file" ]; then
+      src_icon="$APPLE_ICONS_ALT/$file"
+    else
+      continue
+    fi
     for n in $names; do
-      ln "$APPLE_ICONS/$file" "$dark/apps/512/$n.png" 2>/dev/null || cp -p "$APPLE_ICONS/$file" "$dark/apps/512/$n.png"
+      ln -f "$src_icon" "$dark/apps/512/$n.png" 2>/dev/null || cp -fp "$src_icon" "$dark/apps/512/$n.png"
       mapped=$((mapped + 1))
     done
   done < "$OVERLAY_MAP"
@@ -296,7 +304,7 @@ install_overlay() {
     cat > "$1/index.theme" <<EOF
 [Icon Theme]
 Name=$2
-Comment=macKali overlay: Apple app icons on top of $3 (local, personal use)
+Comment=macKali icon overlay on top of $3
 Inherits=$3,MacTahoe,hicolor
 Directories=apps/512
 

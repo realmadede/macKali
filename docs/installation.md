@@ -105,10 +105,10 @@ After installation finishes, **log out and log back in once** so GNOME Shell loa
 
 ## Apple Fonts & Optional Local Assets
 
-Apple's proprietary files are never committed to Git or bundled in releases. Instead, `scripts/providers/apple-assets-provider.sh` installs them locally into `$HOME`:
+`scripts/providers/apple-assets-provider.sh` installs fonts, sounds, and wallpapers under `$HOME`:
 
-- **SF Pro & SF Mono fonts**: Downloaded automatically from Apple's official developer CDN (`developer.apple.com/fonts`) during install. If offline, macKali falls back cleanly to open fonts (Inter / Cantarell).
-- **Permanent local `apple/` folder (recommended)**: Wherever you saved or received the `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`), move it once into `~/.local/share/macKali/apple` so it stays safe from `Downloads` cleanups, survives `./install.sh --update`, and is auto-detected without extra flags:
+- **SF Pro & SF Mono fonts**: Downloaded automatically from `developer.apple.com/fonts` during install (falls back to Inter / Cantarell when offline).
+- **Local `apple/` folder**: Move any local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`) into `~/.local/share/macKali/apple` so it survives `Downloads` cleanups and updates and is picked up automatically:
   ```bash
   mkdir -p ~/.local/share/macKali
   mv /path/to/apple ~/.local/share/macKali/apple

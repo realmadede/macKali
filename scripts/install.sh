@@ -310,7 +310,7 @@ if [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_o
   fi
 fi
 
-# 2. Install Apple fonts, sounds and wallpapers locally (never redistributed)
+# 2. Install SF fonts, sounds and wallpapers locally
 if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on apple-assets; then
   echo ""
   log_step "Installing Apple fonts, sounds and wallpapers for this user..."

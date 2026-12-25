@@ -195,30 +195,12 @@ jobs:
           fi
 
           echo "Extracting release notes from CHANGELOG.md for ${RELEASE_VERSION}..."
-          python3 - "${RELEASE_VERSION}" > release-notes.md <<'PYEOF'
-import re, sys
-ver = sys.argv[1]
-text = open("CHANGELOG.md", encoding="utf-8").read()
-m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, flags=re.M | re.S)
-if m:
-    print(m.group(1).strip())
-PYEOF
+          python3 -c 'import re, sys; t = open("CHANGELOG.md", encoding="utf-8").read(); m = re.search(rf"^## \[{re.escape(sys.argv[1])}\][^\n]*\n(.*?)(?=^## \[|\Z)", t, flags=re.M|re.S); print(m.group(1).strip() if m else "")' "${RELEASE_VERSION}" > release-notes.md
 
           echo "Creating GitHub Release $RELEASE_TAG linked to commit $GITHUB_SHA..."
           if [ -s release-notes.md ]; then
-            cat >> release-notes.md <<EOF
-
----
-
-### Download & Verify
-\`\`\`bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/${RELEASE_TAG}/macKali-${RELEASE_TAG}.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/${RELEASE_TAG}/SHA256SUMS"
-sha256sum -c SHA256SUMS
-tar -xzf "macKali-${RELEASE_TAG}.tar.gz" && cd "macKali-${RELEASE_TAG}"
-./install.sh --interactive
-\`\`\`
-EOF
+            printf '\n---\n\n### Download & Verify\n```bash\ncurl -sLO "https://github.com/realmadede/macKali/releases/download/%s/macKali-%s.tar.gz"\ncurl -sLO "https://github.com/realmadede/macKali/releases/download/%s/SHA256SUMS"\nsha256sum -c SHA256SUMS\ntar -xzf "macKali-%s.tar.gz" && cd "macKali-%s"\n./install.sh --interactive\n```\n' \
+              "$RELEASE_TAG" "$RELEASE_TAG" "$RELEASE_TAG" "$RELEASE_TAG" "$RELEASE_TAG" >> release-notes.md
             gh release create "$RELEASE_TAG" dist/* \
               --target "$GITHUB_SHA" \
               --title "macKali $RELEASE_TAG" \

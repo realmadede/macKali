@@ -8,11 +8,12 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Activity} from './island.js';
 import {formatRate} from './tabs.js';
 
-const PRIORITY = {listener: 90, proxy: 75, download: 45, tmux: 38, screenshot: 35};
+const PRIORITY = {listener: 90, proxy: 75, download: 45, tmux: 38, screenshot: 35, update: 32};
 const decoder = new TextDecoder();
 
 function readText(path) {
@@ -1049,5 +1050,192 @@ export class TmuxActivity extends Activity {
             ], 'mackali-island-list-row'));
         }
         return box(rows, 'mackali-island-card-col', true);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// macKali update alerts: watches ~/.config/macKali/update-check.conf (written by
+// mackalid — zero network calls in the shell extension). Flashes the pill when a
+// newer release appears and adds a one-click Update row to the Island Home card.
+// ---------------------------------------------------------------------------
+function parseStrictSemver(raw) {
+    if (!raw || typeof raw !== 'string')
+        return null;
+    const m = raw.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+function isNewerSemver(current, latest) {
+    const a = parseStrictSemver(current);
+    const b = parseStrictSemver(latest);
+    if (!a || !b)
+        return false;
+    for (let i = 0; i < 3; i++) {
+        if (b[i] !== a[i])
+            return b[i] > a[i];
+    }
+    return false;
+}
+
+export class UpdateActivity extends Activity {
+    constructor(currentVersion = '0.0.0') {
+        super('island-updates', PRIORITY.update);
+        this._currentVersion = currentVersion;
+        this._available = null;
+        this._dismissed = null;
+        this._flashed = null;
+        this._monitor = null;
+        this._monitorId = 0;
+        this._readCancel = null;
+        this._debounceId = 0;
+        this.homeSection = () => this._section();
+        this.onClick = () => this._activate();
+    }
+
+    start() {
+        const dirPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'macKali']);
+        this._confFile = Gio.File.new_for_path(GLib.build_filenamev([dirPath, 'update-check.conf']));
+        try {
+            const dir = Gio.File.new_for_path(dirPath);
+            if (dir.query_exists(null)) {
+                this._monitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+                this._monitorId = this._monitor.connect('changed', (_m, file, other) => {
+                    const name = file?.get_basename?.() ?? '';
+                    const otherName = other?.get_basename?.() ?? '';
+                    if (name === 'update-check.conf' || otherName === 'update-check.conf')
+                        this._scheduleRead();
+                });
+            }
+        } catch (e) {
+            console.warn(`macKali island: cannot watch update-check.conf (${e.message})`);
+            this._monitor = null;
+        }
+        this._readAsync();
+    }
+
+    stop() {
+        if (this._debounceId)
+            GLib.source_remove(this._debounceId);
+        this._debounceId = 0;
+        this._readCancel?.cancel();
+        this._readCancel = null;
+        if (this._monitor && this._monitorId) {
+            try {
+                this._monitor.disconnect(this._monitorId);
+            } catch {}
+        }
+        this._monitor?.cancel();
+        this._monitor = null;
+        this._monitorId = 0;
+        this._confFile = null;
+        this._available = null;
+    }
+
+    _scheduleRead() {
+        if (this._debounceId)
+            GLib.source_remove(this._debounceId);
+        this._debounceId = GLib.timeout_add(GLib.PRIORITY_LOW, 250, () => {
+            this._debounceId = 0;
+            this._readAsync();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _readAsync() {
+        if (!this._confFile)
+            return;
+        this._readCancel?.cancel();
+        const cancel = new Gio.Cancellable();
+        this._readCancel = cancel;
+        this._confFile.load_contents_async(cancel, (file, res) => {
+            if (cancel.is_cancelled() || !this.enabled || !this.island)
+                return;
+            let text = '';
+            try {
+                const [ok, bytes] = file.load_contents_finish(res);
+                if (ok)
+                    text = decoder.decode(bytes);
+            } catch {
+                this._applyAvailable(null);
+                return;
+            }
+            let enabled = true;
+            let latest = '';
+            for (const line of text.split('\n')) {
+                const idx = line.indexOf('=');
+                if (idx <= 0)
+                    continue;
+                const k = line.slice(0, idx).trim();
+                const v = line.slice(idx + 1).trim();
+                if (k === 'enabled')
+                    enabled = v !== 'false' && v !== '0';
+                else if (k === 'latest_version')
+                    latest = v;
+            }
+            const next = enabled && latest && isNewerSemver(this._currentVersion, latest) ? latest : null;
+            this._applyAvailable(next);
+        });
+    }
+
+    _applyAvailable(version) {
+        const effective = version && version !== this._dismissed ? version : null;
+        if (effective === this._available)
+            return;
+        this._available = effective;
+        if (effective && effective !== this._flashed) {
+            this._flashed = effective;
+            this.island?.flash(this, 5000);
+        }
+        this.changed();
+    }
+
+    _activate() {
+        const ver = this._available;
+        if (ver) {
+            this._dismissed = ver;
+            this._available = null;
+            this.changed();
+        }
+        const homeBin = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'mackali-settings']);
+        const prog = GLib.file_test(homeBin, GLib.FileTest.IS_EXECUTABLE)
+            ? homeBin
+            : GLib.find_program_in_path('mackali-settings');
+        if (prog) {
+            try {
+                Gio.Subprocess.new([prog, '--page', 'general'], Gio.SubprocessFlags.NONE);
+            } catch (e) {
+                console.error(`macKali island: cannot launch mackali-settings: ${e.message}`);
+            }
+        }
+        this.island?.closeCard();
+    }
+
+    compact() {
+        const ver = this._available || '';
+        return box([
+            icon('software-update-available-symbolic', 'mackali-island-icon mackali-island-ok'),
+            label(`${_('Update')} ${ver} ${_('available')}`, 'mackali-island-text'),
+        ]);
+    }
+
+    _section() {
+        if (!this._available)
+            return null;
+        const ver = this._available;
+        const inner = box([
+            icon('software-update-available-symbolic', 'mackali-island-icon mackali-island-ok'),
+            label(`${_('Update')} ${ver} ${_('available')}`, 'mackali-island-title', true),
+            icon('go-next-symbolic', 'mackali-island-subtitle'),
+        ], 'mackali-island-card-row');
+        inner.x_expand = true;
+        const rowBtn = new St.Button({
+            style_class: 'mackali-island-link-row',
+            child: inner,
+            x_expand: true,
+            can_focus: true,
+            accessible_name: `${_('Update')} ${ver} ${_('available')}`,
+        });
+        rowBtn.connect('clicked', () => this._activate());
+        return rowBtn;
     }
 }

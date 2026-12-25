@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.1] - 2026-12-25
+
+### Added
+- **Automatic background update notifications (`mackalid` + `macKali Settings → General`)**:
+  - `mackalid` checks GitHub Releases once every 24 hours on a background thread (rate-limited in `~/.config/macKali/update-check.conf`, silently skipped offline, never re-notifies the same version) and sends a native GNOME D-Bus notification whose **`Update…`** action opens `macKali Settings → General`.
+  - Added an **Automatic update notifications** toggle and live **`vX.Y.Z available`** status banner in **macKali Settings → General → Updates & Recovery**, plus `mackalid --check-updates`.
+- **Dynamic Island update alert (`UpdateActivity`, `island-updates`)**:
+  - Watches `~/.config/macKali/update-check.conf` asynchronously via `Gio.FileMonitor` (zero network calls in GNOME Shell), flashes **`Update vX.Y.Z available`** in the top-center pill for 5 seconds, and adds a single button-free tappable row (`Update vX.Y.Z available ›`) in the Home card that opens **macKali Settings → General** and clears automatically.
+
+### Fixed
+- **Dynamic Island Home row responsiveness**: Grouped the `Timer` quick-start presets (`5m`, `15m`, `25m` Pomodoro, custom minutes input, `+`) into a compact `6px`-spaced controls row and trimmed `Audio` output labels to 17 characters so nothing crowds or clips inside the 440px notch card.
+
+---
+
 ## [2.3.0] - 2026-12-25
 
 ### Added

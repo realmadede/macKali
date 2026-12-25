@@ -4,16 +4,25 @@
 //! macKali icon overlay and the libadwaita stylesheet import to the matching variant. It only
 //! changes values that already belong to macKali's theme families.
 //!
-//! Usage: mackalid            run until stopped (the service)
-//!        mackalid --once     apply once for the current setting and exit
-//!        mackalid --dry-run  print what would change and exit
+//! Usage: mackalid                  run until stopped (the service)
+//!        mackalid --once           apply once for the current setting and exit
+//!        mackalid --dry-run        print what would change and exit
+//!        mackalid --check-updates  check GitHub releases once and notify if newer
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::process::Command;
+use std::rc::Rc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gio::prelude::*;
+use glib::variant::ToVariant;
 use mackalid::{
-    parse_terminal_mode, rewrite_gtk4_css, rewrite_settings_ini_theme, rewrite_terminal_gtk3_css,
-    terminal_palette, terminal_variant, themed_name, Variant, TERMINAL_PROFILE_UUID,
+    extract_github_tag, is_newer_version, parse_terminal_mode, parse_update_state,
+    pending_notification, render_update_state, rewrite_gtk4_css, rewrite_settings_ini_theme,
+    rewrite_terminal_gtk3_css, should_check_now, terminal_palette, terminal_variant, themed_name,
+    UpdateState, Variant, TERMINAL_PROFILE_UUID,
 };
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
@@ -21,6 +30,10 @@ const USER_THEME: &str = "org.gnome.shell.extensions.user-theme";
 const USER_THEME_UUID: &str = "user-theme@gnome-shell-extensions.gcampax.github.com";
 const TERMINAL_PROFILE_SCHEMA: &str = "org.gnome.Terminal.Legacy.Profile";
 const TERMINAL_SETTINGS_SCHEMA: &str = "org.gnome.Terminal.Legacy.Settings";
+const GITHUB_LATEST_URL: &str = "https://api.github.com/repos/realmadede/macKali/releases/latest";
+const UPDATE_CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
+const INITIAL_UPDATE_DELAY_SECS: u32 = 45;
+const PERIODIC_POLL_SECS: u32 = 6 * 60 * 60;
 
 fn lookup_user_theme(default_source: &gio::SettingsSchemaSource) -> Option<gio::Settings> {
     if let Some(schema) = default_source.lookup(USER_THEME, true) {
@@ -199,12 +212,188 @@ fn terminal_conf_path() -> PathBuf {
     glib::user_config_dir().join("macKali").join("terminal-profile.conf")
 }
 
+fn update_state_path() -> PathBuf {
+    glib::user_config_dir().join("macKali").join("update-check.conf")
+}
+
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn read_update_state() -> UpdateState {
+    std::fs::read_to_string(update_state_path())
+        .map(|s| parse_update_state(&s))
+        .unwrap_or_default()
+}
+
+fn write_update_state(state: &UpdateState) {
+    let path = update_state_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp = path.with_extension("conf.mackalid");
+    let _ = std::fs::write(&tmp, render_update_state(state))
+        .and_then(|_| std::fs::rename(&tmp, &path));
+}
+
+fn installed_version() -> String {
+    let mut best = env!("CARGO_PKG_VERSION").to_string();
+    let repo_ptr = glib::user_config_dir().join("macKali").join("repo-path");
+    if let Ok(repo) = std::fs::read_to_string(repo_ptr) {
+        let ver_path = PathBuf::from(repo.trim()).join("VERSION");
+        if let Ok(ver) = std::fs::read_to_string(ver_path) {
+            let clean = ver.trim().to_string();
+            if is_newer_version(&best, &clean) {
+                best = clean;
+            }
+        }
+    }
+    best
+}
+
+fn fetch_latest_release_tag() -> Option<String> {
+    let ua = format!("macKali/{}", env!("CARGO_PKG_VERSION"));
+    let out = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "8",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            &format!("User-Agent: {ua}"),
+            GITHUB_LATEST_URL,
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let body = String::from_utf8_lossy(&out.stdout);
+    extract_github_tag(&body)
+}
+
+/// Send a native GNOME desktop notification via `org.freedesktop.Notifications.Notify`.
+/// Returns the notification ID so `ActionInvoked` can open macKali Settings when clicked.
+fn send_update_notification(latest: &str) -> Option<u32> {
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
+    let summary = format!("macKali {latest} is available");
+    let body = "Open macKali Settings to review and install the verified update.";
+    let actions: Vec<&str> = vec!["update", "Update…", "default", "Open macKali Settings"];
+    let mut hints: HashMap<&str, glib::Variant> = HashMap::new();
+    hints.insert("desktop-entry", "io.github.realmadede.macKali.Settings".to_variant());
+    hints.insert("urgency", (1u8).to_variant());
+
+    let params = (
+        "macKali",
+        0u32,
+        "mackali-logo-symbolic",
+        summary.as_str(),
+        body,
+        actions,
+        hints,
+        -1i32,
+    )
+        .to_variant();
+
+    let reply = bus
+        .call_sync(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "Notify",
+            Some(&params),
+            Some(glib::VariantTy::new("(u)").ok()?),
+            gio::DBusCallFlags::NONE,
+            3000,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    reply.child_value(0).get::<u32>()
+}
+
+fn open_mackali_settings_general() {
+    let bin = glib::home_dir().join(".local/bin/mackali-settings");
+    let prog = if bin.is_file() {
+        bin.into_os_string()
+    } else {
+        std::ffi::OsString::from("mackali-settings")
+    };
+    let _ = Command::new(prog).args(["--page", "general"]).spawn();
+}
+
+/// Runs on a background thread (never blocks GLib's main loop). Returns `Some(latest)` when
+/// a notification should be displayed on the main thread.
+fn check_updates_worker(force: bool) -> Option<String> {
+    let mut state = read_update_state();
+    let now = now_unix_secs();
+    if !force && !should_check_now(&state, now, UPDATE_CHECK_INTERVAL_SECS) {
+        return pending_notification(&state, &installed_version());
+    }
+    if !state.enabled && !force {
+        return None;
+    }
+    let Some(latest) = fetch_latest_release_tag() else {
+        // Offline or GitHub unreachable: retry later without spamming
+        return None;
+    };
+    state.last_checked = now;
+    state.latest_version = latest;
+    write_update_state(&state);
+    if force {
+        let cur = installed_version();
+        if is_newer_version(&cur, &state.latest_version) {
+            return Some(state.latest_version);
+        }
+        return None;
+    }
+    pending_notification(&state, &installed_version())
+}
+
+fn trigger_background_update_check(active_notif_id: Rc<RefCell<Option<u32>>>) {
+    let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
+    std::thread::spawn(move || {
+        let _ = tx.send(check_updates_worker(false));
+    });
+    glib::timeout_add_local(Duration::from_millis(500), move || match rx.try_recv() {
+        Ok(Some(latest)) => {
+            if let Some(id) = send_update_notification(&latest) {
+                *active_notif_id.borrow_mut() = Some(id);
+                let mut state = read_update_state();
+                state.notified_version = latest;
+                write_update_state(&state);
+            }
+            glib::ControlFlow::Break
+        }
+        Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+    });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dry_run = args.iter().any(|a| a == "--dry-run");
     let once = dry_run || args.iter().any(|a| a == "--once");
+    let check_updates = args.iter().any(|a| a == "--check-updates");
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("mackalid [--once | --dry-run]: follow GNOME light/dark for macKali themes");
+        println!("mackalid [--once | --dry-run | --check-updates]: follow GNOME light/dark and notify on macKali updates");
+        return;
+    }
+
+    if check_updates {
+        if let Some(latest) = check_updates_worker(true) {
+            println!("Update available: {latest}");
+            if send_update_notification(&latest).is_some() {
+                let mut state = read_update_state();
+                state.notified_version = latest;
+                write_update_state(&state);
+            }
+        } else {
+            println!("macKali {} is up to date.", installed_version());
+        }
         return;
     }
 
@@ -218,9 +407,46 @@ fn main() {
     }
 
     let main_loop = glib::MainLoop::new(None, false);
-    let helper = std::rc::Rc::new(helper);
+    let helper = Rc::new(helper);
     let h = helper.clone();
     helper.interface.connect_changed(Some("color-scheme"), move |_, _| h.apply());
+
+    // Subscribe to GNOME notification action clicks so clicking "Update…" opens macKali Settings
+    let active_notif_id: Rc<RefCell<Option<u32>>> = Rc::new(RefCell::new(None));
+    let _notif_sub = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .ok()
+        .map(|bus| {
+            let notif_id_c = active_notif_id.clone();
+            let sub_id = bus.subscribe_to_signal(
+                Some("org.freedesktop.Notifications"),
+                Some("org.freedesktop.Notifications"),
+                Some("ActionInvoked"),
+                Some("/org/freedesktop/Notifications"),
+                None,
+                gio::DBusSignalFlags::NONE,
+                move |signal| {
+                    if let Some((id, action)) = signal.parameters.get::<(u32, String)>() {
+                        if *notif_id_c.borrow() == Some(id)
+                            && (action == "update" || action == "default")
+                        {
+                            open_mackali_settings_general();
+                        }
+                    }
+                },
+            );
+            (bus, sub_id)
+        });
+
+    // Check for new releases once shortly after login, then every 6 hours (rate-limited to 24h on disk)
+    let id_initial = active_notif_id.clone();
+    glib::timeout_add_seconds_local_once(INITIAL_UPDATE_DELAY_SECS, move || {
+        trigger_background_update_check(id_initial);
+    });
+    let id_periodic = active_notif_id.clone();
+    glib::timeout_add_seconds_local(PERIODIC_POLL_SECS, move || {
+        trigger_background_update_check(id_periodic.clone());
+        glib::ControlFlow::Continue
+    });
 
     let ml = main_loop.clone();
     glib::unix_signal_add_local(libc_sigterm(), move || {

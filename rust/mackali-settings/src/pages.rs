@@ -577,6 +577,11 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         s.bind("island-enabled", &row, "sensitive").get_only().build();
         shows.add(&row);
     }
+    if s.settings_schema().is_some_and(|sc| sc.has_key("island-updates")) {
+        let upd_row = switch(s, "island-updates", "macKali update alerts", Some("Flash when a new release is detected"));
+        s.bind("island-enabled", &upd_row, "sensitive").get_only().build();
+        shows.add(&upd_row);
+    }
 
     let tabs = group("Tabs & Clipboard");
     let notes_row = switch(s, "island-notes", "Quick notes", None);
@@ -1325,14 +1330,34 @@ fn general() -> Page {
 
     let maint = group("Updates & Recovery");
 
+    let auto_upd = adw::SwitchRow::builder()
+        .title("Automatic update notifications")
+        .subtitle("Check daily and notify when a new macKali release is out")
+        .active(desktop::auto_update_notify_enabled())
+        .build();
+    auto_upd.connect_active_notify(|row| {
+        desktop::set_auto_update_notify_enabled(row.is_active());
+    });
+    maint.add(&auto_upd);
+
+    let self_upd_row = adw::ActionRow::builder().title("Update macKali").build();
+    if let Some(latest) = desktop::pending_update_version() {
+        self_upd_row.set_subtitle(&format!("{latest} available — click Update to install"));
+    }
+
     let update_row = adw::ActionRow::builder().title("Check for updates").build();
     let update_btn = gtk::Button::builder().label("Check").valign(gtk::Align::Center).build();
     if let Some(script) = desktop::find_script("install.sh") {
+        let self_upd_c = self_upd_row.clone();
         update_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
             let btn = btn.clone();
+            let self_upd_d = self_upd_c.clone();
             desktop::run_script_async(script.clone(), vec!["--check-update".to_string()], vec![], move |res| {
                 btn.set_sensitive(true);
+                if let Some(latest) = desktop::pending_update_version() {
+                    self_upd_d.set_subtitle(&format!("{latest} available — click Update to install"));
+                }
                 show_message(&btn, "Update Check", &res.text);
             });
         });
@@ -1343,18 +1368,23 @@ fn general() -> Page {
     update_row.add_suffix(&update_btn);
     maint.add(&update_row);
 
-    let self_upd_row = adw::ActionRow::builder().title("Update macKali").build();
     let self_upd_btn = gtk::Button::builder()
         .label("Update")
         .valign(gtk::Align::Center)
         .css_classes(["suggested-action"])
         .build();
     if let Some(script) = desktop::find_script("scripts/update.sh") {
+        let self_upd_c = self_upd_row.clone();
         self_upd_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
             let btn = btn.clone();
+            let self_upd_d = self_upd_c.clone();
             desktop::run_script_async(script.clone(), vec!["--yes".to_string()], vec![], move |res| {
                 btn.set_sensitive(true);
+                if res.success {
+                    desktop::clear_pending_update_version();
+                    self_upd_d.set_subtitle("Up to date");
+                }
                 show_message(
                     &btn,
                     if res.success { "Update Complete" } else { "Update Failed" },

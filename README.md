@@ -3,7 +3,7 @@
 macOS look and feel for Kali Linux GNOME. Rootless by default, backed up before every change, and never touches your Kali tools.
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release: v2.3.0](https://img.shields.io/badge/Release-v2.3.0-success.svg)](https://github.com/realmadede/macKali/releases)
+[![Release: v2.3.1](https://img.shields.io/badge/Release-v2.3.1-success.svg)](https://github.com/realmadede/macKali/releases)
 [![macKali CI](https://github.com/realmadede/macKali/actions/workflows/ci.yml/badge.svg)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/Website-mackali.madede.workers.dev-blue.svg)](https://mackali.madede.workers.dev/)
 [![GitHub stars](https://img.shields.io/github/stars/realmadede/macKali?style=social)](https://github.com/realmadede/macKali/stargazers)
@@ -48,10 +48,10 @@ cd macKali
 Or from a verified release archive on [GitHub Releases](https://github.com/realmadede/macKali/releases):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.0/macKali-v2.3.0.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.0/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.1/macKali-v2.3.1.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.1/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.3.0.tar.gz && cd macKali-v2.3.0
+tar -xzf macKali-v2.3.1.tar.gz && cd macKali-v2.3.1
 ./install.sh --interactive
 ```
 
@@ -89,11 +89,11 @@ git pull origin main
 # Check for the new release:
 ./install.sh --check-update
 
-# Download, verify, and run the v2.3.0 installer directly over v1:
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.0/macKali-v2.3.0.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.0/SHA256SUMS"
+# Download, verify, and run the v2.3.1 installer directly over v1:
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.1/macKali-v2.3.1.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.1/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.3.0.tar.gz && cd macKali-v2.3.0
+tar -xzf macKali-v2.3.1.tar.gz && cd macKali-v2.3.1
 ./install.sh --interactive
 ```
 

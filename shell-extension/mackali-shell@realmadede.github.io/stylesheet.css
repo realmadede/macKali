@@ -528,13 +528,23 @@
   background-color: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(147, 197, 253, 0.45);
 }
+.mackali-island-timer-controls {
+  spacing: 6px;
+}
 .mackali-island-timer-entry {
-  width: 48px;
+  width: 44px;
   text-align: center;
 }
 .mackali-island-active-chip {
   background-color: rgba(255, 69, 58, 0.28);
   color: #ff6961;
+}
+.mackali-island-link-row {
+  border-radius: 12px;
+  padding: 4px 6px;
+}
+.mackali-island-link-row:hover {
+  background-color: rgba(255, 255, 255, 0.10);
 }
 
 /* ---- macOS Desktop Widgets (translucent frosted glass behind windows) -------------------------- */

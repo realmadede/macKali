@@ -151,6 +151,10 @@
       <default>false</default>
       <summary>Show a short notification preview in the island (Control Center already shows macOS banners)</summary>
     </key>
+    <key name="island-updates" type="b">
+      <default>true</default>
+      <summary>Show macKali update alerts in the island when mackalid detects a newer release</summary>
+    </key>
     <key name="widgets-enabled" type="b">
       <default>true</default>
       <summary>Show macOS-style translucent desktop widgets on the wallpaper behind windows</summary>

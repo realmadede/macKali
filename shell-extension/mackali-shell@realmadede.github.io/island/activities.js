@@ -841,15 +841,21 @@ export class TimerActivity extends Activity {
             label(_('Timer'), 'mackali-island-title'),
             new St.Widget({x_expand: true}),
         ], 'mackali-island-card-row');
+        const controls = box([], 'mackali-island-timer-controls');
         const presets = [
             [5, '5m', null],
             [15, '15m', null],
-            [25, _('Pomodoro'), _('Pomodoro')],
+            [25, '25m', _('Pomodoro')],
         ];
         for (const [min, text, tag] of presets) {
-            const b = new St.Button({style_class: 'mackali-island-chip', label: text, can_focus: true});
+            const b = new St.Button({
+                style_class: 'mackali-island-chip',
+                label: text,
+                accessible_name: tag ? `${tag} (${min} min)` : `${min} min`,
+                can_focus: true,
+            });
             b.connect('clicked', () => this.begin(min * 60, tag));
-            row.add_child(b);
+            controls.add_child(b);
         }
         const entry = new St.Entry({
             style_class: 'mackali-island-entry mackali-island-timer-entry',
@@ -875,8 +881,9 @@ export class TimerActivity extends Activity {
             can_focus: true,
         });
         goBtn.connect('clicked', startCustom);
-        row.add_child(entry);
-        row.add_child(goBtn);
+        controls.add_child(entry);
+        controls.add_child(goBtn);
+        row.add_child(controls);
         col.add_child(row);
         return col;
     }
@@ -1006,7 +1013,7 @@ export class AudioActivity extends Activity {
                 const dev = this._control.lookup_device_from_stream(this._sink);
                 const desc = dev?.get_description?.() || this._sink.get_description?.();
                 if (desc)
-                    return desc.length > 20 ? `${desc.slice(0, 18)}…` : desc;
+                    return desc.length > 17 ? `${desc.slice(0, 15)}…` : desc;
             }
         } catch {}
         return _('Audio Output');

@@ -18,7 +18,7 @@ import {
     FilesTab, CalendarActivity, NotesTab, FocusActivity,
 } from './island/tabs.js';
 import {
-    ListenerActivity, ProxyActivity, TmuxActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
+    ListenerActivity, ProxyActivity, TmuxActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity, UpdateActivity,
 } from './island/extras.js';
 import {DesktopWidgets} from './widgets/manager.js';
 
@@ -94,6 +94,7 @@ export default class MacKaliShell extends Extension {
                 new ListenerActivity(), new ProxyActivity(), new TmuxActivity(),
                 new DownloadActivity(), new ScreenshotActivity(),
                 new KeyboardActivity(), new DeviceActivity(),
+                new UpdateActivity(this.metadata['version-name'] || '0.0.0'),
             ];
             for (const activity of activities) {
                 try {

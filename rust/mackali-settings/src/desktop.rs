@@ -653,6 +653,75 @@ pub fn run_script_async<F>(
     });
 }
 
+// ---------------------------------------------------------------------------- Automatic update state
+
+fn update_check_conf_path() -> PathBuf {
+    glib::user_config_dir().join("macKali").join("update-check.conf")
+}
+
+fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let s = raw.trim().strip_prefix('v').unwrap_or(raw.trim());
+    let mut parts = s.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next()?.parse::<u64>().ok()?;
+    let patch = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+fn read_update_conf() -> (bool, String, String, String) {
+    let mut enabled = true;
+    let mut last_checked = String::from("0");
+    let mut latest = String::new();
+    let mut notified = String::new();
+    if let Ok(content) = std::fs::read_to_string(update_check_conf_path()) {
+        for line in content.lines() {
+            let Some((k, v)) = line.trim().split_once('=') else { continue };
+            let val = v.trim();
+            match k.trim() {
+                "enabled" => enabled = val != "false" && val != "0",
+                "last_checked" => last_checked = val.to_string(),
+                "latest_version" => latest = val.to_string(),
+                "notified_version" => notified = val.to_string(),
+                _ => {}
+            }
+        }
+    }
+    (enabled, last_checked, latest, notified)
+}
+
+pub fn auto_update_notify_enabled() -> bool {
+    read_update_conf().0
+}
+
+pub fn set_auto_update_notify_enabled(enabled: bool) {
+    let (_, last_checked, latest, notified) = read_update_conf();
+    let content = format!(
+        "enabled={}\nlast_checked={last_checked}\nlatest_version={latest}\nnotified_version={notified}\n",
+        if enabled { "true" } else { "false" }
+    );
+    write_atomic(&update_check_conf_path(), &content);
+}
+
+/// Returns `Some("vX.Y.Z")` when `mackalid` recorded a GitHub release newer than this binary.
+pub fn pending_update_version() -> Option<String> {
+    let (_, _, latest, _) = read_update_conf();
+    let cur = parse_semver(env!("CARGO_PKG_VERSION"))?;
+    let lat = parse_semver(&latest)?;
+    (lat > cur).then_some(latest)
+}
+
+pub fn clear_pending_update_version() {
+    let (enabled, last_checked, _, _) = read_update_conf();
+    let content = format!(
+        "enabled={}\nlast_checked={last_checked}\nlatest_version=\nnotified_version=\n",
+        if enabled { "true" } else { "false" }
+    );
+    write_atomic(&update_check_conf_path(), &content);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -693,5 +762,12 @@ mod tests {
     #[test]
     fn ansi_codes_are_stripped() {
         assert_eq!(strip_ansi("\x1b[32mOK\x1b[0m done"), "OK done");
+    }
+
+    #[test]
+    fn semver_helper_compares_strict_versions() {
+        assert_eq!(parse_semver("v2.3.0"), Some((2, 3, 0)));
+        assert_eq!(parse_semver("2.4.1"), Some((2, 4, 1)));
+        assert_eq!(parse_semver("invalid"), None);
     }
 }

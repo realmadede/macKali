@@ -354,6 +354,8 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         addSwitch(islandActivities, settings, 'island-keyboard', _('Caps Lock and keyboard layout'));
         addSwitch(islandActivities, settings, 'island-devices', _('Connected Bluetooth &amp; USB devices'));
         addSwitch(islandActivities, settings, 'island-battery', _('Battery and charging'));
+        addSwitch(islandActivities, settings, 'island-updates', _('macKali update alerts'),
+            _('Flash in the island when a new macKali release is detected'));
         addSwitch(islandActivities, settings, 'island-notifications', _('Notification previews'));
         islandPage.add(islandActivities);
 

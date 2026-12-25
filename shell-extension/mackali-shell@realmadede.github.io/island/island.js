@@ -83,6 +83,8 @@ export class Island {
             if (this._card) {
                 this._suppressHoverUntilLeave = true;
                 this.closeCard();
+            } else if (this._current?.onClick) {
+                this._current.onClick();
             } else {
                 this._openCard(null);
             }
@@ -167,14 +169,16 @@ export class Island {
     }
 
     _homeCard() {
-        const sections = this._homeSections();
-        if (sections.length === 0)
+        const built = this._homeSections()
+            .map(a => a.homeSection())
+            .filter(Boolean);
+        if (built.length === 0)
             return null;
         const col = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'mackali-island-home'});
-        sections.forEach((a, i) => {
+        built.forEach((section, i) => {
             if (i > 0)
                 col.add_child(new St.Widget({style_class: 'mackali-island-separator'}));
-            col.add_child(a.homeSection());
+            col.add_child(section);
         });
         return col;
     }

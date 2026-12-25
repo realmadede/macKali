@@ -1135,7 +1135,7 @@ test_shell_extension_static() {
   # Every island activity and tab is registered
   local cls
   for cls in AudioActivity SystemTab ClipboardActivity FilesTab CalendarActivity NotesTab FocusActivity \
-             ListenerActivity ProxyActivity TmuxActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity; do
+             ListenerActivity ProxyActivity TmuxActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity UpdateActivity; do
     grep -q "new $cls(" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
   done
   # Global hotkeys, logo picker, world cities, and monitor placement wired

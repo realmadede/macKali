@@ -243,6 +243,125 @@ pub fn terminal_palette(variant: Variant) -> TerminalPalette {
     }
 }
 
+// ---------------------------------------------------------------------------- Automatic update check
+
+/// Parse a strict `X.Y.Z` or `vX.Y.Z` release tag into `(major, minor, patch)`.
+pub fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let s = raw.trim().strip_prefix('v').unwrap_or(raw.trim());
+    let mut parts = s.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next()?.parse::<u64>().ok()?;
+    let patch = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+/// True when `latest` is a valid SemVer release strictly newer than `current`.
+pub fn is_newer_version(current: &str, latest: &str) -> bool {
+    match (parse_semver(current), parse_semver(latest)) {
+        (Some(cur), Some(lat)) => lat > cur,
+        _ => false,
+    }
+}
+
+/// Extract a strict `"tag_name": "vX.Y.Z"` value from GitHub's `/releases/latest` JSON payload.
+pub fn extract_github_tag(json: &str) -> Option<String> {
+    let idx = json.find("\"tag_name\"")?;
+    let after = &json[idx + "\"tag_name\"".len()..];
+    let colon = after.find(':')?;
+    let rest = after[colon + 1..].trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    let tag = rest[..end].trim();
+    let (maj, min, pat) = parse_semver(tag)?;
+    Some(format!("v{maj}.{min}.{pat}"))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateState {
+    pub enabled: bool,
+    pub last_checked: u64,
+    pub latest_version: String,
+    pub notified_version: String,
+}
+
+impl Default for UpdateState {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            last_checked: 0,
+            latest_version: String::new(),
+            notified_version: String::new(),
+        }
+    }
+}
+
+pub fn parse_update_state(content: &str) -> UpdateState {
+    let mut st = UpdateState::default();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once('=') else { continue };
+        let val = v.trim();
+        match k.trim() {
+            "enabled" => st.enabled = val != "false" && val != "0",
+            "last_checked" => {
+                if let Ok(ts) = val.parse::<u64>() {
+                    st.last_checked = ts;
+                }
+            }
+            "latest_version" => {
+                if parse_semver(val).is_some() {
+                    st.latest_version = val.to_string();
+                }
+            }
+            "notified_version" => {
+                if parse_semver(val).is_some() {
+                    st.notified_version = val.to_string();
+                }
+            }
+            _ => {}
+        }
+    }
+    st
+}
+
+pub fn render_update_state(state: &UpdateState) -> String {
+    format!(
+        "enabled={}\nlast_checked={}\nlatest_version={}\nnotified_version={}\n",
+        if state.enabled { "true" } else { "false" },
+        state.last_checked,
+        state.latest_version,
+        state.notified_version,
+    )
+}
+
+/// True when automatic checks are enabled and at least `interval_secs` have elapsed since the last check.
+pub fn should_check_now(state: &UpdateState, now_secs: u64, interval_secs: u64) -> bool {
+    if !state.enabled {
+        return false;
+    }
+    state.last_checked == 0 || now_secs.saturating_sub(state.last_checked) >= interval_secs
+}
+
+/// Returns `Some(latest_version)` when the user should be notified for a newer release not yet notified.
+pub fn pending_notification(state: &UpdateState, current_ver: &str) -> Option<String> {
+    if !state.enabled || state.latest_version.is_empty() {
+        return None;
+    }
+    if !is_newer_version(current_ver, &state.latest_version) {
+        return None;
+    }
+    if parse_semver(&state.notified_version) == parse_semver(&state.latest_version) {
+        return None;
+    }
+    Some(state.latest_version.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,5 +439,41 @@ mod tests {
         assert!(light.contains("/* user */"));
         assert!(light.contains("rgba(247, 247, 250, 0.96)"));
         assert_eq!(rewrite_terminal_gtk3_css(&light, Variant::Light), None);
+    }
+
+    #[test]
+    fn semver_and_github_tag_parsing() {
+        assert_eq!(parse_semver("v2.3.0"), Some((2, 3, 0)));
+        assert_eq!(parse_semver("2.3.1"), Some((2, 3, 1)));
+        assert_eq!(parse_semver("v2.3.0-rc.1"), None);
+        assert!(is_newer_version("2.3.0", "v2.3.1"));
+        assert!(is_newer_version("v2.3.0", "v2.10.0"));
+        assert!(!is_newer_version("2.3.0", "v2.3.0"));
+        assert!(!is_newer_version("2.4.0", "v2.3.9"));
+        let json = r#"{"url":"https://api.github.com/...","tag_name": "v2.4.0","draft":false}"#;
+        assert_eq!(extract_github_tag(json).as_deref(), Some("v2.4.0"));
+        assert_eq!(extract_github_tag(r#"{"tag_name":"not-a-ver"}"#), None);
+    }
+
+    #[test]
+    fn update_state_roundtrip_and_notification_dedup() {
+        let mut st = UpdateState::default();
+        assert!(should_check_now(&st, 100_000, 86_400));
+        st.last_checked = 100_000;
+        st.latest_version = "v2.4.0".into();
+        assert!(!should_check_now(&st, 120_000, 86_400));
+        assert!(should_check_now(&st, 200_000, 86_400));
+        assert_eq!(pending_notification(&st, "2.3.0").as_deref(), Some("v2.4.0"));
+
+        st.notified_version = "v2.4.0".into();
+        assert_eq!(pending_notification(&st, "2.3.0"), None);
+
+        let serialized = render_update_state(&st);
+        let parsed = parse_update_state(&serialized);
+        assert_eq!(parsed, st);
+
+        let disabled = parse_update_state("enabled=false\nlatest_version=v2.5.0\n");
+        assert!(!should_check_now(&disabled, 999_999, 86_400));
+        assert_eq!(pending_notification(&disabled, "2.3.0"), None);
     }
 }

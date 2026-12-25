@@ -16,17 +16,21 @@ case "$1" in
     # shellcheck disable=SC1091
     source "$SCRIPT_DIR/scripts/lib/common.sh"
     REPO_ROOT="$SCRIPT_DIR"
-    check_for_updates 6 "check" "$@"
+    check_for_updates 6 "check"
     exit 0
     ;;
   --update)
     shift
     exec "$SCRIPT_DIR/scripts/update.sh" "$@"
     ;;
-  --check|--profile|--with|--without|--with-liquid-glass|--no-extensions|--cursors-only|--preset|--dry-run|--backup|--no-backup|--appearance|--no-appearance|--traffic-lights|--no-traffic-lights|--wallpaper|--mode|--extensions|--dock-only|--with-magic-lamp|--with-wobbly|--with-cube|--no-update-check)
+  --check|--profile|--profile=*|--with|--with=*|--without|--without=*|--with-liquid-glass|--no-extensions|--cursors-only|--preset|--preset=*|--dry-run|--backup|--no-backup|--appearance|--no-appearance|--traffic-lights|--no-traffic-lights|--wallpaper|--mode|--mode=*|--extensions|--dock-only|--with-magic-lamp|--with-wobbly|--with-cube|--no-update-check|-y|--yes)
     exec "$SCRIPT_DIR/scripts/install.sh" "$@"
     ;;
-  --uninstall|--reset-defaults|--purge)
+  --uninstall)
+    shift
+    exec "$SCRIPT_DIR/scripts/uninstall.sh" "$@"
+    ;;
+  --reset-defaults|--purge|--restore-backup)
     exec "$SCRIPT_DIR/scripts/uninstall.sh" "$@"
     ;;
   --all)
@@ -39,7 +43,7 @@ case "$1" in
     echo "Legacy Usage (Cursor Installation):"
     echo "  $0                  Install WhiteSur cursors to ~/.local/share/icons"
     echo "  sudo $0 --system    Install WhiteSur cursors system-wide"
-    echo "  $0 --uninstall      Uninstall WhiteSur cursors"
+    echo "  ./themes/cursors/install.sh --uninstall  Uninstall WhiteSur cursors only"
     echo ""
     echo "macKali v2 Customization Usage:"
     echo "  $0 --interactive, -i     Run the interactive terminal customization wizard (TUI)"
@@ -54,6 +58,7 @@ case "$1" in
     echo "  $0 --no-update-check     Skip online release update check"
     echo "  $0 --backup              Create desktop backup before installing (default)"
     echo "  $0 --no-backup           Skip automatic desktop backup before installing"
+    echo "  $0 --uninstall           Uninstall macKali and restore desktop settings"
     echo "  $0 --dry-run             Simulate installation without making changes"
     echo ""
     echo "Advanced installer: ./scripts/install.sh --help"

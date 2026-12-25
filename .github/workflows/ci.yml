@@ -2,14 +2,35 @@ name: macKali CI
 
 "on":
   push:
-    branches: [ main, v2.0.0 ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, v2.0.0 ]
+    branches: [ main ]
 
 permissions:
   contents: read
 
 jobs:
+  build-rust-settings:
+    name: Build & Test Rust Apps (Kali Rolling)
+    runs-on: ubuntu-latest
+    container:
+      image: kalilinux/kali-rolling
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust & GTK4/libadwaita build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            cargo rustc pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev ca-certificates
+
+      - name: Test and build mackalid & mackali-settings
+        run: |
+          cd rust
+          cargo test --quiet
+          cargo build --release -p mackalid -p mackali-settings
+
   validate-and-test:
     name: Lint, Validate & Test
     runs-on: ubuntu-latest

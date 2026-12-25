@@ -1,0 +1,621 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR realmadede
+# This file is distributed under the same license as the macKali package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: macKali v2.2.1\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 21:11+0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:59
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:85
+msgid "Disabled"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:89
+msgid "Set…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:119
+msgid "Press a new key combination"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:123
+msgid "Press Backspace to disable, or Escape to cancel."
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:177
+msgid "Menu Bar"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:182
+msgid "Top Bar"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:184
+msgid "Logo menu"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:185
+msgid "System menu at the top-left corner"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:186
+msgid "Focused app menu"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:187
+msgid "Show the active application name and window actions"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:188
+msgid "Hide Activities button"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:189
+msgid "Super key and hot corner still open the Overview"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:190
+msgid "Control Center on far right"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:191
+msgid "Keep the Control Center icon after the clock when installed"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:192
+msgid "Auto-hide menu bar"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:193
+msgid "Slide the bar away until the pointer touches the top edge"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:196
+msgid "Desktop app label"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:215
+msgid "Logo Icon"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:217
+msgid "Icon style"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:218
+msgid ""
+"Automatic uses the Kali emblem if installed, otherwise your distribution logo"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:219
+msgid "Automatic"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:220
+msgid "Kali emblem"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:221
+msgid "Distribution logo"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:222
+msgid "Terminal"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:223
+msgid "Custom SVG / PNG"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:227
+msgid "Custom icon file"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:228
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:242
+msgid "No file selected"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:231
+msgid "Choose…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:236
+msgid "Clear custom icon"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:248
+msgid "Select Logo Icon"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:250
+msgid "Icons (SVG, PNG)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:282
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:287
+msgid "Dynamic Island"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:289
+msgid "Enable Dynamic Island"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:290
+msgid "Centered pill and expandable card in the top bar"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:291
+msgid "Show when idle"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:292
+msgid "When off, hover the top-center edge to open the card"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:293
+msgid "Expanded card monitor"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:294
+msgid "Choose whether the drop-down card and OSD follow your active display"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:295
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:382
+msgid "Primary monitor"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:296
+msgid "Active monitor"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:301
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:304
+msgid "Toggle Dynamic Island"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:304
+msgid "Open or close the expanded notch card"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:306
+msgid "Open Clipboard history"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:306
+msgid "Jump straight to copied items"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:310
+msgid "Tabs"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:312
+msgid "Calendar &amp; reminders"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:313
+msgid "Quick Notes"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:314
+msgid "Clipboard history"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:315
+msgid "In memory only; skips password managers and clears on lock"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:318
+msgid "Clipboard history limit"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:330
+msgid "System monitor"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:331
+msgid "CPU, memory, disk, network, and busiest apps"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:332
+msgid "Recent &amp; Downloads files"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:333
+msgid "Focus (Do Not Disturb)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:337
+msgid "Live Activities &amp; Home Controls"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:339
+msgid "Screen recording"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:340
+msgid "Audio output &amp; mic mute"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:341
+msgid "Quick output switcher and speaker/mic mute in the Home tab"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:342
+msgid "Countdown &amp; Pomodoro timer"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:343
+msgid "5m, 15m, Pomodoro, and custom duration presets"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:344
+msgid "VPN and tunnels"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:345
+msgid "Active listeners"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:346
+msgid "Alerts when netcat, socat, pwncat, or Metasploit gets a connection"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:347
+msgid "Proxy and proxychains"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:348
+msgid "tmux sessions"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:349
+msgid "Now playing (MPRIS)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:350
+msgid "Displays track controls and fetches remote album art over HTTPS"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:351
+msgid "Volume and brightness OSD"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:352
+msgid "Browser downloads"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:353
+msgid "Screenshot preview"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:354
+msgid "Caps Lock and keyboard layout"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:355
+msgid "Connected Bluetooth &amp; USB devices"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:356
+msgid "Battery and charging"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:357
+msgid "Notification previews"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:366
+msgid "Widgets"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:371
+msgid "Desktop Widgets"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:373
+msgid "Enable desktop widgets"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:374
+msgid "Translucent cards pinned behind windows on the wallpaper"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:375
+msgid "Lock positions"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:376
+msgid "Default alignment"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:377
+msgid "Right"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:378
+msgid "Left"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:379
+msgid "Center"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:381
+msgid "Display on"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:383
+msgid "All monitors"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:386
+msgid "Toggle Desktop Widgets"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:386
+msgid "Show or hide desktop widgets with a hotkey"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:389
+msgid "Reset layout"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:392
+msgid "Reset"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:404
+msgid "Show"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:406
+msgid "World clocks"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:407
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:472
+msgid "Weather"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:408
+msgid "Sunset &amp; sunrise"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:409
+msgid "Analog clock"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:410
+msgid "Calendar"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:415
+msgid "World Clocks Cities"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:416
+msgid "Format: City | IANA Timezone (for example: Nairobi | Africa/Nairobi)."
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:447
+msgid "City"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:460
+msgid "Reset world cities"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:463
+msgid "Defaults"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:473
+msgid ""
+"Uses Open-Meteo for forecasts. Leave city empty to detect your approximate "
+"city via IP geolocation."
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:476
+msgid "City (empty = automatic)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:491
+msgid "Temperature unit"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:492
+msgid "Celsius (°C)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:493
+msgid "Fahrenheit (°F)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:495
+msgid "Weather animation"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:496
+msgid "Automatic (live weather)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:497
+msgid "Snow"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:498
+msgid "Rain"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:499
+msgid "Drizzle"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:500
+msgid "Clear"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:501
+msgid "Cloudy"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:506
+msgid "Gravity"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:508
+msgid "Gravity mode"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:511
+msgid "Gravity strength"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:526
+msgid "Gravity direction"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:527
+msgid "Down (0°)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:527
+msgid "Left (90°)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:527
+msgid "Up (180°)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:527
+msgid "Right (270°)"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:107
+msgid "About This Computer"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:110
+msgid "System Settings…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:114
+msgid "macKali Settings…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:116
+msgid "Extension Settings…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:119
+msgid "App Store…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:123
+msgid "Force Quit"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:131
+msgid "Sleep"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:132
+msgid "Restart…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:133
+msgid "Shut Down…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:135
+msgid "Lock Screen"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:136
+msgid "Log Out…"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:144
+msgid "No apps running"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:219
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:224
+msgid "New Window"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:225
+msgid "Hide"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:226
+msgid "Hide Others"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:232
+msgid "Show All"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/menubar.js:237
+msgid "Quit"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:612
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:614
+msgid "Copied"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:818
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:841
+msgid "Timer"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:847
+msgid "Pomodoro"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:856
+msgid "min"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:874
+msgid "Start custom timer"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1012
+msgid "Audio Output"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1040
+msgid "Switch audio output"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1051
+msgid "Toggle audio mute"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1059
+msgid "Toggle microphone mute"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1068
+msgid "Audio"
+msgstr ""

@@ -15,13 +15,19 @@ DRY_RUN=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --from|-f)
+      [ $# -ge 2 ] || { log_error "--from requires a directory path."; exit 1; }
       SOURCE_DIR="$2"
       shift 2
       ;;
     --list|-l)
       echo "Available backups in $BACKUP_BASE_DIR:"
       if [ -d "$BACKUP_BASE_DIR" ]; then
-        ls -1 "$BACKUP_BASE_DIR"
+        dirs="$(find "$BACKUP_BASE_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort -r || true)"
+        if [ -n "$dirs" ]; then
+          printf '%s\n' "$dirs"
+        else
+          echo "  No backups found."
+        fi
       else
         echo "  No backups found."
       fi
@@ -56,7 +62,8 @@ if [ -z "$SOURCE_DIR" ]; then
     exit 1
   fi
 
-  LATEST_BACKUP="$(ls -td "$BACKUP_BASE_DIR"/* 2>/dev/null | head -n 1 || true)"
+  # Ignore flat *.bak / *.dconf files written into backups/ by individual providers
+  LATEST_BACKUP="$(find "$BACKUP_BASE_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2- || true)"
   if [ -z "$LATEST_BACKUP" ] || [ ! -d "$LATEST_BACKUP" ]; then
     log_error "No previous backups found in $BACKUP_BASE_DIR"
     exit 1
@@ -165,55 +172,75 @@ fi
 
 # 2.5 Restore GTK CSS and settings
 for ver in 4.0 3.0; do
+  major="${ver%%.*}"
   css_file="$HOME/.config/gtk-${ver}/gtk.css"
-  bak_css="$SOURCE_DIR/gtk${ver//./}.css"
+  bak_css="$SOURCE_DIR/gtk${major}.css"
+  [ -f "$bak_css" ] || bak_css="$SOURCE_DIR/gtk${ver//./}.css"
   if [ -f "$bak_css" ]; then
     mkdir -p "$(dirname "$css_file")"
-    cp "$bak_css" "$css_file"
+    cp -p "$bak_css" "$css_file"
   elif [ -f "$css_file" ]; then
-    python3 -c "
-import os
-p = '$css_file'
+    python3 -I - "$css_file" <<'PYEOF' 2>/dev/null || true
+import os, re, sys, tempfile
+
+p = sys.argv[1]
 if os.path.exists(p):
-    with open(p, 'r') as f:
+    with open(p, 'r', encoding='utf-8') as f:
         content = f.read()
-    start = '/* === BEGIN MACKALI TRAFFIC LIGHTS === */'
-    end = '/* === END MACKALI TRAFFIC LIGHTS === */'
-    if start in content and end in content:
-        s_idx = content.find(start)
-        e_idx = content.find(end) + len(end)
-        new_content = content[:s_idx].rstrip() + '\n' + content[e_idx:].lstrip()
-        if not new_content.strip():
-            os.remove(p)
-        else:
-            with open(p, 'w') as f:
-                f.write(new_content)
-" 2>/dev/null || true
+    new_content = content
+    for tag in ('TRAFFIC LIGHTS', 'LIBADWAITA', 'TERMINAL'):
+        pattern = r'\n?/\* === BEGIN MACKALI ' + re.escape(tag) + r' === \*/.*?/\* === END MACKALI ' + re.escape(tag) + r' === \*/\n?'
+        new_content = re.sub(pattern, '\n', new_content, flags=re.DOTALL)
+    if not new_content.strip():
+        os.remove(p)
+    elif new_content != content:
+        d = os.path.dirname(p) or '.'
+        fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-css-')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(new_content.strip() + '\n')
+            os.replace(tmp, p)
+        except Exception:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            raise
+PYEOF
   fi
 
   ini_file="$HOME/.config/gtk-${ver}/settings.ini"
-  bak_ini="$SOURCE_DIR/gtk${ver//./}-settings.ini"
+  bak_ini="$SOURCE_DIR/gtk${major}-settings.ini"
+  [ -f "$bak_ini" ] || bak_ini="$SOURCE_DIR/gtk${ver//./}-settings.ini"
   if [ -f "$bak_ini" ]; then
     mkdir -p "$(dirname "$ini_file")"
-    cp "$bak_ini" "$ini_file"
+    cp -p "$bak_ini" "$ini_file"
   elif [ -f "$ini_file" ]; then
-    python3 -c "
-import configparser, os
-p = '$ini_file'
+    python3 -I - "$ini_file" <<'PYEOF' 2>/dev/null || true
+import configparser, os, sys, tempfile
+
+p = sys.argv[1]
 if os.path.exists(p):
     cfg = configparser.ConfigParser()
-    cfg.read(p)
+    cfg.read(p, encoding='utf-8')
     if cfg.has_section('Settings'):
-        if cfg.has_option('Settings', 'gtk-decoration-layout'):
-            cfg.remove_option('Settings', 'gtk-decoration-layout')
+        for key in ('gtk-decoration-layout', 'gtk-theme-name'):
+            if cfg.has_option('Settings', key):
+                cfg.remove_option('Settings', key)
         if not cfg.options('Settings'):
             cfg.remove_section('Settings')
         if not cfg.sections():
             os.remove(p)
         else:
-            with open(p, 'w') as f:
-                cfg.write(f, space_around_delimiters=False)
-" 2>/dev/null || true
+            d = os.path.dirname(p) or '.'
+            fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-ini-')
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                    cfg.write(f, space_around_delimiters=False)
+                os.replace(tmp, p)
+            except Exception:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                raise
+PYEOF
   fi
 done
 
@@ -223,8 +250,12 @@ if [ -f "$SOURCE_DIR/enabled_extensions.txt" ] && has_cmd gnome-extensions; then
   mapfile -t BACKUP_ENABLED < "$SOURCE_DIR/enabled_extensions.txt"
   mapfile -t CURRENT_ENABLED < <(gnome-extensions list --enabled 2>/dev/null || true)
 
-  # Check macKali target extensions specifically
+  # Check macKali v1 and v2 target extensions
   TARGET_EXTS=(
+    "mackali-shell@realmadede.github.io"
+    "glidedock@bquangthien25.github.io"
+    "macos-control-center@keyunge.dev"
+    "rounded-window-corners@fxgn"
     "dash-to-dock@micxgx.gmail.com"
     "blur-my-shell@aunetx"
     "compiz-alike-magic-lamp-effect@hermes83.github.com"

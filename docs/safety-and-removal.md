@@ -88,7 +88,7 @@ rm -rf "$SANDBOX"
 Because macKali only modifies user-level configuration files and user `dconf` keys—never system-wide `/usr/share` or `/etc` files—you can test the full live visual experience in a secondary Linux user account:
 
 1. Create a temporary test user account (e.g., `mackali-test`) in GNOME Settings → Users.
-2. Log into the `mackali-test` GNOME session and run `./install.sh --minimal` or `./install.sh --interactive`.
+2. Log into the `mackali-test` GNOME session and run `./install.sh --all --no-extensions` or `./install.sh --interactive`.
 3. Your primary user account's `~/.config`, themes, extensions, and GNOME settings remain **100% untouched**. Delete the temporary user account when finished.
 
 ### Tier 4: Virtual Machine Snapshot (Full Compositor & Extension Test)
@@ -161,12 +161,12 @@ In the unlikely event that a combination of extensions causes GNOME Shell to fre
 
    **Option 1: Safely restore macKali extensions and dock settings (Preserves other user extensions)**:
    ```bash
-   cd ~/BAGOMWA/PROJECTS/macKali  # or your repository path
+   cd /path/to/macKali  # your cloned or extracted macKali directory
    ./scripts/extensions-manager.sh --restore
    ```
    Or manually disable only macKali-managed extensions:
    ```bash
-   for ext in dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
+   for ext in mackali-shell@realmadede.github.io glidedock@bquangthien25.github.io macos-control-center@keyunge.dev rounded-window-corners@fxgn dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
      gnome-extensions disable "$ext" 2>/dev/null || true
    done
    ```
@@ -186,19 +186,22 @@ In the unlikely event that a combination of extensions causes GNOME Shell to fre
 
 ---
 
-## 6. Security Transparency: Monitored Environments & Stealth Mode
+## 6. Security Transparency: Monitored Environments & Offline Mode
 
-macKali is designed for security professionals and ethical hackers. To assist security audits, File Integrity Monitoring (FIM), and Endpoint Detection (EDR), all background interactions are listed below:
+macKali is designed for security professionals and ethical hackers. To assist security audits, File Integrity Monitoring (FIM), and Endpoint Detection (EDR), all background and system interactions are listed below:
 
 | Interaction | Purpose | Impact & How to Audit |
 | :--- | :--- | :--- |
 | **GitHub Release API Query** | Checks for official version updates via `https://api.github.com/` (2s timeout). | Outbound HTTP GET. Disable with `--no-update-check`. |
-| **`~/.config/environment.d/`** | Configures Qt & Kvantum WhiteSur theming environment variables. | User configuration file `10-mackali-qt.conf`. Safe to inspect or delete. |
-| **`~/.config/gtk-*.0/gtk.css`** | Injects circular traffic light CSS rules between delimited comment markers. | Appends user CSS. Never modifies unrelated custom CSS. |
-| **D-Bus GSettings Calls** | Sets window button layout and dock layout. | Standard user D-Bus calls. No root escalation. |
-| **Nautilus Process Refresh** | Issues `nautilus -q` to reload GTK CSS without requiring user logout. | Safe process restart for instantaneous styling application. |
+| **Weather Widget (`WeatherService`)** | Fetches local forecast from Open-Meteo (and IP geolocation via `ipwho.is` / `get.geojs.io` when no manual city is set) every 20 minutes. | Outbound HTTPS when `widget-weather` is enabled. Turn off in **macKali Settings → Widgets** or `gsettings set org.gnome.shell.extensions.mackali-shell widget-weather false`. |
+| **User Service (`mackalid.service`)** | Watches GNOME `color-scheme` to sync Light/Dark GTK, shell, icon, and terminal themes. | Lightweight user systemd service (`~/.config/systemd/user/mackalid.service`). |
+| **`~/.config/environment.d/`** | Configures optional Qt & Kvantum WhiteSur theming environment variables. | User configuration file `10-mackali-qt.conf`. Safe to inspect or delete. |
+| **`~/.config/gtk-*.0/gtk.css`** | Injects circular traffic light, libadwaita, and terminal CSS rules between delimited comment markers. | Appends user CSS. Never modifies unrelated custom CSS. |
+| **D-Bus GSettings Calls** | Sets window button layout, theme, dock, and extension configuration. | Standard user D-Bus calls. No root escalation. |
+| **Opt-In Root Providers (`gdm`, `cmd-shortcuts`)** | Customizes GDM login screen or installs `/etc/keyd/mackali-cmd.conf`. | **Off by default.** Only touches system paths when explicitly enabled. |
 
-**Stealth / Air-Gapped Flag:**
+**Offline / Air-Gapped Mode (zero network fetches, zero extensions):**
 ```bash
-./install.sh --preset minimal --no-update-check
+./install.sh --cursors-only --no-update-check
+./scripts/appearance.sh --traffic-lights --yes
 ```

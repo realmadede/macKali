@@ -149,6 +149,12 @@ detect_backend() {
     esac
   fi
 
+  # Non-interactive runs must never open blocking whiptail/dialog popups on a TTY
+  if [ "$NON_INTERACTIVE" = true ]; then
+    UI_BACKEND="plain"
+    return 0
+  fi
+
   # Auto-detect best available interactive backend
   if [ -t 0 ] && [ -t 1 ]; then
     if has_cmd whiptail; then

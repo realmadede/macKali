@@ -57,13 +57,15 @@ export MACKALI_MACTAHOE_GTK_URL="file://$SANDBOX/offline-mactahoe-gtk"
 export MACKALI_MACTAHOE_ICON_URL="file://$SANDBOX/offline-mactahoe-icons"
 cleanup() {
   rm -rf "$SANDBOX"
-  rm -rf /tmp/mackali-mock-gsettings-store* /tmp/mackali-mock-dconf-store* /tmp/mackali-mock-ext-store* 2>/dev/null || true
 }
-trap cleanup EXIT
+trap cleanup EXIT INT TERM
 
-# Isolate gsettings so test executions never leak modifications to host desktop session
+# Isolate gsettings, dconf, gnome-extensions, and xfconf-query strictly inside $SANDBOX
 MOCK_BIN="$SANDBOX/bin"
-mkdir -p "$MOCK_BIN"
+mkdir -p "$MOCK_BIN" "$SANDBOX/mocks"
+export GSETTINGS_MOCK_STORE="$SANDBOX/mocks/gsettings-store"
+export DCONF_MOCK_DIR="$SANDBOX/mocks/dconf-store"
+export GNOME_EXT_MOCK_STORE="$SANDBOX/mocks/ext-store"
 REAL_GSETTINGS_BIN="$(command -v gsettings || true)"
 export REAL_GSETTINGS_BIN
 
@@ -184,6 +186,12 @@ cat <<'EOF' > "$MOCK_BIN/xrdb"
 exit 0
 EOF
 chmod +x "$MOCK_BIN/xrdb"
+
+cat <<'EOF' > "$MOCK_BIN/xfconf-query"
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$MOCK_BIN/xfconf-query"
 
 export PATH="$MOCK_BIN:$PATH"
 # Rust's crate cache lives under the real home; keep it reachable for the offline unit tests
@@ -367,9 +375,11 @@ test_gdm_provider() {
     gresource list "$d/sys/theme.gresource" | grep -qx /org/gnome/shell/theme/pad-osd.css
     gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/gnome-shell-dark.css \
       | grep -q 'resource:///org/gnome/shell/theme/assets/background.png'
-    # the background is macKali's own wallpaper, not MacTahoe's placeholder
-    gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/assets/background.png \
-      | cmp -s - "$REPO_ROOT/themes/wallpapers/macOS-macKali-Dark.png"
+    # the background is macKali's own wallpaper (valid PNG, not the 1-byte MacTahoe placeholder;
+    # Pillow may re-encode RGB PNG bytes when python3-pil is installed)
+    gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/assets/background.png > "$d/extracted-bg.png"
+    [ "$(stat -c %s "$d/extracted-bg.png")" -gt 10000 ]
+    python3 -c 'import sys; b=open(sys.argv[1],"rb").read(8); sys.exit(0 if b==b"\x89PNG\r\n\x1a\n" else 1)' "$d/extracted-bg.png"
     cmp -s "$d/sys/theme.gresource.mackali-orig" "$d/original.gresource"
     # installing again keeps the true original as the backup
     "$p" --install >/dev/null
@@ -1089,8 +1099,16 @@ run_test "v2: --dry-run (installer and TUI) changes no file and no setting" test
 test_shell_extension_static() {
   local dir="$REPO_ROOT/shell-extension/mackali-shell@realmadede.github.io" f
   [ "$(jq -r .uuid "$dir/metadata.json")" = "mackali-shell@realmadede.github.io" ] || return 1
-  jq -e '."shell-version" | index("50")' "$dir/metadata.json" >/dev/null || return 1
+  local sv
+  for sv in 47 48 49 50; do
+    jq -e --arg v "$sv" '."shell-version" | index($v)' "$dir/metadata.json" >/dev/null || { echo "missing shell-version $sv"; return 1; }
+  done
+  [ "$(jq -r '."gettext-domain"' "$dir/metadata.json")" = "mackali-shell" ] || { echo "missing gettext-domain"; return 1; }
+  ! jq -e 'has("version")' "$dir/metadata.json" >/dev/null || { echo "metadata.json must not hardcode integer version"; return 1; }
   [ -f "$dir/stylesheet.css" ] || return 1
+  [ -f "$dir/prefs.js" ] || { echo "prefs.js missing"; return 1; }
+  [ -f "$dir/po/mackali-shell.pot" ] || { echo "po/mackali-shell.pot missing"; return 1; }
+  ! grep -rnE 'GLib\.spawn_(async|command_line_async)' "$dir" --include='*.js' || { echo "use Gio.Subprocess instead of GLib.spawn_*"; return 1; }
   if command -v glib-compile-schemas >/dev/null; then
     glib-compile-schemas --strict --dry-run "$dir/schemas" || return 1
   fi
@@ -1116,10 +1134,24 @@ test_shell_extension_static() {
   grep -q "isLocked" "$dir/island/tabs.js" || { echo "clipboard must clear on lock"; return 1; }
   # Every island activity and tab is registered
   local cls
-  for cls in SystemTab ClipboardActivity FilesTab CalendarActivity FocusActivity \
+  for cls in AudioActivity SystemTab ClipboardActivity FilesTab CalendarActivity NotesTab FocusActivity \
              ListenerActivity ProxyActivity TmuxActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity; do
     grep -q "new $cls(" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
   done
+  # Global hotkeys, logo picker, world cities, and monitor placement wired
+  grep -q "'island-toggle-shortcut'" "$dir/extension.js" || return 1
+  grep -q "'widgets-toggle-shortcut'" "$dir/extension.js" || return 1
+  grep -q "'logo-icon-style'" "$dir/menubar.js" || return 1
+  grep -q "'widgets-world-cities'" "$dir/prefs.js" || return 1
+  grep -q "'island-monitor'" "$dir/island/island.js" || return 1
+  grep -q "'widgets-monitor'" "$dir/widgets/manager.js" || return 1
+  # Blur My Shell panel & notification blur stay disabled to prevent blackish top-bar artifacts
+  grep -q "^blur=false$" "$REPO_ROOT/config/blur/blur-my-shell.dconf" || return 1
+  grep -q "^blur-notifications=false$" "$REPO_ROOT/config/blur/blur-my-shell.dconf" || return 1
+  grep -q "^blur=false$" "$REPO_ROOT/config/blur/liquid-glass.dconf" || return 1
+  grep -q "^blur-notifications=false$" "$REPO_ROOT/config/blur/liquid-glass.dconf" || return 1
+  # Magic Lamp uses real upstream ncom dconf path
+  grep -q "^\[org/gnome/shell/extensions/ncom/github/hermes83/compiz-alike-magic-lamp-effect\]$" "$REPO_ROOT/config/animations/magic-lamp.dconf" || return 1
   # Optional top bar extras are guarded so they cannot break the menu bar
   grep -q "MenuBarAutohide.restorePanel()" "$dir/extension.js" || return 1
   # Clipboard fallback in menu bar when the island is disabled, hover-leave close, CC right-edge guard, and Desktop Widgets
@@ -1583,8 +1615,12 @@ run_test "Phase 5: Authoritative VERSION format and SemVer compliance" test_vers
 # Test 34: Phase 5: CHANGELOG.md structure and Keep a Changelog conformance
 test_changelog_structure() {
   [ -f "$REPO_ROOT/CHANGELOG.md" ] || return 1
+  local ver
+  ver="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
+  ver="${ver#v}"
   grep -q "# Changelog" "$REPO_ROOT/CHANGELOG.md" || return 1
   grep -q "## \[Unreleased\]" "$REPO_ROOT/CHANGELOG.md" || return 1
+  grep -qF "## [$ver]" "$REPO_ROOT/CHANGELOG.md" || return 1
   grep -q "## \[1.0.0\]" "$REPO_ROOT/CHANGELOG.md" || return 1
   grep -q "## \[1.0.0-rc.1\]" "$REPO_ROOT/CHANGELOG.md" || return 1
   grep -q "### Added" "$REPO_ROOT/CHANGELOG.md" || return 1

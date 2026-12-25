@@ -160,11 +160,15 @@ for tool in mackalid mackali-settings; do
   fi
 done
 
-# Themes (Wallpapers, Cursors, GTK, Qt, Sounds)
-mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" "$STAGE_DIR/themes/qt" "$STAGE_DIR/themes/sounds"
+# Themes (Wallpapers, Cursors, GTK, Icons, Shell, Qt, Sounds)
+mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" \
+  "$STAGE_DIR/themes/icons" "$STAGE_DIR/themes/shell" "$STAGE_DIR/themes/qt" "$STAGE_DIR/themes/sounds"
 cp -p "$REPO_ROOT/themes/wallpapers/"*.png "$STAGE_DIR/themes/wallpapers/"
+[ -f "$REPO_ROOT/themes/wallpapers/wallpaper-provider.json" ] && cp -p "$REPO_ROOT/themes/wallpapers/wallpaper-provider.json" "$STAGE_DIR/themes/wallpapers/"
 cp -rp "$REPO_ROOT/themes/cursors/"* "$STAGE_DIR/themes/cursors/"
 cp -rp "$REPO_ROOT/themes/gtk/"* "$STAGE_DIR/themes/gtk/" 2>/dev/null || true
+cp -rp "$REPO_ROOT/themes/icons/"* "$STAGE_DIR/themes/icons/" 2>/dev/null || true
+cp -rp "$REPO_ROOT/themes/shell/"* "$STAGE_DIR/themes/shell/" 2>/dev/null || true
 cp -rp "$REPO_ROOT/themes/qt/"* "$STAGE_DIR/themes/qt/" 2>/dev/null || true
 cp -rp "$REPO_ROOT/themes/sounds/"* "$STAGE_DIR/themes/sounds/" 2>/dev/null || true
 
@@ -184,7 +188,7 @@ if [ -d "$STAGE_DIR/bin" ]; then
 fi
 
 # Clean out any temporary editor or cache files from staging
-find "$STAGE_DIR" -type f \( -name ".DS_Store" -o -name "*~" -o -name "*.swp" -o -name "*.swo" \) -delete
+find "$STAGE_DIR" -type f \( -name ".DS_Store" -o -name "*~" -o -name "*.swp" -o -name "*.swo" -o -name "gschemas.compiled" \) -delete
 find "$STAGE_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
 log_success "Staged release payload successfully"

@@ -260,14 +260,19 @@ pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
     let dir = backgrounds();
     let apple = dir.join("apple");
     let mut pairs = Vec::new();
+    let to_uri = |p: &Path| {
+        glib::filename_to_uri(p, None)
+            .map(|s| s.to_string())
+            .unwrap_or_else(|_| format!("file://{}", p.display()))
+    };
     if let (Some(light_path), Some(dark_path)) = (
         first_existing_path(&[dir.join("macOS-macKali-Light.png")]),
         first_existing_path(&[dir.join("macOS-macKali-Dark.png")]),
     ) {
         pairs.push(WallpaperPair {
             name: "macKali",
-            light: format!("file://{}", light_path.display()),
-            dark: format!("file://{}", dark_path.display()),
+            light: to_uri(&light_path),
+            dark: to_uri(&dark_path),
             light_path,
             dark_path,
         });
@@ -278,8 +283,8 @@ pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
     ) {
         pairs.push(WallpaperPair {
             name: "Tahoe",
-            light: format!("file://{}", light_path.display()),
-            dark: format!("file://{}", dark_path.display()),
+            light: to_uri(&light_path),
+            dark: to_uri(&dark_path),
             light_path,
             dark_path,
         });
@@ -311,17 +316,29 @@ pub fn set_wallpaper(background: &gio::Settings, pair: &WallpaperPair) {
 
 // ---------------------------------------------------------------------------- Fonts & Sounds
 
+fn installed_font_families() -> &'static [String] {
+    static FAMILIES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    FAMILIES.get_or_init(|| {
+        Command::new("fc-list")
+            .args([":", "family"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .flat_map(|line| line.split(','))
+                    .map(|p| p.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
 pub fn font_installed(family: &str) -> bool {
-    Command::new("fc-list")
-        .args([":", "family"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| {
-            let out = String::from_utf8_lossy(&o.stdout);
-            out.lines().any(|line| line.split(',').any(|p| p.trim().eq_ignore_ascii_case(family)))
-        })
-        .unwrap_or(false)
+    let want = family.to_ascii_lowercase();
+    installed_font_families().iter().any(|f| f == &want)
 }
 
 pub fn apply_font_preset(iface: &gio::Settings, wm: Option<&gio::Settings>, apple: bool) {
@@ -427,8 +444,11 @@ pub fn current_dark_wallpaper_name() -> Option<String> {
     if uri.is_empty() {
         uri = bg.string("picture-uri").to_string();
     }
-    let path = uri.strip_prefix("file://")?;
-    Path::new(path)
+    let decoded = glib::filename_from_uri(&uri)
+        .ok()
+        .map(|(p, _)| p)
+        .or_else(|| uri.strip_prefix("file://").map(PathBuf::from))?;
+    decoded
         .file_name()
         .and_then(|n| n.to_str())
         .map(|s| s.to_string())

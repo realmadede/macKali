@@ -137,7 +137,25 @@ init_qt_baseline() {
     light_dir_existed=true
   fi
 
-  cat <<EOF > "$QT_STATE_FILE"
+  if has_cmd jq; then
+    jq -n \
+      --argjson kvconfig_existed "$kvconfig_existed" \
+      --arg kvconfig_backup "$STATE_DIR/backups/kvantum.kvconfig.pre-mackali.bak" \
+      --argjson qt_env_conf_existed "$env_conf_existed" \
+      --arg qt_env_conf_backup "$STATE_DIR/backups/10-mackali-qt.conf.pre-mackali.bak" \
+      --argjson whitesur_dark_existed "$dark_dir_existed" \
+      --argjson whitesur_light_existed "$light_dir_existed" \
+      '{
+        kvconfig_existed: $kvconfig_existed,
+        kvconfig_backup: $kvconfig_backup,
+        qt_env_conf_existed: $qt_env_conf_existed,
+        qt_env_conf_backup: $qt_env_conf_backup,
+        whitesur_dark_existed: $whitesur_dark_existed,
+        whitesur_light_existed: $whitesur_light_existed,
+        installed_by_mackali: true
+      }' > "$QT_STATE_FILE"
+  else
+    cat <<EOF > "$QT_STATE_FILE"
 {
   "kvconfig_existed": $kvconfig_existed,
   "kvconfig_backup": "$STATE_DIR/backups/kvantum.kvconfig.pre-mackali.bak",
@@ -148,6 +166,7 @@ init_qt_baseline() {
   "installed_by_mackali": true
 }
 EOF
+  fi
 }
 
 update_kvantum_conf() {
@@ -155,18 +174,26 @@ update_kvantum_conf() {
   local theme="$2"
   mkdir -p "$(dirname "$target_file")"
   if [ -f "$target_file" ] && has_cmd python3; then
-    python3 -c "
-import configparser
-p = '$target_file'
+    python3 -I - "$target_file" "$theme" <<'PYEOF'
+import configparser, os, sys, tempfile
+p, theme = sys.argv[1], sys.argv[2]
 cfg = configparser.ConfigParser(interpolation=None)
 cfg.optionxform = str
-cfg.read(p)
+cfg.read(p, encoding='utf-8')
 if not cfg.has_section('General'):
     cfg.add_section('General')
-cfg.set('General', 'theme', '$theme')
-with open(p, 'w') as f:
-    cfg.write(f, space_around_delimiters=False)
-"
+cfg.set('General', 'theme', theme)
+d = os.path.dirname(p) or '.'
+fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-kv-')
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        cfg.write(f, space_around_delimiters=False)
+    os.replace(tmp, p)
+except Exception:
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    raise
+PYEOF
   else
     cat <<EOF > "$target_file"
 [General]
@@ -179,9 +206,10 @@ update_qt_env_conf() {
   local target_file="$1"
   mkdir -p "$(dirname "$target_file")"
   if [ -f "$target_file" ] && has_cmd python3; then
-    python3 -c "
-p = '$target_file'
-with open(p, 'r') as f:
+    python3 -I - "$target_file" <<'PYEOF'
+import os, sys, tempfile
+p = sys.argv[1]
+with open(p, 'r', encoding='utf-8') as f:
     lines = f.readlines()
 found = False
 new_lines = []
@@ -196,9 +224,17 @@ if not found:
     if new_lines and not new_lines[-1].endswith('\n'):
         new_lines[-1] += '\n'
     new_lines.append('QT_STYLE_OVERRIDE=kvantum\n')
-with open(p, 'w') as f:
-    f.writelines(new_lines)
-"
+d = os.path.dirname(p) or '.'
+fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-qtenv-')
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.writelines(new_lines)
+    os.replace(tmp, p)
+except Exception:
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    raise
+PYEOF
   elif [ -f "$target_file" ]; then
     if grep -q "^QT_STYLE_OVERRIDE=" "$target_file" 2>/dev/null; then
       sed -i 's/^QT_STYLE_OVERRIDE=.*/QT_STYLE_OVERRIDE=kvantum/' "$target_file"
@@ -338,12 +374,14 @@ case "$ACTION" in
     fi
 
     # Set active Kvantum theme while preserving unrelated user keys in kvantum.kvconfig
+    kv_pre=false; [ -f "$KVANTUM_CONF" ] && kv_pre=true
     update_kvantum_conf "$KVANTUM_CONF" "$THEME_NAME"
-    track_installed_file "$KVANTUM_CONF"
+    [ "$kv_pre" = false ] && track_installed_file "$KVANTUM_CONF"
 
     # Configure session environment for Qt apps without forcing QT_QPA_PLATFORM=xcb
+    qtenv_pre=false; [ -f "$QT_ENV_CONF" ] && qtenv_pre=true
     update_qt_env_conf "$QT_ENV_CONF"
-    track_installed_file "$QT_ENV_CONF"
+    [ "$qtenv_pre" = false ] && track_installed_file "$QT_ENV_CONF"
 
     log_success "WhiteSur Qt & Kvantum theme configured with theme: $THEME_NAME"
     log_info "Environment written to $QT_ENV_CONF"
@@ -351,11 +389,12 @@ case "$ACTION" in
 
   uninstall)
     log_step "Removing WhiteSur Qt & Kvantum configuration..."
-    dark_existed=false
-    light_existed=false
-    kvconfig_existed=false
+    # Default conservatively to pre-existing=true when state/jq is missing so user files are never wiped
+    dark_existed=true
+    light_existed=true
+    kvconfig_existed=true
     kvconfig_backup="$STATE_DIR/backups/kvantum.kvconfig.pre-mackali.bak"
-    env_conf_existed=false
+    env_conf_existed=true
     env_conf_backup="$STATE_DIR/backups/10-mackali-qt.conf.pre-mackali.bak"
 
     if [ -f "$QT_STATE_FILE" ] && has_cmd jq; then

@@ -29,7 +29,7 @@ usage() {
   cat <<USAGE
 Usage: $0 [OPTIONS] [-- INSTALLER OPTIONS]
 
-  --out FILE        Screenshot path [default: $TMPDIR/mackali-preview.png, never inside the repo]
+  --out FILE        Screenshot path [default: ${TMPDIR:-/tmp}/mackali-preview.png, never inside the repo]
   --size WxH        Virtual monitor size [default: 1920x1080]
   --delay SECONDS   Wait before the screenshot [default: 10]
   --overview        Screenshot the overview instead of the desktop
@@ -78,14 +78,18 @@ else
   SB="$(mktemp -d "${TMPDIR:-/tmp}/mackali-preview-XXXXXX")"
 fi
 cleanup() {
-  [ -n "${SHELL_PID:-}" ] && kill "$SHELL_PID" 2>/dev/null || true
+  if [ -f "$SB/shell.pid" ]; then
+    local spid
+    spid="$(cat "$SB/shell.pid" 2>/dev/null || true)"
+    [ -n "$spid" ] && kill "$spid" 2>/dev/null || true
+  fi
   if [ "$KEEP" = true ]; then
     echo "Preview home kept at $SB"
   else
     rm -rf "$SB"
   fi
 }
-trap cleanup EXIT
+trap cleanup EXIT INT TERM
 
 PHOME="$SB/home"
 if [ -z "$REUSE" ]; then
@@ -119,6 +123,10 @@ export XDG_RUNTIME_DIR="$SB/runtime"
 export MACKALI_NO_SYSTEMD=1
 export XDG_SESSION_TYPE=wayland
 unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS GNOME_SETUP_DISPLAY
+# Prevent opt-in root providers from ever touching the host inside a preview
+export MACKALI_SUDO=""
+export MACKALI_GDM_GRESOURCE="$SB/gdm-disabled.gresource"
+export MACKALI_KEYD_DIR="$SB/keyd-disabled"
 export MACKALI_PREVIEW_OUT="$SB/shot.png"
 export MACKALI_PREVIEW_DELAY="$DELAY"
 export MACKALI_PREVIEW_OVERVIEW="$OVERVIEW"
@@ -146,6 +154,7 @@ subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'disable-user-extensions'
 PY
 gnome-shell --wayland --headless --no-x11 --wayland-display=mackali-preview --virtual-monitor "$SIZE" > "$SB/shell.log" 2>&1 &
 SPID=\$!
+echo "\$SPID" > "$SB/shell.pid"
 # One command per line, run by sh so arguments and \$HOME (the preview home) work
 while IFS= read -r app; do
   [ -n "\$app" ] || continue

@@ -6,7 +6,7 @@ dynamic-opacity=false
 pipeline='pipeline_default'
 
 [org/gnome/shell/extensions/blur-my-shell/panel]
-blur=true
+blur=false
 static-blur=true
 pipeline='pipeline_default'
 
@@ -21,6 +21,7 @@ pipeline='pipeline_default'
 
 [org/gnome/shell/extensions/blur-my-shell/popup]
 blur=true
+blur-notifications=false
 pipeline='pipeline_default'
 
 [org/gnome/shell/extensions/blur-my-shell/lockscreen]

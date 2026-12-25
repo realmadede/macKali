@@ -37,10 +37,12 @@ impl Variant {
 /// The theme name to use for `variant`, or `None` when `current` is not a theme family that
 /// macKali manages (the user's own choices are never changed).
 pub fn themed_name(current: &str, variant: Variant) -> Option<String> {
-    let families: [(&str, bool); 3] = [
-        ("MacTahoe-", true), // GTK / shell: MacTahoe-Light, MacTahoe-Dark
-        ("macKali-", true),  // icon overlay: macKali-Light, macKali-Dark
+    let families: [(&str, bool); 5] = [
+        ("MacTahoe-", true),  // GTK / shell: MacTahoe-Light, MacTahoe-Dark
+        ("WhiteSur-", true),  // GTK / shell fallback: WhiteSur-Light, WhiteSur-Dark
+        ("macKali-", true),   // icon overlay: macKali-Light, macKali-Dark
         ("MacTahoe-", false), // icons: MacTahoe-light, MacTahoe-dark
+        ("WhiteSur-", false), // icons: WhiteSur-light, WhiteSur-dark
     ];
     for (prefix, titled) in families {
         let Some(rest) = current.strip_prefix(prefix) else { continue };
@@ -55,6 +57,33 @@ pub fn themed_name(current: &str, variant: Variant) -> Option<String> {
         }
     }
     None
+}
+
+/// Update `gtk-theme-name=...` in GTK `settings.ini` when it belongs to a macKali-managed theme family.
+pub fn rewrite_settings_ini_theme(content: &str, variant: Variant) -> Option<String> {
+    let mut changed = false;
+    let mut out = String::with_capacity(content.len());
+    for line in content.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+        if let Some(rest) = trimmed.strip_prefix("gtk-theme-name") {
+            if let Some(eq_pos) = rest.find('=') {
+                let lhs = &rest[..eq_pos];
+                if lhs.trim().is_empty() {
+                    let cur = rest[eq_pos + 1..].trim();
+                    if let Some(next) = themed_name(cur, variant) {
+                        let eol = &line[trimmed.len()..];
+                        out.push_str("gtk-theme-name=");
+                        out.push_str(&next);
+                        out.push_str(eol);
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push_str(line);
+    }
+    changed.then_some(out)
 }
 
 pub const CSS_BEGIN: &str = "/* === BEGIN MACKALI LIBADWAITA === */";
@@ -228,17 +257,32 @@ mod tests {
     #[test]
     fn managed_families_switch() {
         assert_eq!(themed_name("MacTahoe-Dark", Variant::Light).as_deref(), Some("MacTahoe-Light"));
+        assert_eq!(themed_name("WhiteSur-Dark", Variant::Light).as_deref(), Some("WhiteSur-Light"));
         assert_eq!(themed_name("macKali-Light", Variant::Dark).as_deref(), Some("macKali-Dark"));
         assert_eq!(themed_name("MacTahoe-light", Variant::Dark).as_deref(), Some("MacTahoe-dark"));
+        assert_eq!(themed_name("WhiteSur-light", Variant::Dark).as_deref(), Some("WhiteSur-dark"));
     }
 
     #[test]
     fn already_right_or_foreign_is_left_alone() {
         assert_eq!(themed_name("MacTahoe-Dark", Variant::Dark), None);
+        assert_eq!(themed_name("WhiteSur-Dark", Variant::Dark), None);
         assert_eq!(themed_name("Adwaita", Variant::Dark), None);
-        assert_eq!(themed_name("WhiteSur-Dark", Variant::Light), None);
+        assert_eq!(themed_name("Nordic-Dark", Variant::Light), None);
         assert_eq!(themed_name("MacTahoe", Variant::Dark), None);
         assert_eq!(themed_name("MacTahoe-Dark-solid", Variant::Light), None);
+    }
+
+    #[test]
+    fn settings_ini_theme_rewrites_managed_families() {
+        let ini = "[Settings]\ngtk-theme-name=MacTahoe-Dark\ngtk-decoration-layout=close,minimize,maximize:\n";
+        let light = rewrite_settings_ini_theme(ini, Variant::Light).unwrap();
+        assert!(light.contains("gtk-theme-name=MacTahoe-Light\n"));
+        assert!(light.contains("gtk-decoration-layout=close,minimize,maximize:\n"));
+        assert_eq!(rewrite_settings_ini_theme(&light, Variant::Light), None);
+
+        let foreign = "[Settings]\ngtk-theme-name=Adwaita\n";
+        assert_eq!(rewrite_settings_ini_theme(foreign, Variant::Dark), None);
     }
 
     #[test]

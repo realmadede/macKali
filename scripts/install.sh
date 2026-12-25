@@ -225,6 +225,11 @@ echo "  Session Type:    $SESSION_TYPE"
 echo ""
 
 # Validate the profile and component choices before making any modifications or backups
+if ! has_cmd jq; then
+  log_error "'jq' is required to parse profiles."
+  log_warn "Install it with: sudo apt install jq"
+  exit 1
+fi
 PROFILE_FILE="$REPO_ROOT/profiles/$PROFILE.json"
 if [ ! -f "$PROFILE_FILE" ]; then
   log_error "Profile '$PROFILE' not found at $PROFILE_FILE"
@@ -348,6 +353,14 @@ if [ "$APPLY_APPEARANCE" = true ] && [ "$CURSORS_ONLY" != true ]; then
     else
       "$SCRIPT_DIR/appearance.sh" --preset "$PRESET_NAME" --yes
     fi
+    # If the user explicitly passed --wallpaper, re-apply the bundled pair after preset application
+    if [ "$APPLY_WALLPAPER" = true ]; then
+      if [ "$DRY_RUN" = true ]; then
+        "$SCRIPT_DIR/providers/wallpaper-provider.sh" --bundled --dry-run
+      else
+        "$SCRIPT_DIR/providers/wallpaper-provider.sh" --bundled
+      fi
+    fi
   fi
 fi
 
@@ -413,10 +426,10 @@ if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK
   "${CMD_SC[@]}" || log_warn "⌘ shortcuts skipped; the rest of macKali is installed."
 fi
 
-# 8. GNOME Terminal macOS profile (opt-in, rootless): dedicated profile synced with Light/Dark
+# 8. GNOME Terminal macOS profile (rootless): dedicated profile synced with Light/Dark
 if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && component_on terminal-profile; then
   echo ""
-  log_step "Installing optional macKali GNOME Terminal profile..."
+  log_step "Installing macKali GNOME Terminal profile..."
   TERM_CMD=("$SCRIPT_DIR/providers/terminal-provider.sh" "--install" "--mode" "follow")
   [ "$DRY_RUN" = true ] && TERM_CMD+=("--dry-run")
   "${TERM_CMD[@]}" || log_warn "GNOME Terminal profile skipped; the rest of macKali is installed."
@@ -424,12 +437,21 @@ fi
 
 echo ""
 log_success "macKali installation tasks completed!"
+if [ "$DRY_RUN" != true ]; then
+  if [ -n "${XDG_CURRENT_DESKTOP:-}" ] && [[ "${XDG_CURRENT_DESKTOP,,}" != *gnome* ]]; then
+    echo ""
+    log_warn "Detected desktop session '${XDG_CURRENT_DESKTOP}'. macKali is built for Kali GNOME — switch to a GNOME session at login for Dynamic Island, GlideDock, and circular traffic lights."
+  fi
+  echo ""
+  echo "Important — finish applying to every app:"
+  echo "  1. Log out and log back in once so GNOME Shell loads the extensions and menu bar."
+  echo "  2. Close and reopen running apps (Terminal, Firefox, Files, etc.) so circular traffic lights and GTK3/GTK4 themes apply everywhere."
+fi
 echo ""
 echo "Next Steps:"
+echo "  - Open macKali Settings:   mackali-settings"
 echo "  - Check extension status:  ./scripts/extensions-manager.sh --status"
-echo "  - Revert extensions:       ./scripts/extensions-manager.sh --restore"
 echo "  - Check appearance status: ./scripts/appearance.sh --status"
-echo "  - Revert appearance:       ./scripts/appearance.sh --revert"
 echo "  - Restore desktop anytime: ./scripts/restore.sh"
+echo "  - Full scoped uninstall:   ./scripts/uninstall.sh"
 echo "  - Emergency safe recovery: See docs/troubleshooting.md"
-echo "  - Manual configuration:    docs/manual-configuration.md"

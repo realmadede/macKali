@@ -108,10 +108,16 @@ After installation finishes, **log out and log back in once** so GNOME Shell loa
 Apple's proprietary files are never committed to Git or bundled in releases. Instead, `scripts/providers/apple-assets-provider.sh` installs them locally into `$HOME`:
 
 - **SF Pro & SF Mono fonts**: Downloaded automatically from Apple's official developer CDN (`developer.apple.com/fonts`) during install. If offline, macKali falls back cleanly to open fonts (Inter / Cantarell).
-- **Optional sounds, Tahoe wallpapers & app icons**: If you have your own local folder containing `sounds/`, `wallpapers/`, or `icons/`, import them into your home directory at any time:
+- **Optional sounds, Tahoe wallpapers & app icons**: If you have your own local `apple` folder containing `fonts/`, `sounds/`, `wallpapers/`, and/or `icons/`, import and apply it rootlessly at any time:
   ```bash
-  ./scripts/providers/apple-assets-provider.sh --install --from /path/to/apple-assets
+  # 1. Import SF fonts, macOS sounds, and Tahoe day/night wallpapers
+  ./scripts/providers/apple-assets-provider.sh --install --from /path/to/apple
+
+  # 2. (Optional) Apply the Apple app icon overlay + Tahoe wallpapers right away
+  MACKALI_APPLE_ASSETS=/path/to/apple ./scripts/providers/mactahoe-provider.sh --install --overlay
+  ./scripts/appearance.sh --preset mactahoe-dark --yes
   ```
+  Use `--preset mactahoe-light` if you prefer Light mode. Alternatively, place the folder at `local-assets/apple/` before running `./install.sh --all` so the installer picks it up automatically.
 
 ---
 

@@ -339,8 +339,8 @@ apply_cc_appearance() {
     dconf write "$CC_DCONF_DIR/$lower-cursor-theme" "'$REQ_CURSOR_THEME'" 2>/dev/null || true
   done
   # Wallpapers: whatever the wallpaper step just set (Apple Tahoe or macKali's bundled pair)
-  light_wp="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null)"
-  dark_wp="$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null)"
+  light_wp="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null || true)"
+  dark_wp="$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null || true)"
   [ -n "$light_wp" ] && dconf write "$CC_DCONF_DIR/light-wallpaper" "$light_wp" 2>/dev/null || true
   [ -n "$dark_wp" ] && dconf write "$CC_DCONF_DIR/dark-wallpaper" "$dark_wp" 2>/dev/null || true
   log_success "Control Center light/dark appearance set to the MacTahoe pair"
@@ -404,14 +404,28 @@ apply_traffic_lights_css() {
       cp -p "$target_file" "$backup_dest"
     fi
     if grep -qF "$start_marker" "$target_file"; then
-      python3 -c "
-with open('$target_file', 'r') as f: content = f.read()
-with open('$template_file', 'r') as f: snippet = f.read().strip()
-block = f'$start_marker\n{snippet}\n$end_marker'
-import re
-new_content = re.sub(r'/\* === BEGIN MACKALI TRAFFIC LIGHTS === \*/.*?/\* === END MACKALI TRAFFIC LIGHTS === \*/', block, content, flags=re.DOTALL)
-with open('$target_file', 'w') as f: f.write(new_content)
-"
+      python3 -I - "$target_file" "$template_file" "$start_marker" "$end_marker" <<'PYEOF'
+import os, re, sys, tempfile
+
+target_file, template_file, start_marker, end_marker = sys.argv[1:5]
+with open(target_file, 'r', encoding='utf-8') as f:
+    content = f.read()
+with open(template_file, 'r', encoding='utf-8') as f:
+    snippet = f.read().strip()
+block = f"{start_marker}\n{snippet}\n{end_marker}"
+pattern = re.escape(start_marker) + r'.*?' + re.escape(end_marker)
+new_content = re.sub(pattern, lambda _: block, content, flags=re.DOTALL)
+d = os.path.dirname(target_file) or '.'
+fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-css-')
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(new_content)
+    os.replace(tmp, target_file)
+except Exception:
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    raise
+PYEOF
     else
       echo "" >> "$target_file"
       echo "$start_marker" >> "$target_file"
@@ -441,15 +455,28 @@ revert_traffic_lights_css() {
   fi
 
   if grep -qF "$start_marker" "$target_file"; then
-    python3 -c "
-with open('$target_file', 'r') as f: content = f.read()
-import re
-new_c = re.sub(r'\n?/\* === BEGIN MACKALI TRAFFIC LIGHTS === \*/.*?/\* === END MACKALI TRAFFIC LIGHTS === \*/\n?', '', content, flags=re.DOTALL)
+    python3 -I - "$target_file" "$start_marker" "$end_marker" <<'PYEOF' 2>/dev/null || true
+import os, re, sys, tempfile
+
+target_file, start_marker, end_marker = sys.argv[1:4]
+with open(target_file, 'r', encoding='utf-8') as f:
+    content = f.read()
+pattern = r'\n?' + re.escape(start_marker) + r'.*?' + re.escape(end_marker) + r'\n?'
+new_c = re.sub(pattern, '', content, flags=re.DOTALL)
 if new_c.strip():
-    with open('$target_file', 'w') as f: f.write(new_c.strip() + '\n')
+    d = os.path.dirname(target_file) or '.'
+    fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-css-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(new_c.strip() + '\n')
+        os.replace(tmp, target_file)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
 else:
-    import os; os.remove('$target_file')
-" 2>/dev/null || true
+    os.remove(target_file)
+PYEOF
     log_info "Removed macKali traffic lights block from $target_file"
   elif [ "$was_created" = "true" ]; then
     rm -f "$target_file"
@@ -474,18 +501,28 @@ apply_settings_ini() {
     if [ ! -f "$backup_dest" ]; then
       cp -p "$target_file" "$backup_dest"
     fi
-    python3 -c "
-import configparser
+    python3 -I - "$target_file" "$theme_name" "$force_theme" <<'PYEOF' 2>/dev/null || true
+import configparser, os, sys, tempfile
+
+target_file, theme_name, force_theme = sys.argv[1:4]
 config = configparser.ConfigParser()
-config.read('$target_file')
+config.read(target_file, encoding='utf-8')
 if not config.has_section('Settings'):
     config.add_section('Settings')
 config.set('Settings', 'gtk-decoration-layout', 'close,minimize,maximize:')
-if '$theme_name' and ('$force_theme' == 'true' or not config.has_option('Settings', 'gtk-theme-name')):
-    config.set('Settings', 'gtk-theme-name', '$theme_name')
-with open('$target_file', 'w') as f:
-    config.write(f, space_around_delimiters=False)
-" 2>/dev/null || true
+if theme_name and (force_theme == 'true' or not config.has_option('Settings', 'gtk-theme-name')):
+    config.set('Settings', 'gtk-theme-name', theme_name)
+d = os.path.dirname(target_file) or '.'
+fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-ini-')
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        config.write(f, space_around_delimiters=False)
+    os.replace(tmp, target_file)
+except Exception:
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    raise
+PYEOF
   else
     cat <<EOF > "$target_file"
 [Settings]
@@ -514,11 +551,12 @@ revert_settings_ini() {
     cp -p "$backup_dest" "$target_file"
     log_info "Restored settings from backup: $target_file"
   else
-    python3 -c "
-import configparser, os
-p = '$target_file'
+    python3 -I - "$target_file" <<'PYEOF' 2>/dev/null || true
+import configparser, os, sys, tempfile
+
+p = sys.argv[1]
 config = configparser.ConfigParser()
-config.read(p)
+config.read(p, encoding='utf-8')
 if config.has_section('Settings'):
     for k in ('gtk-decoration-layout', 'gtk-theme-name', 'gtk-cursor-theme-name', 'gtk-cursor-theme-size'):
         if config.has_option('Settings', k):
@@ -528,9 +566,17 @@ if config.has_section('Settings'):
 if not config.sections():
     os.remove(p)
 else:
-    with open(p, 'w') as f:
-        config.write(f, space_around_delimiters=False)
-" 2>/dev/null || true
+    d = os.path.dirname(p) or '.'
+    fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-ini-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            config.write(f, space_around_delimiters=False)
+        os.replace(tmp, p)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+PYEOF
   fi
 }
 
@@ -677,16 +723,16 @@ if [ "$ACTION" = "revert" ]; then
   OLD_DARK_WP="$(jq -r '.picture_uri_dark // empty' "$SNAPSHOT_FILE")"
   OLD_SHELL="$(jq -r '.shell_theme // empty' "$SNAPSHOT_FILE")"
 
-  [ -n "$OLD_COLOR" ] && gsettings set org.gnome.desktop.interface color-scheme "$OLD_COLOR"
-  [ -n "$OLD_BUTTONS" ] && gsettings set org.gnome.desktop.wm.preferences button-layout "$OLD_BUTTONS"
-  [ -n "$OLD_GTK" ] && gsettings set org.gnome.desktop.interface gtk-theme "$OLD_GTK"
-  [ -n "$OLD_WM" ] && gsettings set org.gnome.desktop.wm.preferences theme "$OLD_WM" 2>/dev/null || true
-  [ -n "$OLD_ICON" ] && gsettings set org.gnome.desktop.interface icon-theme "$OLD_ICON"
-  [ -n "$OLD_CURSOR" ] && gsettings set org.gnome.desktop.interface cursor-theme "$OLD_CURSOR"
-  [ -n "$OLD_LIGHT_WP" ] && gsettings set org.gnome.desktop.background picture-uri "$OLD_LIGHT_WP"
-  [ -n "$OLD_DARK_WP" ] && gsettings set org.gnome.desktop.background picture-uri-dark "$OLD_DARK_WP"
+  [ -n "$OLD_COLOR" ] && { gsettings set org.gnome.desktop.interface color-scheme "$OLD_COLOR" 2>/dev/null || true; }
+  [ -n "$OLD_BUTTONS" ] && { gsettings set org.gnome.desktop.wm.preferences button-layout "$OLD_BUTTONS" 2>/dev/null || true; }
+  [ -n "$OLD_GTK" ] && { gsettings set org.gnome.desktop.interface gtk-theme "$OLD_GTK" 2>/dev/null || true; }
+  [ -n "$OLD_WM" ] && { gsettings set org.gnome.desktop.wm.preferences theme "$OLD_WM" 2>/dev/null || true; }
+  [ -n "$OLD_ICON" ] && { gsettings set org.gnome.desktop.interface icon-theme "$OLD_ICON" 2>/dev/null || true; }
+  [ -n "$OLD_CURSOR" ] && { gsettings set org.gnome.desktop.interface cursor-theme "$OLD_CURSOR" 2>/dev/null || true; }
+  [ -n "$OLD_LIGHT_WP" ] && { gsettings set org.gnome.desktop.background picture-uri "$OLD_LIGHT_WP" 2>/dev/null || true; }
+  [ -n "$OLD_DARK_WP" ] && { gsettings set org.gnome.desktop.background picture-uri-dark "$OLD_DARK_WP" 2>/dev/null || true; }
   if [ -n "$OLD_SHELL" ] && [ "$OLD_SHELL" != "not_available" ] && gsettings list-schemas | grep -q "org.gnome.shell.extensions.user-theme"; then
-    gsettings set org.gnome.shell.extensions.user-theme name "$OLD_SHELL" || true
+    gsettings set org.gnome.shell.extensions.user-theme name "$OLD_SHELL" 2>/dev/null || true
   fi
 
   gtk4_created=false
@@ -722,15 +768,15 @@ if [ "$ACTION" = "reset_defaults" ]; then
     exit 0
   fi
 
-  gsettings reset org.gnome.desktop.interface color-scheme
-  gsettings reset org.gnome.desktop.wm.preferences button-layout
+  gsettings reset org.gnome.desktop.interface color-scheme 2>/dev/null || true
+  gsettings reset org.gnome.desktop.wm.preferences button-layout 2>/dev/null || true
   gsettings reset org.gnome.desktop.wm.preferences theme 2>/dev/null || true
-  gsettings reset org.gnome.desktop.interface gtk-theme
-  gsettings reset org.gnome.desktop.interface icon-theme
-  gsettings reset org.gnome.desktop.interface cursor-theme
-  gsettings reset org.gnome.desktop.interface cursor-size
-  gsettings reset org.gnome.desktop.background picture-uri
-  gsettings reset org.gnome.desktop.background picture-uri-dark
+  gsettings reset org.gnome.desktop.interface gtk-theme 2>/dev/null || true
+  gsettings reset org.gnome.desktop.interface icon-theme 2>/dev/null || true
+  gsettings reset org.gnome.desktop.interface cursor-theme 2>/dev/null || true
+  gsettings reset org.gnome.desktop.interface cursor-size 2>/dev/null || true
+  gsettings reset org.gnome.desktop.background picture-uri 2>/dev/null || true
+  gsettings reset org.gnome.desktop.background picture-uri-dark 2>/dev/null || true
   if gsettings list-schemas | grep -q "org.gnome.shell.extensions.user-theme"; then
     gsettings reset org.gnome.shell.extensions.user-theme name 2>/dev/null || true
   fi
@@ -738,7 +784,7 @@ if [ "$ACTION" = "reset_defaults" ]; then
   revert_libadwaita_css
   for key in "org.gnome.desktop.interface font-name" "org.gnome.desktop.interface document-font-name" \
              "org.gnome.desktop.interface monospace-font-name" "org.gnome.desktop.wm.preferences titlebar-font" \
-             "org.gnome.desktop.sound theme-name"; do
+             "org.gnome.desktop.sound theme-name" "org.gnome.desktop.sound event-sounds"; do
     # shellcheck disable=SC2086
     gsettings reset $key 2>/dev/null || true
   done
@@ -833,10 +879,26 @@ if [ "$CONFIRM" = true ] && [ -t 0 ]; then
   fi
 fi
 
-# Save Per-Setting Baseline Snapshot before applying (never overwrite existing baseline)
-if [ ! -f "$SNAPSHOT_FILE" ] && { [ -n "$REQ_COLOR_SCHEME" ] || [ -n "$REQ_WALLPAPER_MODE" ] || [ -n "$REQ_SHELL_THEME" ] || [ -n "$REQ_ICON_THEME" ] || [ -n "$REQ_CURSOR_THEME" ]; }; then
+# Save Per-Setting Baseline Snapshot before applying (never overwrite existing baseline).
+# Pure --traffic-lights invocations use TRAFFIC_SNAPSHOT_FILE so scoped uninstall leaves unrelated wallpapers untouched.
+if [ ! -f "$SNAPSHOT_FILE" ] && { [ -n "$REQ_COLOR_SCHEME" ] || [ -n "$REQ_WALLPAPER_MODE" ] || [ -n "$REQ_SHELL_THEME" ] || [ -n "$REQ_ICON_THEME" ] || [ -n "$REQ_CURSOR_THEME" ] || { [ "$REQ_TRAFFIC_LIGHTS" != true ] && { [ -n "$REQ_GTK_THEME" ] || [ -n "$REQ_BUTTON_LAYOUT" ]; }; }; }; then
   mkdir -p "$(dirname "$SNAPSHOT_FILE")"
-  cat <<EOF > "$SNAPSHOT_FILE"
+  if has_cmd jq; then
+    jq -n \
+      --arg timestamp "$(date +"%Y%m%d_%H%M%S")" \
+      --arg color_scheme "$CUR_COLOR_SCHEME" \
+      --arg button_layout "$CUR_BUTTON_LAYOUT" \
+      --arg gtk_theme "$CUR_GTK_THEME" \
+      --arg wm_theme "$CUR_WM_THEME" \
+      --arg shell_theme "$CUR_SHELL_THEME" \
+      --arg icon_theme "$CUR_ICON_THEME" \
+      --arg cursor_theme "$CUR_CURSOR_THEME" \
+      --arg picture_uri "$CUR_WALLPAPER_LIGHT" \
+      --arg picture_uri_dark "$CUR_WALLPAPER_DARK" \
+      '{timestamp:$timestamp, color_scheme:$color_scheme, button_layout:$button_layout, gtk_theme:$gtk_theme, wm_theme:$wm_theme, shell_theme:$shell_theme, icon_theme:$icon_theme, cursor_theme:$cursor_theme, picture_uri:$picture_uri, picture_uri_dark:$picture_uri_dark}' \
+      > "$SNAPSHOT_FILE"
+  else
+    cat <<EOF > "$SNAPSHOT_FILE"
 {
   "timestamp": "$(date +"%Y%m%d_%H%M%S")",
   "color_scheme": "$CUR_COLOR_SCHEME",
@@ -850,6 +912,7 @@ if [ ! -f "$SNAPSHOT_FILE" ] && { [ -n "$REQ_COLOR_SCHEME" ] || [ -n "$REQ_WALLP
   "picture_uri_dark": "$CUR_WALLPAPER_DARK"
 }
 EOF
+  fi
   log_success "Per-setting snapshot saved to $SNAPSHOT_FILE"
 fi
 
@@ -864,7 +927,22 @@ if [ "$REQ_TRAFFIC_LIGHTS" = true ] && [ ! -f "$TRAFFIC_SNAPSHOT_FILE" ]; then
   [ -f "$GTK3_CSS" ] && gtk3_existed=true
   [ -f "$GTK4_SETTINGS" ] && gtk4_settings_existed=true
   [ -f "$GTK3_SETTINGS" ] && gtk3_settings_existed=true
-  cat <<EOF > "$TRAFFIC_SNAPSHOT_FILE"
+  if has_cmd jq; then
+    jq -n \
+      --arg timestamp "$(date +"%Y%m%d_%H%M%S")" \
+      --arg previous_button_layout "$CUR_BUTTON_LAYOUT" \
+      --arg previous_gtk_theme "$CUR_GTK_THEME" \
+      --arg previous_wm_theme "$CUR_WM_THEME" \
+      --arg previous_xfwm4_layout "$CUR_XFWM4_LAYOUT" \
+      --arg previous_xfwm4_theme "$CUR_XFWM4_THEME" \
+      --argjson gtk4_css_existed "$gtk4_existed" \
+      --argjson gtk3_css_existed "$gtk3_existed" \
+      --argjson gtk4_settings_existed "$gtk4_settings_existed" \
+      --argjson gtk3_settings_existed "$gtk3_settings_existed" \
+      '{timestamp:$timestamp, previous_button_layout:$previous_button_layout, previous_gtk_theme:$previous_gtk_theme, previous_wm_theme:$previous_wm_theme, previous_xfwm4_layout:$previous_xfwm4_layout, previous_xfwm4_theme:$previous_xfwm4_theme, gtk4_css_existed:$gtk4_css_existed, gtk3_css_existed:$gtk3_css_existed, gtk4_settings_existed:$gtk4_settings_existed, gtk3_settings_existed:$gtk3_settings_existed}' \
+      > "$TRAFFIC_SNAPSHOT_FILE"
+  else
+    cat <<EOF > "$TRAFFIC_SNAPSHOT_FILE"
 {
   "timestamp": "$(date +"%Y%m%d_%H%M%S")",
   "previous_button_layout": "$CUR_BUTTON_LAYOUT",
@@ -878,6 +956,7 @@ if [ "$REQ_TRAFFIC_LIGHTS" = true ] && [ ! -f "$TRAFFIC_SNAPSHOT_FILE" ]; then
   "gtk3_settings_existed": $gtk3_settings_existed
 }
 EOF
+  fi
 fi
 
 # Apply Settings Atomically
@@ -968,7 +1047,7 @@ if [ -n "$REQ_CURSOR_THEME" ]; then
     log_info "Installing WhiteSur-cursors into ~/.local/share/icons/..."
     "$REPO_ROOT/themes/cursors/install.sh"
   fi
-  gsettings set org.gnome.desktop.interface cursor-theme "$REQ_CURSOR_THEME"
+  gsettings set org.gnome.desktop.interface cursor-theme "$REQ_CURSOR_THEME" 2>/dev/null || true
   log_success "Set cursor-theme: $REQ_CURSOR_THEME"
 fi
 

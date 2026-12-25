@@ -1,4 +1,5 @@
-[org/gnome/shell/extensions/com/github/hermes83/compiz-alike-magic-lamp-effect]
-effect-time=400
-unminimize-effect-time=400
-support-multi-monitors=true
+[org/gnome/shell/extensions/ncom/github/hermes83/compiz-alike-magic-lamp-effect]
+effect='default'
+duration=400.0
+x-tiles=10.0
+y-tiles=10.0

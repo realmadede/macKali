@@ -96,7 +96,7 @@ if [ -d "$SYS_ICON_DIR" ]; then
     log_success "System cursor directory deleted."
   else
     log_warn "System-wide cursors detected at $SYS_ICON_DIR."
-    log_warn "To remove them, run: sudo $0"
+    log_warn "To remove them separately without running user cleanup as root, run: sudo rm -rf $SYS_ICON_DIR"
   fi
 fi
 
@@ -128,9 +128,17 @@ if [ -x "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" ]; then
   "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --uninstall || true
 fi
 
-# 2.47 Put the original login screen back, only if macKali's is installed (asks for sudo once)
-if [ -x "$REPO_ROOT/scripts/providers/gdm-provider.sh" ] && \
-   gresource list "${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}" 2>/dev/null | grep -qx /org/gnome/shell/theme/mackali-login.txt; then
+# 2.47 Put the original login screen back if macKali's theme, backup, dconf drop-in, or Kali login diversion is present
+GDM_RES="${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}"
+GDM_DCONF_DROPIN="${MACKALI_GDM_DCONF_DIR:-/usr/share/gdm/dconf}/99-mackali-wallpaper"
+KALI_LOGIN_BG="${MACKALI_KALI_LOGIN_BG:-/usr/share/desktop-base/kali-theme/login/background-blurred}"
+if [ -x "$REPO_ROOT/scripts/providers/gdm-provider.sh" ] && {
+   gresource list "$GDM_RES" 2>/dev/null | grep -qx /org/gnome/shell/theme/mackali-login.txt ||
+   [ -f "${GDM_RES}.mackali-orig" ] ||
+   [ -f "$GDM_DCONF_DROPIN" ] ||
+   [ -e "${KALI_LOGIN_BG}.mackali-orig" ] ||
+   [ -L "$KALI_LOGIN_BG" ] && [ "$(readlink "$KALI_LOGIN_BG" 2>/dev/null || true)" = "${MACKALI_GDM_BG_FILE:-/usr/share/backgrounds/mackali/login-wallpaper.png}" ];
+}; then
   "$REPO_ROOT/scripts/providers/gdm-provider.sh" --revert || log_warn "Login screen not reverted; run: ./scripts/providers/gdm-provider.sh --revert"
 fi
 
@@ -176,21 +184,43 @@ fi
 # Remove tracked installed files from file-manifest.json
 if [ -f "$MANIFEST_FILE" ] && has_cmd jq; then
   log_info "Cleaning up tracked files recorded in $MANIFEST_FILE..."
+  HOME_CANON="$(realpath -m "$HOME" 2>/dev/null || echo "$HOME")"
   mapfile -t TRACKED < <(jq -r '.[]' "$MANIFEST_FILE" 2>/dev/null || true)
   for item in "${TRACKED[@]}"; do
-    if [ -e "$item" ]; then
+    [ -n "$item" ] || continue
+    item_canon="$(realpath -m "$item" 2>/dev/null || echo "")"
+    if [ -z "$item_canon" ] || [ "$item_canon" = "/" ] || [ "$item_canon" = "$HOME_CANON" ] || [[ "$item_canon" != "$HOME_CANON"/* ]]; then
+      log_warn "Skipping out-of-HOME manifest entry: $item"
+      continue
+    fi
+    if [ -e "$item" ] || [ -L "$item" ]; then
       if [[ "$item" == */gtk-4.0/gtk.css || "$item" == */gtk-3.0/gtk.css ]]; then
-        if grep -qF "/* === BEGIN MACKALI TRAFFIC LIGHTS === */" "$item" 2>/dev/null; then
-          log_info "Reverting macKali traffic lights styling from $item..."
-          python3 -c "
-with open('$item', 'r') as f: content = f.read()
-import re
-new_c = re.sub(r'\n?/\* === BEGIN MACKALI TRAFFIC LIGHTS === \*/.*?/\* === END MACKALI TRAFFIC LIGHTS === \*/\n?', '', content, flags=re.DOTALL)
+        if grep -qE "/\* === BEGIN MACKALI (TRAFFIC LIGHTS|LIBADWAITA|TERMINAL) === \*/" "$item" 2>/dev/null; then
+          log_info "Reverting macKali styling blocks from $item..."
+          python3 -I - "$item" <<'PYEOF' 2>/dev/null || rm -f "$item"
+import os, re, sys, tempfile
+
+p = sys.argv[1]
+with open(p, 'r', encoding='utf-8') as f:
+    content = f.read()
+new_c = content
+for tag in ('TRAFFIC LIGHTS', 'LIBADWAITA', 'TERMINAL'):
+    pat = r'\n?/\* === BEGIN MACKALI ' + re.escape(tag) + r' === \*/.*?/\* === END MACKALI ' + re.escape(tag) + r' === \*/\n?'
+    new_c = re.sub(pat, '\n', new_c, flags=re.DOTALL)
 if new_c.strip():
-    with open('$item', 'w') as f: f.write(new_c.strip() + '\n')
+    d = os.path.dirname(p) or '.'
+    fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-css-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(new_c.strip() + '\n')
+        os.replace(tmp, p)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
 else:
-    import os; os.remove('$item')
-" 2>/dev/null || rm -f "$item"
+    os.remove(p)
+PYEOF
         fi
       elif [[ "$item" == */gtk-4.0/settings.ini || "$item" == */gtk-3.0/settings.ini ]]; then
         log_info "Reverting macKali settings configuration from $item..."
@@ -199,11 +229,12 @@ else:
           cp -p "$bak_ini" "$item"
           rm -f "$bak_ini"
         elif [ "$SCOPED_REVERT" != true ]; then
-          python3 -c "
-import configparser, os
-p = '$item'
+          python3 -I - "$item" <<'PYEOF' 2>/dev/null || rm -f "$item"
+import configparser, os, sys, tempfile
+
+p = sys.argv[1]
 config = configparser.ConfigParser()
-config.read(p)
+config.read(p, encoding='utf-8')
 if config.has_section('Settings'):
     for k in ('gtk-decoration-layout', 'gtk-theme-name', 'gtk-cursor-theme-name', 'gtk-cursor-theme-size'):
         if config.has_option('Settings', k):
@@ -213,9 +244,17 @@ if config.has_section('Settings'):
 if not config.sections():
     os.remove(p)
 else:
-    with open(p, 'w') as f:
-        config.write(f, space_around_delimiters=False)
-" 2>/dev/null || rm -f "$item"
+    d = os.path.dirname(p) or '.'
+    fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-ini-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            config.write(f, space_around_delimiters=False)
+        os.replace(tmp, p)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+PYEOF
         fi
       else
         log_info "Removing tracked item: $item"
@@ -247,10 +286,16 @@ elif [ "$RESET_DEFAULTS" = true ]; then
     gsettings reset org.gnome.desktop.wm.preferences button-layout 2>/dev/null || true
     gsettings reset org.gnome.desktop.wm.preferences theme 2>/dev/null || true
 
-    log_info "Resetting interface font and theme settings..."
+    log_info "Resetting interface font, sound, and theme settings..."
     gsettings reset org.gnome.desktop.interface icon-theme 2>/dev/null || true
     gsettings reset org.gnome.desktop.interface gtk-theme 2>/dev/null || true
     gsettings reset org.gnome.desktop.interface color-scheme 2>/dev/null || true
+    gsettings reset org.gnome.desktop.interface font-name 2>/dev/null || true
+    gsettings reset org.gnome.desktop.interface document-font-name 2>/dev/null || true
+    gsettings reset org.gnome.desktop.interface monospace-font-name 2>/dev/null || true
+    gsettings reset org.gnome.desktop.wm.preferences titlebar-font 2>/dev/null || true
+    gsettings reset org.gnome.desktop.sound theme-name 2>/dev/null || true
+    gsettings reset org.gnome.desktop.sound event-sounds 2>/dev/null || true
 
     log_info "Resetting desktop background wallpapers..."
     gsettings reset org.gnome.desktop.background picture-uri 2>/dev/null || true
@@ -260,6 +305,14 @@ elif [ "$RESET_DEFAULTS" = true ]; then
       log_info "Resetting user-theme shell name..."
       gsettings reset org.gnome.shell.extensions.user-theme name 2>/dev/null || true
     fi
+  fi
+
+  if has_cmd dconf; then
+    for k in dark-gtk-theme light-gtk-theme dark-icon-theme light-icon-theme \
+             dark-cursor-theme light-cursor-theme dark-shell-theme light-shell-theme \
+             dark-wallpaper light-wallpaper; do
+      dconf reset "/org/gnome/shell/extensions/macos-control-center/$k" 2>/dev/null || true
+    done
   fi
 
   # Safely reconcile extensions and dock settings
@@ -276,6 +329,7 @@ elif [ "$RESET_DEFAULTS" = true ]; then
     dconf reset -f /org/gnome/shell/extensions/blur-my-shell/ 2>/dev/null || true
     dconf reset -f /org/gnome/shell/extensions/desktop-cube/ 2>/dev/null || true
     dconf reset -f /org/gnome/shell/extensions/com/github/hermes83/ 2>/dev/null || true
+    dconf reset -f /org/gnome/shell/extensions/ncom/github/hermes83/ 2>/dev/null || true
   fi
 
   log_success "All desktop settings reverted to standard Kali Linux defaults."

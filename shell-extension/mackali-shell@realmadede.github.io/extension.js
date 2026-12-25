@@ -1,5 +1,8 @@
 // macKali Shell: the macOS-style menu bar for Kali GNOME.
 // Left: logo menu + focused app name/menu. Centre: Dynamic Island (M4). Right: Control Center.
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -8,11 +11,11 @@ import {Island} from './island/island.js';
 import {ControlCenterLast, MenuBarAutohide, BlurThemeSync, PanelGlyphTuner} from './topbar.js';
 import {
     RecordingActivity, OsdActivity, MediaActivity, VpnActivity,
-    BatteryActivity, TimerActivity, NotificationActivity,
+    BatteryActivity, TimerActivity, AudioActivity, NotificationActivity,
 } from './island/activities.js';
 import {
     SystemTab, ClipboardStore, ClipboardActivity, ClipboardMenuButton,
-    FilesTab, CalendarActivity, FocusActivity,
+    FilesTab, CalendarActivity, NotesTab, FocusActivity,
 } from './island/tabs.js';
 import {
     ListenerActivity, ProxyActivity, TmuxActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity,
@@ -25,10 +28,38 @@ export default class MacKaliShell extends Extension {
         this._settingsIds = [
             'show-logo-menu', 'show-app-menu', 'hide-activities',
             'island-enabled', 'island-idle-pill', 'island-clipboard',
-            'widgets-enabled',
+            'widgets-enabled', 'widgets-monitor',
             'cc-icon-last', 'menu-bar-autohide',
         ].map(key => this._settings.connect(`changed::${key}`, () => this._rebuild()));
+        this._bindHotkeys();
         this._rebuild();
+    }
+
+    _bindHotkeys() {
+        const mode = Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP;
+        try {
+            Main.wm.removeKeybinding('island-toggle-shortcut');
+        } catch {}
+        Main.wm.addKeybinding('island-toggle-shortcut', this._settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, mode, () => {
+                if (this._island)
+                    this._island.toggleExpanded();
+            });
+        try {
+            Main.wm.removeKeybinding('widgets-toggle-shortcut');
+        } catch {}
+        Main.wm.addKeybinding('widgets-toggle-shortcut', this._settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, mode, () => {
+                this._settings.set_boolean('widgets-enabled', !this._settings.get_boolean('widgets-enabled'));
+            });
+    }
+
+    _unbindHotkeys() {
+        for (const key of ['island-toggle-shortcut', 'widgets-toggle-shortcut']) {
+            try {
+                Main.wm.removeKeybinding(key);
+            } catch {}
+        }
     }
 
     _rebuild() {
@@ -39,7 +70,7 @@ export default class MacKaliShell extends Extension {
             this._setActivitiesVisible(false);
 
         if (s.get_boolean('show-logo-menu')) {
-            this._logo = new LogoMenu();
+            this._logo = new LogoMenu(s, () => this.openPreferences());
             Main.panel.addToStatusArea('mackali-logo', this._logo, 0, 'left');
         }
         if (s.get_boolean('show-app-menu')) {
@@ -56,16 +87,21 @@ export default class MacKaliShell extends Extension {
         if (islandOn) {
             this._island = new Island(s);
             const activities = [
-                new RecordingActivity(), new VpnActivity(), new TimerActivity(), new MediaActivity(),
+                new RecordingActivity(), new VpnActivity(), new TimerActivity(), new AudioActivity(), new MediaActivity(),
                 new BatteryActivity(), new NotificationActivity(), new OsdActivity(),
-                new CalendarActivity(), new ClipboardActivity(this._clipboardStore, !showMenuClip), new FocusActivity(),
+                new CalendarActivity(), new NotesTab(), new ClipboardActivity(this._clipboardStore, !showMenuClip), new FocusActivity(),
                 new SystemTab(), new FilesTab(),
                 new ListenerActivity(), new ProxyActivity(), new TmuxActivity(),
                 new DownloadActivity(), new ScreenshotActivity(),
                 new KeyboardActivity(), new DeviceActivity(),
             ];
-            for (const activity of activities)
-                this._island.add(activity);
+            for (const activity of activities) {
+                try {
+                    this._island.add(activity);
+                } catch (e) {
+                    console.error(`macKali: failed to start ${activity.settingsKey}: ${e.message}`);
+                }
+            }
         }
         if (showMenuClip) {
             // Standalone menu bar clipboard dropdown directly below the icon (never drops down the island)
@@ -132,6 +168,7 @@ export default class MacKaliShell extends Extension {
     }
 
     disable() {
+        this._unbindHotkeys();
         this._settingsIds?.forEach(id => this._settings.disconnect(id));
         this._settingsIds = null;
         this._teardown();

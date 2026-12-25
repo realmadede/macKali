@@ -92,9 +92,11 @@ class SystemSampler {
     }
 
     _cpuTimes() {
-        const f = readText('/proc/stat').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number);
-        const idle = f[3] + f[4];
-        return {total: f.reduce((a, b) => a + b, 0), idle};
+        const first = (readText('/proc/stat').split('\n')[0] || '').trim().split(/\s+/).slice(1, 9).map(Number);
+        if (first.length < 5 || first.some(Number.isNaN))
+            return {total: 0, idle: 0};
+        const idle = first[3] + first[4];
+        return {total: first.reduce((a, b) => a + b, 0), idle};
     }
 
     _isWholeDisk(name) {
@@ -200,12 +202,16 @@ class SystemSampler {
                 continue;
             const name = stat.slice(stat.indexOf('(') + 1, close);
             const f = stat.slice(close + 2).split(' ');
+            if (f.length < 22)
+                continue;
             const ticks = Number(f[11]) + Number(f[12]);
             const rss = Number(f[21]) * pageSize;
+            if (Number.isNaN(ticks) || Number.isNaN(rss))
+                continue;
             seen.set(pid, ticks);
             const prev = this._procs.get(pid);
             const g = groups.get(name) ?? {name, ticks: 0, rss: 0};
-            g.ticks += prev === undefined ? 0 : ticks - prev;
+            g.ticks += prev === undefined ? 0 : Math.max(0, ticks - prev);
             g.rss += rss;
             groups.set(name, g);
         }
@@ -352,16 +358,20 @@ export class ClipboardStore {
         this._settings = settings;
         this.items = [];
         this._listeners = new Set();
+        this._destroyed = false;
         const selection = global.display.get_selection();
         this._selectionId = selection.connect('owner-changed', (_sel, type, source) => {
-            if (type !== Meta.SelectionType.SELECTION_CLIPBOARD || !source)
+            if (type !== Meta.SelectionType.SELECTION_CLIPBOARD || !source || Main.sessionMode.isLocked)
                 return;
             const mimes = source.get_mimetypes();
             if (mimes.includes(SECRET_HINT))
                 return;
             if (!mimes.some(m => m.startsWith('text/plain') || m === 'UTF8_STRING' || m === 'STRING'))
                 return;
-            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_cb, text) => this._add(text));
+            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_cb, text) => {
+                if (!this._destroyed && !Main.sessionMode.isLocked)
+                    this._add(text);
+            });
         });
         this._modeId = Main.sessionMode.connect('updated', () => {
             if (Main.sessionMode.isLocked)
@@ -388,6 +398,7 @@ export class ClipboardStore {
     }
 
     destroy() {
+        this._destroyed = true;
         if (this._selectionId)
             global.display.get_selection().disconnect(this._selectionId);
         if (this._modeId)
@@ -605,32 +616,82 @@ function downloadsDir() {
 
 const FILE_ATTRS = 'standard::display-name,standard::symbolic-icon,standard::is-hidden,standard::type,time::modified';
 
+function unescapeXml(s) {
+    return s
+        .replace(/&amp;/g, '&')
+        .replace(/&apos;/g, "'")
+        .replace(/&quot;/g, '"')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>');
+}
+
 export class FilesTab extends Activity {
     constructor() {
         super('island-files', 0);
+        this._cancellable = null;
         this.tab = {id: 'files', icon: 'folder-symbolic', title: 'Files',
-            build: () => this._view(), close: () => {}};
+            build: () => this._view(), close: () => this._cancelLoad()};
     }
 
-    _recent(count) {
-        const xbel = readText(GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']));
+    _cancelLoad() {
+        this._cancellable?.cancel();
+        this._cancellable = null;
+    }
+
+    stop() {
+        this._cancelLoad();
+    }
+
+    _queryInfoAsync(file, cancellable) {
+        return new Promise((resolve, reject) => {
+            file.query_info_async(FILE_ATTRS, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (f, res) => {
+                try {
+                    resolve(f.query_info_finish(res));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+    }
+
+    async _recentAsync(count, cancellable) {
+        const xbelFile = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']));
+        let xbel = '';
+        try {
+            xbel = await new Promise((resolve, reject) => {
+                xbelFile.load_contents_async(cancellable, (f, res) => {
+                    try {
+                        const [, bytes] = f.load_contents_finish(res);
+                        resolve(decoder.decode(bytes));
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+            });
+        } catch {
+            return [];
+        }
+        if (cancellable.is_cancelled())
+            return [];
         const out = [];
         for (const m of xbel.matchAll(/<bookmark\b([^>]*)>/g)) {
             const href = m[1].match(/href="([^"]+)"/)?.[1];
             const when = m[1].match(/(?:visited|modified)="([^"]+)"/)?.[1];
             if (href?.startsWith('file://'))
-                out.push({uri: href.replace(/&amp;/g, '&'), when: Date.parse(when ?? '') || 0});
+                out.push({uri: unescapeXml(href), when: Date.parse(when ?? '') || 0});
         }
         out.sort((a, b) => b.when - a.when);
         const files = [];
-        for (const {uri} of out) {
+        for (const {uri} of out.slice(0, 24)) {
+            if (cancellable.is_cancelled())
+                return files;
             const file = Gio.File.new_for_uri(uri);
             try {
-                const info = file.query_info(FILE_ATTRS, Gio.FileQueryInfoFlags.NONE, null);
+                const info = await this._queryInfoAsync(file, cancellable);
                 if (info.get_file_type() === Gio.FileType.REGULAR)
                     files.push([file, info]);
             } catch {
-                continue; // deleted since
+                continue;
             }
             if (files.length >= count)
                 break;
@@ -638,22 +699,42 @@ export class FilesTab extends Activity {
         return files;
     }
 
-    _downloads(count) {
+    async _downloadsAsync(count, cancellable) {
         const path = downloadsDir();
         if (!path)
             return [];
         const dir = Gio.File.new_for_path(path);
         const files = [];
         try {
-            const e = dir.enumerate_children(FILE_ATTRS, Gio.FileQueryInfoFlags.NONE, null);
-            let info;
-            while ((info = e.next_file(null))) {
-                const name = info.get_name();
-                if (info.get_is_hidden() || /\.(part|crdownload|tmp)$/.test(name))
-                    continue;
-                files.push([dir.get_child(name), info]);
+            const enumerator = await new Promise((resolve, reject) => {
+                dir.enumerate_children_async(FILE_ATTRS, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (d, res) => {
+                    try {
+                        resolve(d.enumerate_children_finish(res));
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+            });
+            while (!cancellable.is_cancelled()) {
+                const infos = await new Promise((resolve, reject) => {
+                    enumerator.next_files_async(32, GLib.PRIORITY_LOW, cancellable, (e, res) => {
+                        try {
+                            resolve(e.next_files_finish(res));
+                        } catch (err) {
+                            reject(err);
+                        }
+                    });
+                });
+                if (!infos || infos.length === 0)
+                    break;
+                for (const info of infos) {
+                    const name = info.get_name();
+                    if (info.get_is_hidden() || /\.(part|crdownload|tmp)$/.test(name))
+                        continue;
+                    files.push([dir.get_child(name), info]);
+                }
             }
-            e.close(null);
+            enumerator.close_async(GLib.PRIORITY_LOW, null, null);
         } catch {
             return [];
         }
@@ -662,6 +743,9 @@ export class FilesTab extends Activity {
     }
 
     _view() {
+        this._cancelLoad();
+        const cancellable = new Gio.Cancellable();
+        this._cancellable = cancellable;
         const close = () => this.island?.closeCard();
         const section = (title, files, empty) => {
             const col = box([label(title, 'mackali-island-tile-title')], 'mackali-island-list', true);
@@ -671,25 +755,43 @@ export class FilesTab extends Activity {
                 col.add_child(fileRow(file, info, close));
             return col;
         };
-        const downloads = downloadsDir();
-        return box([
-            section('Recent', this._recent(5), 'Files you open show up here.'),
-            section('Downloads', this._downloads(4), 'Nothing downloaded yet.'),
-            box([spacer(), textButton('Open Downloads', () => {
-                if (downloads)
-                    openUri(Gio.File.new_for_path(downloads).get_uri());
+        const root = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'mackali-island-tab-body',
+        });
+        root.add_child(emptyNote('Loading files…'));
+        root.connect('destroy', () => cancellable.cancel());
+
+        Promise.all([this._recentAsync(5, cancellable), this._downloadsAsync(4, cancellable)]).then(([recent, downloads]) => {
+            if (cancellable.is_cancelled() || !root.get_stage())
+                return;
+            root.destroy_all_children();
+            root.add_child(section('Recent', recent, 'Files you open show up here.'));
+            root.add_child(section('Downloads', downloads, 'Nothing downloaded yet.'));
+            const downloadsPath = downloadsDir();
+            root.add_child(box([spacer(), textButton('Open Downloads', () => {
+                if (downloadsPath)
+                    openUri(Gio.File.new_for_path(downloadsPath).get_uri());
                 close();
-            })], 'mackali-island-row'),
-        ], 'mackali-island-tab-body', true);
+            })], 'mackali-island-row'));
+        }).catch(() => {});
+        return root;
     }
 }
 
 // ---------------------------------------------------------------------------
-// Calendar: GNOME's own event source (the clock menu's), so no second calendar client.
-// The pill shows an event from 10 minutes before it starts until 2 minutes after.
+// Calendar: interactive mini month grid + local reminders (stored in GSettings)
+// + GNOME's synced Online Accounts / Evolution events when configured.
+// The pill flashes an upcoming synced event from 10 minutes before until 2 minutes after.
 // ---------------------------------------------------------------------------
 const SOON_MS = 10 * 60 * 1000;
 const STARTED_MS = 2 * 60 * 1000;
+const MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+];
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function hhmm(date) {
     return GLib.DateTime.new_from_unix_local(Math.floor(date.getTime() / 1000)).format('%H:%M');
@@ -699,13 +801,48 @@ function isAllDay(ev) {
     return ev.date.getHours() === 0 && ev.date.getMinutes() === 0 && ev.end - ev.date >= 24 * 3600 * 1000 - 60000;
 }
 
+function dateKey(year, month0, day) {
+    return `${year}-${String(month0 + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function isoWeekNumber(date) {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+}
+
 export class CalendarActivity extends Activity {
     constructor() {
         super('island-calendar', 55);
         this._next = null;
+        this._reminders = {};
+        const now = new Date();
+        this._viewYear = now.getFullYear();
+        this._viewMonth = now.getMonth();
+        this._selectedKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
         this.tab = {id: 'calendar', icon: 'x-office-calendar-symbolic', title: 'Calendar',
             build: () => this._view(), close: () => {}};
         this.expanded = () => this._view();
+    }
+
+    _loadReminders() {
+        try {
+            const raw = this.island?._settings?.get_string('island-calendar-reminders') || '{}';
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+
+    _saveReminders() {
+        try {
+            this.island?._settings?.set_string('island-calendar-reminders', JSON.stringify(this._reminders));
+        } catch (e) {
+            console.warn(`macKali calendar: could not save reminders: ${e.message}`);
+        }
     }
 
     get _source() {
@@ -713,7 +850,8 @@ export class CalendarActivity extends Activity {
     }
 
     start() {
-        this._sourceId = this._source?.connect('changed', () => this._check()) ?? 0;
+        this._boundSource = this._source;
+        this._sourceId = this._boundSource?.connect('changed', () => this._check()) ?? 0;
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
             this._check();
             return GLib.SOURCE_CONTINUE;
@@ -722,11 +860,15 @@ export class CalendarActivity extends Activity {
     }
 
     stop() {
-        if (this._sourceId)
-            this._source?.disconnect(this._sourceId);
+        if (this._sourceId && this._boundSource) {
+            try {
+                this._boundSource.disconnect(this._sourceId);
+            } catch {}
+        }
         if (this._timer)
             GLib.source_remove(this._timer);
         this._sourceId = this._timer = 0;
+        this._boundSource = null;
         this._next = null;
     }
 
@@ -765,32 +907,455 @@ export class CalendarActivity extends Activity {
         ]);
     }
 
-    _view() {
-        const list = box([], 'mackali-island-list', true);
-        const source = this._source;
-        if (!source || !source.hasCalendars) {
-            list.add_child(emptyNote('No calendars yet. Add an account in Settings → Online Accounts, or events in GNOME Calendar.'));
-        } else {
-            const now = new Date();
-            const endOfTomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
-            const events = this._events(now, endOfTomorrow);
-            if (events.length === 0)
-                list.add_child(emptyNote('Nothing more today or tomorrow.'));
-            const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-            let heading = null;
-            for (const ev of events.slice(0, 6)) {
-                const day = ev.date < tomorrow ? 'Today' : 'Tomorrow';
-                if (day !== heading) {
-                    heading = day;
-                    list.add_child(label(day, 'mackali-island-tile-title'));
-                }
-                list.add_child(box([
-                    label(isAllDay(ev) ? 'All day' : hhmm(ev.date), 'mackali-island-subtitle mackali-island-col'),
-                    label(ev.summary || 'Event', 'mackali-island-text', true),
-                ], 'mackali-island-row'));
-            }
+    _selectedDateObj() {
+        const [y, m, d] = this._selectedKey.split('-').map(Number);
+        return new Date(y, (m || 1) - 1, d || 1);
+    }
+
+    _hasCalendarApp() {
+        return Boolean(GLib.find_program_in_path('gnome-calendar'));
+    }
+
+    _addReminder(text) {
+        const clean = text.trim();
+        if (!clean)
+            return;
+        this._reminders[this._selectedKey] ??= [];
+        this._reminders[this._selectedKey].push({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            text: clean,
+            done: false,
+        });
+        this._saveReminders();
+    }
+
+    _toggleReminder(key, id) {
+        const items = this._reminders[key];
+        if (!items)
+            return;
+        const item = items.find(r => r.id === id);
+        if (item) {
+            item.done = !item.done;
+            this._saveReminders();
         }
-        return box([label('Calendar', 'mackali-island-title'), list], 'mackali-island-tab-body', true);
+    }
+
+    _deleteReminder(key, id) {
+        const items = this._reminders[key];
+        if (!items)
+            return;
+        const next = items.filter(r => r.id !== id);
+        if (next.length > 0)
+            this._reminders[key] = next;
+        else
+            delete this._reminders[key];
+        this._saveReminders();
+    }
+
+    _view() {
+        this._reminders = this._loadReminders();
+        const root = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'mackali-island-tab-body',
+        });
+
+        const rebuild = () => {
+            this.island?.releaseKeyboard();
+            root.destroy_all_children();
+            const now = new Date();
+            const todayKey = dateKey(now.getFullYear(), now.getMonth(), now.getDate());
+            const week = isoWeekNumber(now);
+            const todaySummary = `${DAY_SHORT[now.getDay()]}, ${MONTH_SHORT[now.getMonth()]} ${now.getDate()} · W${week}`;
+
+            // Top header: Today summary + Today jump + optional Open Calendar
+            const topRow = box([
+                label(todaySummary, 'mackali-island-title'),
+                spacer(),
+            ], 'mackali-island-row');
+            const isCurrentMonth = this._viewYear === now.getFullYear() && this._viewMonth === now.getMonth();
+            if (!isCurrentMonth || this._selectedKey !== todayKey) {
+                topRow.add_child(textButton('Today', () => {
+                    this._viewYear = now.getFullYear();
+                    this._viewMonth = now.getMonth();
+                    this._selectedKey = todayKey;
+                    rebuild();
+                }));
+            }
+            if (this._hasCalendarApp()) {
+                topRow.add_child(textButton('Open', () => {
+                    try {
+                        const app = Shell.AppSystem.get_default().lookup_app('org.gnome.Calendar.desktop');
+                        if (app)
+                            app.activate();
+                        else
+                            Gio.Subprocess.new(['gnome-calendar'], Gio.SubprocessFlags.NONE);
+                    } catch {}
+                    this.island?.closeCard();
+                }));
+            }
+            root.add_child(topRow);
+
+            // Month navigation bar
+            const prevBtn = new St.Button({
+                style_class: 'mackali-cal-nav',
+                child: new St.Icon({icon_name: 'go-previous-symbolic', icon_size: 14}),
+                can_focus: true,
+            });
+            prevBtn.connect('clicked', () => {
+                if (this._viewMonth === 0) {
+                    this._viewMonth = 11;
+                    this._viewYear -= 1;
+                } else {
+                    this._viewMonth -= 1;
+                }
+                rebuild();
+            });
+            const nextBtn = new St.Button({
+                style_class: 'mackali-cal-nav',
+                child: new St.Icon({icon_name: 'go-next-symbolic', icon_size: 14}),
+                can_focus: true,
+            });
+            nextBtn.connect('clicked', () => {
+                if (this._viewMonth === 11) {
+                    this._viewMonth = 0;
+                    this._viewYear += 1;
+                } else {
+                    this._viewMonth += 1;
+                }
+                rebuild();
+            });
+            const monthLbl = label(`${MONTH_NAMES[this._viewMonth]} ${this._viewYear}`, 'mackali-cal-month');
+            monthLbl.x_expand = true;
+            monthLbl.x_align = Clutter.ActorAlign.CENTER;
+            root.add_child(box([prevBtn, monthLbl, nextBtn], 'mackali-cal-header'));
+
+            // Collect event dates in the viewed month for dot indicators
+            const monthStart = new Date(this._viewYear, this._viewMonth, 1);
+            const monthEnd = new Date(this._viewYear, this._viewMonth + 1, 1);
+            const eventDays = new Set();
+            if (this._source?.hasCalendars) {
+                for (const ev of this._events(monthStart, monthEnd)) {
+                    const d = ev.date;
+                    eventDays.add(dateKey(d.getFullYear(), d.getMonth(), d.getDate()));
+                }
+            }
+
+            // Homogeneous 7-column grid so S M T W T F S and every week align pixel-perfectly
+            const gridLayout = new Clutter.GridLayout({
+                column_homogeneous: true,
+                column_spacing: 4,
+                row_spacing: 3,
+            });
+            const calGrid = new St.Widget({
+                style_class: 'mackali-cal-grid',
+                x_expand: true,
+                x_align: Clutter.ActorAlign.FILL,
+                layout_manager: gridLayout,
+            });
+            ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((d, col) => {
+                const l = label(d, 'mackali-cal-dow');
+                l.x_expand = true;
+                l.x_align = Clutter.ActorAlign.CENTER;
+                gridLayout.attach(l, col, 0, 1, 1);
+            });
+
+            const firstDow = monthStart.getDay();
+            const daysInMonth = new Date(this._viewYear, this._viewMonth + 1, 0).getDate();
+            let dayNum = 1;
+            const totalWeeks = Math.ceil((firstDow + daysInMonth) / 7);
+            for (let w = 0; w < totalWeeks; w++) {
+                for (let col = 0; col < 7; col++) {
+                    if ((w === 0 && col < firstDow) || dayNum > daysInMonth)
+                        continue;
+                    const dVal = dayNum;
+                    const key = dateKey(this._viewYear, this._viewMonth, dVal);
+                    const hasDot = Boolean(this._reminders[key]?.length) || eventDays.has(key);
+                    const isToday = key === todayKey;
+                    const isSel = key === this._selectedKey;
+                    const isWknd = col === 0 || col === 6;
+
+                    const cellCol = new St.BoxLayout({
+                        orientation: Clutter.Orientation.VERTICAL,
+                        x_align: Clutter.ActorAlign.CENTER,
+                        y_align: Clutter.ActorAlign.CENTER,
+                        style_class: 'mackali-cal-cell-inner',
+                    });
+                    const numLbl = label(String(dVal), `mackali-cal-day-num${isWknd && !isToday && !isSel ? ' mackali-cal-wknd' : ''}`);
+                    numLbl.x_align = Clutter.ActorAlign.CENTER;
+                    cellCol.add_child(numLbl);
+                    const dot = new St.Widget({
+                        style_class: `mackali-cal-dot${hasDot ? ' mackali-cal-dot-on' : ''}`,
+                        x_align: Clutter.ActorAlign.CENTER,
+                    });
+                    cellCol.add_child(dot);
+
+                    let btnClass = 'mackali-cal-day';
+                    if (isToday)
+                        btnClass += ' mackali-cal-today';
+                    else if (isSel)
+                        btnClass += ' mackali-cal-selected';
+                    const btn = new St.Button({
+                        style_class: btnClass,
+                        child: cellCol,
+                        x_expand: true,
+                        x_align: Clutter.ActorAlign.FILL,
+                        can_focus: true,
+                    });
+                    btn.connect('clicked', () => {
+                        this._selectedKey = key;
+                        rebuild();
+                    });
+                    gridLayout.attach(btn, col, w + 1, 1, 1);
+                    dayNum++;
+                }
+            }
+            root.add_child(calGrid);
+
+            root.add_child(new St.Widget({style_class: 'mackali-island-separator mackali-cal-sep'}));
+
+            // Selected day agenda (synced GNOME Calendar events + local reminders)
+            const selDate = this._selectedDateObj();
+            const selLabel = this._selectedKey === todayKey
+                ? 'Today'
+                : `${DAY_SHORT[selDate.getDay()]}, ${MONTH_SHORT[selDate.getMonth()]} ${selDate.getDate()}`;
+            const agendaList = box([label(selLabel, 'mackali-island-tile-title')], 'mackali-cal-agenda', true);
+
+            const dayStart = new Date(selDate.getFullYear(), selDate.getMonth(), selDate.getDate());
+            const dayEnd = new Date(selDate.getFullYear(), selDate.getMonth(), selDate.getDate() + 1);
+            const synced = this._source?.hasCalendars ? this._events(dayStart, dayEnd) : [];
+            const localItems = this._reminders[this._selectedKey] ?? [];
+
+            for (const ev of synced.slice(0, 4)) {
+                agendaList.add_child(box([
+                    label(isAllDay(ev) ? 'All day' : hhmm(ev.date), 'mackali-cal-time'),
+                    label(ev.summary || 'Event', 'mackali-island-text', true),
+                ], 'mackali-island-list-row'));
+            }
+
+            for (const r of localItems.slice(0, 5)) {
+                const checkBtn = new St.Button({
+                    style_class: 'mackali-cal-check',
+                    child: new St.Icon({
+                        icon_name: r.done ? 'object-select-symbolic' : 'radio-symbolic',
+                        icon_size: 13,
+                        style_class: r.done ? 'mackali-island-ok' : 'mackali-island-subtitle',
+                    }),
+                    can_focus: true,
+                });
+                checkBtn.connect('clicked', () => {
+                    this._toggleReminder(this._selectedKey, r.id);
+                    rebuild();
+                });
+
+                const txt = label(r.text, `mackali-island-text${r.done ? ' mackali-cal-done' : ''}`, true);
+                const delBtn = new St.Button({
+                    style_class: 'mackali-cal-del',
+                    child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 12}),
+                    can_focus: true,
+                });
+                delBtn.connect('clicked', () => {
+                    this._deleteReminder(this._selectedKey, r.id);
+                    rebuild();
+                });
+                agendaList.add_child(box([checkBtn, txt, delBtn], 'mackali-island-list-row'));
+            }
+
+            if (synced.length === 0 && localItems.length === 0)
+                agendaList.add_child(emptyNote('No events or reminders for this day.'));
+
+            root.add_child(agendaList);
+
+            // Quick local reminder input (acquires Wayland popup key grab on click so typing always works)
+            const entry = new St.Entry({
+                style_class: 'mackali-cal-entry',
+                hint_text: `Add reminder for ${selLabel}…`,
+                x_expand: true,
+                can_focus: true,
+                reactive: true,
+            });
+            entry.connect('button-press-event', () => {
+                this.island?.acquireKeyboard(entry);
+                return Clutter.EVENT_PROPAGATE;
+            });
+            const submit = () => {
+                const val = entry.get_text();
+                this.island?.releaseKeyboard();
+                if (!val.trim())
+                    return;
+                this._addReminder(val);
+                rebuild();
+            };
+            entry.clutter_text.connect('activate', submit);
+            const addBtn = new St.Button({
+                style_class: 'mackali-island-chip',
+                child: new St.Icon({icon_name: 'list-add-symbolic', icon_size: 14}),
+                can_focus: true,
+            });
+            addBtn.connect('clicked', submit);
+            root.add_child(box([entry, addBtn], 'mackali-island-row'));
+        };
+
+        rebuild();
+        return root;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notes: quick scratchpad / copyable snippets inside the notch (target IPs,
+// commands, flags, quick notes). Persisted in GSettings so it writes nothing
+// to disk and survives restarts cleanly.
+// ---------------------------------------------------------------------------
+export class NotesTab extends Activity {
+    constructor() {
+        super('island-notes', 0);
+        this._notes = [];
+        this.tab = {id: 'notes', icon: 'document-edit-symbolic', title: 'Notes',
+            build: () => this._view(), close: () => {}};
+    }
+
+    _load() {
+        try {
+            const raw = this.island?._settings?.get_string('island-notes-items') || '[]';
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+
+    _save() {
+        try {
+            this.island?._settings?.set_string('island-notes-items', JSON.stringify(this._notes.slice(0, 20)));
+        } catch (e) {
+            console.warn(`macKali notes: could not save notes: ${e.message}`);
+        }
+    }
+
+    _add(text) {
+        const clean = text.trim();
+        if (!clean)
+            return;
+        this._notes.unshift({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            text: clean,
+        });
+        this._save();
+    }
+
+    _remove(id) {
+        this._notes = this._notes.filter(n => n.id !== id);
+        this._save();
+    }
+
+    _view() {
+        this._notes = this._load();
+        const root = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'mackali-island-tab-body',
+        });
+        let copiedId = null;
+        let copyTimer = 0;
+
+        const rebuild = () => {
+            this.island?.releaseKeyboard();
+            root.destroy_all_children();
+            const head = box([
+                label('Quick Notes', 'mackali-island-title'),
+                spacer(),
+            ], 'mackali-island-row');
+            if (this._notes.length > 0) {
+                head.add_child(textButton('Clear', () => {
+                    this._notes = [];
+                    this._save();
+                    rebuild();
+                }));
+            }
+            root.add_child(head);
+
+            const entry = new St.Entry({
+                style_class: 'mackali-cal-entry',
+                hint_text: 'Jot an IP, command, or note…',
+                x_expand: true,
+                can_focus: true,
+                reactive: true,
+            });
+            entry.connect('button-press-event', () => {
+                this.island?.acquireKeyboard(entry);
+                return Clutter.EVENT_PROPAGATE;
+            });
+            const submit = () => {
+                const val = entry.get_text();
+                this.island?.releaseKeyboard();
+                if (!val.trim())
+                    return;
+                this._add(val);
+                rebuild();
+            };
+            entry.clutter_text.connect('activate', submit);
+            const addBtn = new St.Button({
+                style_class: 'mackali-island-chip',
+                child: new St.Icon({icon_name: 'list-add-symbolic', icon_size: 14}),
+                can_focus: true,
+            });
+            addBtn.connect('clicked', submit);
+            root.add_child(box([entry, addBtn], 'mackali-island-row'));
+
+            const list = new St.BoxLayout({
+                orientation: Clutter.Orientation.VERTICAL,
+                style_class: 'mackali-island-list',
+            });
+            if (this._notes.length === 0) {
+                list.add_child(emptyNote('Click any saved note to copy it to your clipboard.'));
+            } else {
+                for (const note of this._notes.slice(0, 7)) {
+                    const isCopied = copiedId === note.id;
+                    const copyBtn = new St.Button({
+                        style_class: 'mackali-notes-copy',
+                        x_expand: true,
+                        x_align: Clutter.ActorAlign.FILL,
+                        can_focus: true,
+                        child: box([
+                            label(note.text, 'mackali-island-text', true),
+                            label(isCopied ? 'Copied' : 'Copy', isCopied ? 'mackali-notes-copied' : 'mackali-notes-hint'),
+                        ], 'mackali-notes-inner'),
+                    });
+                    copyBtn.connect('clicked', () => {
+                        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, note.text);
+                        copiedId = note.id;
+                        if (copyTimer)
+                            GLib.source_remove(copyTimer);
+                        copyTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200, () => {
+                            copyTimer = 0;
+                            copiedId = null;
+                            if (root.get_stage())
+                                rebuild();
+                            return GLib.SOURCE_REMOVE;
+                        });
+                        rebuild();
+                    });
+                    const delBtn = new St.Button({
+                        style_class: 'mackali-cal-del',
+                        child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 12}),
+                        can_focus: true,
+                    });
+                    delBtn.connect('clicked', () => {
+                        this._remove(note.id);
+                        rebuild();
+                    });
+                    list.add_child(box([copyBtn, delBtn], 'mackali-island-list-row'));
+                }
+            }
+            root.add_child(list);
+        };
+
+        root.connect('destroy', () => {
+            if (copyTimer)
+                GLib.source_remove(copyTimer);
+            copyTimer = 0;
+        });
+
+        rebuild();
+        return root;
     }
 }
 

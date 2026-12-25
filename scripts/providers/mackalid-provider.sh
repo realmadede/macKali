@@ -26,7 +26,7 @@ DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 SETTINGS_ID="io.github.realmadede.macKali.Settings"
 SETTINGS_BIN_TARGET="$HOME/.local/bin/mackali-settings"
 SETTINGS_DESKTOP="$DATA_HOME/applications/$SETTINGS_ID.desktop"
-STATE_DIR="$HOME/.config/macKali"
+STATE_DIR="$CONFIG_HOME/macKali"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
 ACTION="check"
 DRY_RUN=false
@@ -38,7 +38,7 @@ cleanup_release_cache() {
   [ -n "$RELEASE_TMP_DIR" ] && [ -d "$RELEASE_TMP_DIR" ] && rm -rf "$RELEASE_TMP_DIR"
   return 0
 }
-trap cleanup_release_cache EXIT
+trap cleanup_release_cache EXIT INT TERM
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -134,7 +134,8 @@ find_binary() {
     log_warn "Not an executable file: $override" >&2
     return 1
   fi
-  if [ -x "$REPO_ROOT/bin/$name" ]; then
+  local arch="${MACKALI_ARCH:-$(uname -m)}"
+  if [ "$arch" = "x86_64" ] && [ -x "$REPO_ROOT/bin/$name" ]; then
     FOUND_BINARY="$REPO_ROOT/bin/$name"
     return 0
   fi

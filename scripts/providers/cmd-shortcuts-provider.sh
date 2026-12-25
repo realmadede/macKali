@@ -18,7 +18,23 @@ source "$REPO_ROOT/scripts/lib/common.sh"
 KEYD_DIR="${MACKALI_KEYD_DIR:-/etc/keyd}"
 CONF_FILE="$KEYD_DIR/mackali-cmd.conf"
 KEYD_BIN="${MACKALI_KEYD_BIN:-}"
-SUDO="${MACKALI_SUDO-sudo}"
+RAW_SUDO="${MACKALI_SUDO-sudo}"
+case "$RAW_SUDO" in
+  ""|sudo|pkexec) SUDO="$RAW_SUDO" ;;
+  *) log_error "Unsupported MACKALI_SUDO value: $RAW_SUDO"; exit 1 ;;
+esac
+
+run_privileged() {
+  if [ -n "$SUDO" ]; then
+    "$SUDO" "$@"
+  else
+    "$@"
+  fi
+}
+
+CMD_TMP=""
+cleanup_cmd_tmp() { [ -n "$CMD_TMP" ] && rm -f "$CMD_TMP"; }
+trap cleanup_cmd_tmp EXIT INT TERM
 
 ACTION="check"
 DRY_RUN=false
@@ -135,12 +151,13 @@ do_install() {
   fi
   local tmp
   tmp="$(mktemp)"
+  CMD_TMP="$tmp"
   render_config > "$tmp"
   log_info "Installing macKali ⌘ shortcuts ($CONF_FILE) — asks for your password once."
   if [ "${MACKALI_NO_SYSTEMD:-0}" = "1" ]; then
-    $SUDO sh -c 'mkdir -p "$1" && install -m 0644 "$2" "$3"' _ "$KEYD_DIR" "$tmp" "$CONF_FILE"
+    run_privileged sh -c 'mkdir -p "$1" && install -m 0644 "$2" "$3"' _ "$KEYD_DIR" "$tmp" "$CONF_FILE"
   else
-    $SUDO sh -c '
+    run_privileged sh -c '
       set -e
       if [ "$4" = "1" ]; then
         DEBIAN_FRONTEND=noninteractive apt-get update -qq
@@ -175,9 +192,9 @@ do_revert() {
     return 0
   fi
   if [ "${MACKALI_NO_SYSTEMD:-0}" = "1" ]; then
-    $SUDO rm -f "$CONF_FILE"
+    run_privileged rm -f "$CONF_FILE"
   else
-    $SUDO sh -c '
+    run_privileged sh -c '
       rm -f "$1"
       KEYD_CMD=""
       for c in keyd keyd.rvaiya /usr/bin/keyd /usr/bin/keyd.rvaiya /usr/local/bin/keyd /usr/local/bin/keyd.rvaiya; do

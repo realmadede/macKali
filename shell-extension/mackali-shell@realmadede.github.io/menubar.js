@@ -1,14 +1,15 @@
 // macKali menu bar: the logo menu (the "Apple menu") and the focused app's name and menu.
 import GObject from 'gi://GObject';
+import Gio from 'gi://Gio';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const appSystem = () => Shell.AppSystem.get_default();
 
@@ -22,7 +23,7 @@ function launchFirst(desktopIds, fallbackArgv = null) {
     }
     if (fallbackArgv) {
         try {
-            GLib.spawn_async(null, fallbackArgv, null, GLib.SpawnFlags.SEARCH_PATH, null);
+            Gio.Subprocess.new(fallbackArgv, Gio.SubprocessFlags.NONE);
             return true;
         } catch (e) {
             console.warn(`macKali: could not run ${fallbackArgv.join(' ')}: ${e.message}`);
@@ -38,9 +39,12 @@ function appWindows(app) {
 
 export const LogoMenu = GObject.registerClass(
 class MacKaliLogoMenu extends PanelMenu.Button {
-    _init() {
+    _init(settings = null, openPrefs = null) {
         super._init(0.0, 'macKali Logo Menu', false);
         this.add_style_class_name('mackali-logo-button');
+        this._settings = settings;
+        this._openPrefs = openPrefs;
+        this._iconSigIds = [];
 
         this._icon = new St.Icon({
             icon_name: 'mackali-logo-symbolic',
@@ -49,8 +53,43 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         });
         this.add_child(this._icon);
 
+        if (this._settings) {
+            this._iconSigIds = [
+                this._settings.connect('changed::logo-icon-style', () => this._syncIcon()),
+                this._settings.connect('changed::logo-custom-icon', () => this._syncIcon()),
+            ];
+        }
+        this._syncIcon();
+
         this._actions = SystemActions.getDefault();
         this._build();
+    }
+
+    _syncIcon() {
+        const style = this._settings?.get_string('logo-icon-style') || 'auto';
+        const custom = (this._settings?.get_string('logo-custom-icon') || '').trim();
+        this._icon.gicon = null;
+        if (style === 'custom' && custom) {
+            const file = Gio.File.new_for_path(custom);
+            if (file.query_exists(null)) {
+                this._icon.gicon = new Gio.FileIcon({file});
+                return;
+            }
+        }
+        if (style === 'distro') {
+            this._icon.icon_name = 'distributor-logo-symbolic';
+            this._icon.fallback_icon_name = 'start-here-symbolic';
+        } else if (style === 'terminal') {
+            this._icon.icon_name = 'utilities-terminal-symbolic';
+            this._icon.fallback_icon_name = 'start-here-symbolic';
+        } else if (style === 'kali') {
+            this._icon.icon_name = 'mackali-logo-symbolic';
+            this._icon.fallback_icon_name = 'start-here-symbolic';
+        } else {
+            // 'auto': Kali emblem if present, else distro logo / start-here
+            this._icon.icon_name = 'mackali-logo-symbolic';
+            this._icon.fallback_icon_name = 'distributor-logo-symbolic';
+        }
     }
 
     _item(label, callback) {
@@ -65,21 +104,23 @@ class MacKaliLogoMenu extends PanelMenu.Button {
     }
 
     _build() {
-        this._item('About This Computer', () =>
+        this._item(_('About This Computer'), () =>
             launchFirst(['gnome-about-panel.desktop'], ['gnome-control-center', 'system', 'about']));
         this._separator();
-        this._item('System Settings…', () =>
+        this._item(_('System Settings…'), () =>
             launchFirst(['org.gnome.Settings.desktop'], ['gnome-control-center']));
         const mackaliSettings = 'io.github.realmadede.macKali.Settings.desktop';
         if (appSystem().lookup_app(mackaliSettings))
-            this._item('macKali Settings…', () => launchFirst([mackaliSettings]));
+            this._item(_('macKali Settings…'), () => launchFirst([mackaliSettings]));
+        else if (this._openPrefs)
+            this._item(_('Extension Settings…'), () => this._openPrefs?.());
         const stores = ['org.gnome.Software.desktop', 'io.github.kolunmi.Bazaar.desktop', 'synaptic.desktop'];
         if (stores.some(id => appSystem().lookup_app(id)))
-            this._item('App Store…', () => launchFirst(stores));
+            this._item(_('App Store…'), () => launchFirst(stores));
         this._separator();
 
         // Force Quit: a submenu listing running apps, like macOS's Force Quit window
-        this._forceQuit = new PopupMenu.PopupSubMenuMenuItem('Force Quit');
+        this._forceQuit = new PopupMenu.PopupSubMenuMenuItem(_('Force Quit'));
         this.menu.addMenuItem(this._forceQuit);
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open)
@@ -87,12 +128,12 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         });
         this._separator();
 
-        this._item('Sleep', () => this._actions.activateSuspend());
-        this._item('Restart…', () => this._actions.activateRestart());
-        this._item('Shut Down…', () => this._actions.activatePowerOff());
+        this._item(_('Sleep'), () => this._actions.activateSuspend());
+        this._item(_('Restart…'), () => this._actions.activateRestart());
+        this._item(_('Shut Down…'), () => this._actions.activatePowerOff());
         this._separator();
-        this._item('Lock Screen', () => this._actions.activateLockScreen());
-        this._item('Log Out…', () => this._actions.activateLogout());
+        this._item(_('Lock Screen'), () => this._actions.activateLockScreen());
+        this._item(_('Log Out…'), () => this._actions.activateLogout());
     }
 
     _fillForceQuit() {
@@ -100,7 +141,7 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         sub.removeAll();
         const running = appSystem().get_running().filter(app => appWindows(app).length > 0);
         if (running.length === 0) {
-            const empty = new PopupMenu.PopupMenuItem('No apps running');
+            const empty = new PopupMenu.PopupMenuItem(_('No apps running'));
             empty.setSensitive(false);
             sub.addMenuItem(empty);
             return;
@@ -111,6 +152,18 @@ class MacKaliLogoMenu extends PanelMenu.Button {
             item.connect('activate', () => appWindows(app).forEach(w => w.kill()));
             sub.addMenuItem(item);
         }
+    }
+
+    destroy() {
+        if (this._settings) {
+            for (const id of this._iconSigIds)
+                this._settings.disconnect(id);
+        }
+        this._iconSigIds = [];
+        this._settings = null;
+        this._openPrefs = null;
+        this._actions = null;
+        super.destroy();
     }
 });
 
@@ -163,31 +216,36 @@ class MacKaliAppMenu extends PanelMenu.Button {
 
         if (!app) {
             // Desktop focused: behave like Finder
-            add('New Window', () => launchFirst(['org.gnome.Nautilus.desktop'], ['nautilus', '--new-window']));
+            add(_('New Window'), () => launchFirst(['org.gnome.Nautilus.desktop'], ['nautilus', '--new-window']));
             return;
         }
 
         const name = app.get_name();
-        add('New Window', () => app.open_new_window(-1), app.can_open_new_window());
-        add(`Hide ${name}`, () => appWindows(app).forEach(w => w.minimize()));
-        add('Hide Others', () => {
+        add(_('New Window'), () => app.open_new_window(-1), app.can_open_new_window());
+        add(`${_('Hide')} ${name}`, () => appWindows(app).forEach(w => w.minimize()));
+        add(_('Hide Others'), () => {
             for (const other of appSystem().get_running()) {
                 if (other !== app)
                     appWindows(other).forEach(w => w.minimize());
             }
         });
-        add('Show All', () => {
+        add(_('Show All'), () => {
             for (const other of appSystem().get_running())
                 appWindows(other).forEach(w => w.unminimize());
         });
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        add(`Quit ${name}`, () => app.request_quit());
+        add(`${_('Quit')} ${name}`, () => app.request_quit());
     }
 
     destroy() {
-        this._tracker.disconnect(this._focusId);
-        this._overviewIds.forEach(id => Main.overview.disconnect(id));
-        this._settings.disconnect(this._settingsId);
+        if (this._focusId)
+            this._tracker.disconnect(this._focusId);
+        this._focusId = 0;
+        this._overviewIds?.forEach(id => Main.overview.disconnect(id));
+        this._overviewIds = [];
+        if (this._settingsId)
+            this._settings.disconnect(this._settingsId);
+        this._settingsId = 0;
         super.destroy();
     }
 });

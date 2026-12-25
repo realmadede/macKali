@@ -1,10 +1,10 @@
 {
   "uuid": "mackali-shell@realmadede.github.io",
-  "name": "macKali Shell",
-  "description": "macOS-style menu bar for Kali GNOME: logo menu, the focused app's name and menu, and the Dynamic Island.",
-  "shell-version": ["50"],
+  "name": "macKali",
+  "description": "macOS-style menu bar, Dynamic Island (Calendar, Quick Notes, Clipboard history, System monitor, Files, Audio controls, Pomodoro timer, and live activities), and live desktop widgets with optional 360° gravity for GNOME. When the Weather widget is enabled, fetches forecasts from Open-Meteo (and approximate city via IP geolocation if no city is set); when playing web media, fetches remote album artwork over HTTPS.",
+  "shell-version": ["47", "48", "49", "50"],
   "url": "https://github.com/realmadede/macKali",
   "settings-schema": "org.gnome.shell.extensions.mackali-shell",
-  "version": 1,
-  "version-name": "2.2.1"
+  "gettext-domain": "mackali-shell",
+  "version-name": "2.3.0"
 }

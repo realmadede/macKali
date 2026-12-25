@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/realmadede/macKali/master/extensions/manifest-schema.json",
+  "$id": "https://raw.githubusercontent.com/realmadede/macKali/main/extensions/manifest-schema.json",
   "title": "GNOME Extension Manifest Schema",
   "description": "Schema for validating GNOME extension compatibility metadata, installation methods, and presets in macKali.",
   "type": "object",
@@ -70,6 +70,7 @@
     "installation_method": {
       "type": "string",
       "enum": [
+        "bundled",
         "package_manager",
         "gnome_extensions_cli",
         "git_build",

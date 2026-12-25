@@ -55,30 +55,32 @@ baseline_entry() {
     install_path="$HOME/.local/share/gnome-shell/extensions/$uuid"
   fi
 
+  local raw_v=""
   if [ "$is_installed" = true ] && [ -f "$install_path/metadata.json" ] && has_cmd jq; then
-    local raw_v
     raw_v="$(jq -r '.version // empty' "$install_path/metadata.json" 2>/dev/null || true)"
-    [ -n "$raw_v" ] && version="\"$raw_v\""
   fi
 
   if has_cmd gnome-extensions && gnome-extensions list --enabled 2>/dev/null | grep -qx "$uuid"; then
     is_enabled=true
   fi
 
-  cat <<EOF
-{
-  "pre_existing": $is_installed,
-  "pre_existing_path": "$install_path",
-  "pre_existing_version": $version,
-  "pre_existing_enabled": $is_enabled,
-  "installed_by_mackali": false,
-  "installed_version": null,
-  "dock_config_applied": false,
-  "dock_backup_file": null,
-  "config_applied": false,
-  "config_backup_file": null
-}
-EOF
+  jq -n \
+    --argjson pre_existing "$is_installed" \
+    --arg pre_existing_path "$install_path" \
+    --arg raw_v "$raw_v" \
+    --argjson pre_existing_enabled "$is_enabled" \
+    '{
+      pre_existing: $pre_existing,
+      pre_existing_path: $pre_existing_path,
+      pre_existing_version: (if $raw_v != "" then $raw_v else null end),
+      pre_existing_enabled: $pre_existing_enabled,
+      installed_by_mackali: false,
+      installed_version: null,
+      dock_config_applied: false,
+      dock_backup_file: null,
+      config_applied: false,
+      config_backup_file: null
+    }'
 }
 
 # Initialize and scan baseline state before macKali modifies anything.
@@ -528,6 +530,13 @@ install_verified_zip() {
     return 1
   fi
 
+  # Reject Zip Slip (path traversal, absolute paths, or symlinks inside the zip)
+  if unzip -Z1 "$zip" 2>/dev/null | grep -Eq '(^/|(^|/)\.\.(/|$))' || \
+     unzip -Z "$zip" 2>/dev/null | grep -Eq '^l'; then
+    log_error "Security check failed: Archive for $uuid contains unsafe paths or symlinks."
+    return 1
+  fi
+
   local zip_uuid
   zip_uuid="$(unzip -p "$zip" metadata.json 2>/dev/null | jq -r '.uuid // empty')"
   if [ "$zip_uuid" != "$uuid" ]; then
@@ -535,9 +544,16 @@ install_verified_zip() {
     return 1
   fi
 
+  local stage
+  stage="$(mktemp -d)"
+  if ! unzip -qo "$zip" -d "$stage"; then
+    rm -rf "$stage"
+    log_error "Failed to unpack extension archive for $uuid."
+    return 1
+  fi
   rm -rf "$user_ext_dir"
-  mkdir -p "$user_ext_dir"
-  unzip -qo "$zip" -d "$user_ext_dir"
+  mkdir -p "$(dirname "$user_ext_dir")"
+  mv "$stage" "$user_ext_dir"
   finish_extension_install "$uuid" "$user_ext_dir" "$version"
 }
 
@@ -827,6 +843,7 @@ cmd_profile() {
   # Options layered on top of an extension (for example Liquid Glass on Blur my Shell)
   local requires
   while IFS=$'\t' read -r id requires config; do
+    [ -n "$requires" ] && [ "$requires" != "null" ] && [ -n "$config" ] && [ "$config" != "null" ] || continue
     [ "${selected[$id]}" = true ] || continue
     if [ "${selected[$requires]}" != true ]; then
       log_warn "$id needs $requires, which is turned off; skipping $id."
@@ -902,22 +919,8 @@ cmd_enable() {
     return 0
   fi
 
-  # Register in GNOME Shell enabled-extensions schema
-  if has_cmd gsettings && has_cmd python3; then
-    python3 -c "
-import ast, subprocess
-try:
-    uuid = '$uuid'
-    cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
-    if cur.startswith('@as '): cur = cur[4:]
-    arr = ast.literal_eval(cur) if cur else []
-    if uuid not in arr:
-        arr.append(uuid)
-        subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
-except Exception:
-    pass
-" 2>/dev/null || true
-  fi
+  # Register in GNOME Shell enabled-extensions schema safely
+  gsettings_add_enabled_extension "$uuid"
 
   if has_cmd gnome-extensions; then
     if gnome-extensions enable "$uuid" 2>/dev/null; then
@@ -947,22 +950,8 @@ cmd_disable() {
     return 0
   fi
 
-  # Deregister from GNOME Shell enabled-extensions schema
-  if has_cmd gsettings && has_cmd python3; then
-    python3 -c "
-import ast, subprocess
-try:
-    uuid = '$uuid'
-    cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
-    if cur.startswith('@as '): cur = cur[4:]
-    arr = ast.literal_eval(cur) if cur else []
-    if uuid in arr:
-        arr.remove(uuid)
-        subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
-except Exception:
-    pass
-" 2>/dev/null || true
-  fi
+  # Deregister from GNOME Shell enabled-extensions schema safely
+  gsettings_remove_enabled_extension "$uuid"
 
   if has_cmd gnome-extensions; then
     gnome-extensions disable "$uuid" 2>/dev/null || true
@@ -1233,8 +1222,8 @@ cmd_restore() {
     revert_extension_config "$cfg_uuid"
   done
 
-  # 2. Reconcile enabled states
-  if [ -f "$STATE_FILE" ] && has_cmd jq && has_cmd gnome-extensions; then
+  # 2. Reconcile enabled states (works both in GNOME sessions and from TTY recovery via GSettings)
+  if [ -f "$STATE_FILE" ] && has_cmd jq; then
     for uuid in "${SUPPORTED_UUIDS[@]}"; do
       local was_enabled
       was_enabled="$(jq -r --arg u "$uuid" '.[$u].pre_existing_enabled // false' "$STATE_FILE")"
@@ -1242,16 +1231,19 @@ cmd_restore() {
       by_mackali="$(jq -r --arg u "$uuid" '.[$u].installed_by_mackali // false' "$STATE_FILE")"
 
       local is_currently_enabled=false
-      if gnome-extensions list --enabled 2>/dev/null | grep -qx "$uuid"; then
+      if { has_cmd gnome-extensions && gnome-extensions list --enabled 2>/dev/null | grep -qx "$uuid"; } || \
+         gsettings_enabled_extensions | grep -qx "$uuid"; then
         is_currently_enabled=true
       fi
 
       if [ "$was_enabled" = false ] && [ "$is_currently_enabled" = true ]; then
         log_info "Disabling extension that was not active prior to macKali: $uuid"
-        gnome-extensions disable "$uuid" 2>/dev/null || true
+        gsettings_remove_enabled_extension "$uuid"
+        has_cmd gnome-extensions && { gnome-extensions disable "$uuid" 2>/dev/null || true; }
       elif [ "$was_enabled" = true ] && [ "$is_currently_enabled" = false ]; then
         log_info "Re-enabling pre-existing extension: $uuid"
-        gnome-extensions enable "$uuid" 2>/dev/null || true
+        gsettings_add_enabled_extension "$uuid"
+        has_cmd gnome-extensions && { gnome-extensions enable "$uuid" 2>/dev/null || true; }
       fi
 
       # If installed by macKali, remove user-space extension files
@@ -1332,8 +1324,13 @@ while [[ $# -gt 0 ]]; do
       ;;
     --profile)
       ACTION="profile"
-      ARG="${2:-default}"
-      shift 2
+      if [ $# -ge 2 ] && [[ "$2" != -* ]]; then
+        ARG="$2"
+        shift 2
+      else
+        ARG="default"
+        shift
+      fi
       ;;
     --with)
       PROFILE_WITH+=("$2")

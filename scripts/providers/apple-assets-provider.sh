@@ -171,9 +171,10 @@ download_apple_fonts() {
   }
   has_cmd curl || { log_warn "curl is required to download fonts from Apple."; return 1; }
 
-  work="$(mktemp -d "${TMPDIR:-/tmp}/mackali-sf-XXXXXX")"
-  # shellcheck disable=SC2064
-  trap "rm -rf '$work'" RETURN
+  APPLE_FONT_WORK="$(mktemp -d "${TMPDIR:-/tmp}/mackali-sf-XXXXXX")"
+  work="$APPLE_FONT_WORK"
+  cleanup_apple_font_work() { [ -n "${APPLE_FONT_WORK:-}" ] && rm -rf "$APPLE_FONT_WORK"; APPLE_FONT_WORK=""; }
+  trap cleanup_apple_font_work EXIT INT TERM RETURN
 
   for pkgname in "${APPLE_FONT_PACKAGES[@]}"; do
     dmg="$work/$pkgname.dmg"

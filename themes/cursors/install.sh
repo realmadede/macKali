@@ -57,6 +57,35 @@ if [ "$INSTALL_MODE" = "uninstall" ]; then
       rm -f "$HOME/.icons/default/index.theme"
     fi
   fi
+  for v in 3.0 4.0; do
+    ini="$HOME/.config/gtk-$v/settings.ini"
+    if [ -f "$ini" ] && command -v python3 >/dev/null 2>&1; then
+      python3 -I - "$ini" "$THEME_NAME" <<'PYEOF' 2>/dev/null || true
+import configparser, os, sys, tempfile
+p, theme = sys.argv[1], sys.argv[2]
+cfg = configparser.ConfigParser()
+cfg.read(p, encoding='utf-8')
+if cfg.has_section('Settings') and cfg.get('Settings', 'gtk-cursor-theme-name', fallback='') == theme:
+    cfg.remove_option('Settings', 'gtk-cursor-theme-name')
+    cfg.remove_option('Settings', 'gtk-cursor-theme-size')
+    d = os.path.dirname(p) or '.'
+    fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-ini-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            cfg.write(f, space_around_delimiters=False)
+        os.replace(tmp, p)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+PYEOF
+    fi
+  done
+  if [ -f "$HOME/.Xresources" ] && [ ! -L "$HOME/.Xresources" ]; then
+    tmp_xr="$(mktemp "$HOME/.Xresources.XXXXXX")"
+    grep -vE "^Xcursor\.(theme|size):[[:space:]]" "$HOME/.Xresources" > "$tmp_xr" || true
+    mv "$tmp_xr" "$HOME/.Xresources"
+  fi
   if [ -d "/usr/share/icons/$THEME_NAME" ]; then
     if [ "$UID" -eq "$ROOT_UID" ]; then
       rm -rf "/usr/share/icons/$THEME_NAME"
@@ -111,29 +140,41 @@ EOF
 
   for v in 3.0 4.0; do
     ini="$HOME/.config/gtk-$v/settings.ini"
-    if [ -f "$ini" ]; then
-      python3 -c "
-import configparser
-p = '$ini'
+    if [ -f "$ini" ] && command -v python3 >/dev/null 2>&1; then
+      python3 -I - "$ini" "$THEME_NAME" <<'PYEOF' 2>/dev/null || true
+import configparser, os, sys, tempfile
+p, theme = sys.argv[1], sys.argv[2]
 cfg = configparser.ConfigParser()
-cfg.read(p)
+cfg.read(p, encoding='utf-8')
 if not cfg.has_section('Settings'):
     cfg.add_section('Settings')
-cfg.set('Settings', 'gtk-cursor-theme-name', '$THEME_NAME')
+cfg.set('Settings', 'gtk-cursor-theme-name', theme)
 cfg.set('Settings', 'gtk-cursor-theme-size', '24')
-with open(p, 'w') as f:
-    cfg.write(f, space_around_delimiters=False)
-" 2>/dev/null || true
+d = os.path.dirname(p) or '.'
+fd, tmp = tempfile.mkstemp(dir=d, prefix='.mackali-ini-')
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        cfg.write(f, space_around_delimiters=False)
+    os.replace(tmp, p)
+except Exception:
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    raise
+PYEOF
     fi
   done
 
   mkdir -p "$HOME"
   if [ -f "$HOME/.Xresources" ]; then
-    sed -i '/Xcursor\.theme/d' "$HOME/.Xresources" 2>/dev/null || true
-    sed -i '/Xcursor\.size/d' "$HOME/.Xresources" 2>/dev/null || true
+    # Resolve symlink target so we never clobber a dotfiles symlink
+    xres_target="$(realpath "$HOME/.Xresources" 2>/dev/null || echo "$HOME/.Xresources")"
+    tmp_xr="$(mktemp "$(dirname "$xres_target")/.Xresources.XXXXXX")"
+    grep -vE "^Xcursor\.(theme|size):[[:space:]]" "$xres_target" > "$tmp_xr" || true
+    printf 'Xcursor.theme: %s\nXcursor.size: 24\n' "$THEME_NAME" >> "$tmp_xr"
+    mv "$tmp_xr" "$xres_target"
+  else
+    printf 'Xcursor.theme: %s\nXcursor.size: 24\n' "$THEME_NAME" > "$HOME/.Xresources"
   fi
-  echo "Xcursor.theme: $THEME_NAME" >> "$HOME/.Xresources"
-  echo "Xcursor.size: 24" >> "$HOME/.Xresources"
   if command -v xrdb >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
     xrdb -merge "$HOME/.Xresources" 2>/dev/null || true
   fi

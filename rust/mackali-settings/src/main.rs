@@ -73,8 +73,12 @@ fn main() -> glib::ExitCode {
 }
 
 fn select_page_in_window(window: &gtk::Window, name: &str) {
-    // Find the navigation-sidebar ListBox if present and select the matching page
-    if let Some(split) = window.child().and_downcast::<adw::NavigationSplitView>() {
+    // AdwApplicationWindow::set_content wraps the split view in an internal bin, so use .content()
+    let split = window
+        .downcast_ref::<adw::ApplicationWindow>()
+        .and_then(|w| w.content())
+        .and_downcast::<adw::NavigationSplitView>();
+    if let Some(split) = split {
         if let Some(sidebar_page) = split.sidebar() {
             if let Some(tv) = sidebar_page.child().and_downcast::<adw::ToolbarView>() {
                 if let Some(scroll) = tv.content().and_downcast::<gtk::ScrolledWindow>() {
@@ -97,34 +101,37 @@ fn select_page_in_window(window: &gtk::Window, name: &str) {
 }
 
 fn install_css() {
-    let provider = gtk::CssProvider::new();
-    provider.load_from_data(
-        "
-        .mackali-wall-card {
-            padding: 6px;
-            border-radius: 12px;
-            border: 2px solid transparent;
-            background: transparent;
-        }
-        .mackali-wall-card:hover {
-            background: alpha(@window_fg_color, 0.06);
-        }
-        .mackali-wall-card.mackali-wall-active {
-            border-color: @accent_bg_color;
-            background: alpha(@accent_bg_color, 0.12);
-        }
-        .mackali-wall-preview {
-            border-radius: 8px;
-        }
-        ",
-    );
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_data(
+            "
+            .mackali-wall-card {
+                padding: 6px;
+                border-radius: 12px;
+                border: 2px solid transparent;
+                background: transparent;
+            }
+            .mackali-wall-card:hover {
+                background: alpha(@window_fg_color, 0.06);
+            }
+            .mackali-wall-card.mackali-wall-active {
+                border-color: @accent_bg_color;
+                background: alpha(@accent_bg_color, 0.12);
+            }
+            .mackali-wall-preview {
+                border-radius: 8px;
+            }
+            ",
         );
-    }
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+    });
 }
 
 fn build_ui(app: &adw::Application, requested_page: Option<&str>) {

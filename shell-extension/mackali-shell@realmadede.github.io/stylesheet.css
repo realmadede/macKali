@@ -34,6 +34,12 @@
   background-color: #111;
 }
 
+#panel .mackali-island.mackali-island-ghost,
+#panel .mackali-island.mackali-island-ghost:hover {
+  background-color: transparent;
+  box-shadow: none;
+}
+
 .mackali-island-row {
   spacing: 6px;
 }
@@ -88,14 +94,27 @@
   background-color: #30d158;
 }
 
-/* Expanded card: grows out of the pill */
+/* Expanded card: stretches seamlessly down from the top menu bar like a MacBook notch */
+.mackali-island-notch-wrap {
+  spacing: 0;
+}
+
 .mackali-island-card {
   background-color: #000;
-  border-radius: 24px;
-  padding: 14px 18px;
+  border-radius: 0 0 26px 26px;
+  padding: 28px 18px 16px 18px;
   color: #fff;
   min-width: 320px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+}
+
+.mackali-island-stop {
+  background-color: rgba(255, 69, 58, 0.24);
+  color: #ff453a;
+  padding: 6px 8px;
+}
+.mackali-island-stop:hover {
+  background-color: rgba(255, 69, 58, 0.42);
 }
 
 .mackali-island-card-row {
@@ -283,18 +302,22 @@
     color: rgba(255, 255, 255, 0.70) !important;
 }
 
-/* ---- Island tabs (System, Clipboard, Files, Calendar) ---------------------------------------------- */
+/* ---- Island tabs (Home, Calendar, Notes, Clipboard, System, Files) -------------------------------- */
 .mackali-island-card-wide {
   width: 440px;
 }
 .mackali-island-tabs {
-  spacing: 6px;
-  padding-bottom: 12px;
+  spacing: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.06);
 }
 .mackali-island-tab {
   border-radius: 10px;
-  padding: 7px 10px;
-  color: rgba(255, 255, 255, 0.7);
+  padding: 7px 0;
+  color: rgba(255, 255, 255, 0.64);
+  transition-duration: 140ms;
 }
 .mackali-island-tab:hover {
   background-color: rgba(255, 255, 255, 0.10);
@@ -342,11 +365,12 @@
 }
 .mackali-island-apps,
 .mackali-island-list {
-  spacing: 4px;
+  spacing: 6px;
 }
 .mackali-island-list-row {
+  spacing: 10px;
   border-radius: 10px;
-  padding: 6px 10px;
+  padding: 7px 12px;
   background-color: rgba(255, 255, 255, 0.06);
 }
 .mackali-island-list-row:hover {
@@ -361,6 +385,156 @@
 
 .mackali-island-thumb {
   border-radius: 6px;
+}
+
+/* ---- Island Calendar month grid & local reminders ---------------------------------------------- */
+.mackali-cal-header {
+  spacing: 8px;
+  padding: 2px 0;
+}
+.mackali-cal-month {
+  font-size: 10.5pt;
+  font-weight: 700;
+  color: #fff;
+}
+.mackali-cal-nav {
+  border-radius: 999px;
+  padding: 4px 6px;
+  color: rgba(255, 255, 255, 0.78);
+}
+.mackali-cal-nav:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.mackali-cal-grid {
+  spacing: 3px;
+}
+.mackali-cal-row {
+  spacing: 3px;
+}
+.mackali-cal-sep {
+  margin: 4px 0;
+}
+.mackali-cal-agenda {
+  spacing: 6px;
+}
+.mackali-cal-time {
+  min-width: 52px;
+  text-align: left;
+  font-size: 9pt;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.56);
+  font-feature-settings: "tnum";
+}
+.mackali-notes-copy {
+  padding: 0;
+}
+.mackali-notes-inner {
+  spacing: 10px;
+}
+.mackali-notes-hint {
+  font-size: 8.5pt;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.42);
+}
+.mackali-notes-copied {
+  font-size: 8.5pt;
+  font-weight: 700;
+  color: #30d158;
+}
+.mackali-cal-dow {
+  font-size: 8.5pt;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.48);
+  padding: 2px 0;
+}
+.mackali-cal-cell-inner {
+  spacing: 1px;
+}
+.mackali-cal-day {
+  border-radius: 10px;
+  padding: 3px 0;
+  min-height: 28px;
+}
+.mackali-cal-day:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.mackali-cal-day-num {
+  font-size: 9.5pt;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  font-feature-settings: "tnum";
+}
+.mackali-cal-wknd {
+  color: rgba(255, 255, 255, 0.48);
+}
+.mackali-cal-today {
+  background-color: #ff453a;
+}
+.mackali-cal-today:hover {
+  background-color: #ff5a50;
+}
+.mackali-cal-selected {
+  background-color: rgba(59, 130, 246, 0.32);
+  border: 1px solid rgba(147, 197, 253, 0.55);
+}
+.mackali-cal-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: transparent;
+}
+.mackali-cal-dot-on {
+  background-color: #38bdf8;
+}
+.mackali-cal-today .mackali-cal-dot-on {
+  background-color: #fff;
+}
+.mackali-cal-check,
+.mackali-cal-del {
+  border-radius: 999px;
+  padding: 3px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.mackali-cal-check:hover,
+.mackali-cal-del:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.mackali-cal-done {
+  color: rgba(255, 255, 255, 0.42);
+}
+.mackali-cal-entry {
+  border-radius: 10px;
+  padding: 6px 10px;
+  background-color: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  caret-color: #60a5fa;
+  font-size: 9.5pt;
+}
+.mackali-cal-entry:focus {
+  background-color: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(147, 197, 253, 0.45);
+}
+.mackali-island-entry {
+  border-radius: 10px;
+  padding: 3px 8px;
+  background-color: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  caret-color: #60a5fa;
+  font-size: 9pt;
+}
+.mackali-island-entry:focus {
+  background-color: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(147, 197, 253, 0.45);
+}
+.mackali-island-timer-entry {
+  width: 48px;
+  text-align: center;
+}
+.mackali-island-active-chip {
+  background-color: rgba(255, 69, 58, 0.28);
+  color: #ff6961;
 }
 
 /* ---- macOS Desktop Widgets (translucent frosted glass behind windows) -------------------------- */

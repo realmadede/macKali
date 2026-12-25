@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.0] - 2026-12-25
+
+### Added
+- **`macKali` GNOME Shell Extension (`extensions.gnome.org` ready, GNOME 47–50)**:
+  - Renamed extension display name to **`macKali`** (UUID `mackali-shell@realmadede.github.io` unchanged), added GNOME `47`, `48`, `49`, and `50` compatibility, and added a full standalone GTK4 + Libadwaita preferences window (`prefs.js`).
+  - **Quick Notes tab (`island-notes`)** & **hover-to-open Dynamic Island** (works both with idle pill visible and via invisible top-center hot-zone when `Show when idle` is off).
+  - **Audio output switcher & speaker/mic mute controls (`island-audio`)** in the Island Home tab (signal-driven via `Volume.getMixerControl()`, zero polling) and **Pomodoro (`25m`) + custom-minutes timer presets**.
+  - **HTTPS remote album artwork** in `MediaActivity` (bounded 1 MB in-memory `Gio.BytesIcon` cache) and **multi-monitor placement** for both the Dynamic Island (`island-monitor`: primary/active) and Desktop Widgets (`widgets-monitor`: primary/all).
+  - **Customizable 4-city World Clocks editor**, **Logo icon picker** (`auto` / `kali` / `distro` / `terminal` / custom SVG/PNG), and **configurable global shortcuts** (`Super+Shift+I` to toggle Island, `Super+Shift+W` to toggle Widgets, plus Clipboard shortcut picker).
+  - **GNU `gettext` i18n (`po/mackali-shell.pot`)** and repeatable EGO zip packager (`scripts/pack-extension.sh`).
+
+### Security & Stability Fixes
+- **Shell injection & rollback hardening**: Eliminated inline `python3 -c` string interpolation across `common.sh`, `appearance.sh`, `restore.sh`, `uninstall.sh`, `qt-provider.sh`, and `themes/cursors/install.sh` (using `python3 -I` + `sys.argv` + atomic `os.replace`); added Zip Slip/symlink rejection in `extensions-manager.sh`, tar traversal & SemVer validation in `update.sh`, `$HOME` containment checks in `uninstall.sh`, and restricted `MACKALI_SUDO` / locked `GDM_GENERATE_CONFIG` in root providers.
+- **Restore, uninstall & CLI correctness**: Fixed `restore.sh` directory snapshot filtering and `gtk{3,4}.css`/`settings.ini` filenames, fixed `./install.sh --uninstall` flag forwarding, fixed `mactahoe-provider.sh` first-install directory guard and Firefox stale-profile handling, preserved terminal re-install baselines, added ARM64 guard for x86_64 prebuilt binaries, and fixed `--dry-run` ordering + XML escaping in `wallpaper-provider.sh`.
+- **Compositor smoothness & memory safety**: Moved `ProxyActivity` `/proc` scanning and `FilesTab` recent/downloads I/O off the main thread (async GIO with `Gio.Cancellable`), fixed `CalendarActivity` 7-column homogeneous alignment, eliminated top-bar black strip/notification flicker (`blur-my-shell` panel/popup blur disabled), fixed synchronous `Island.destroy()`, `TimerActivity` pause/resume tick leak, `BlurThemeSync` cleanup, and paused 22 FPS Weather animation when occluded or clear daytime.
+- **Rust apps & desktop configs**: Fixed `mackali-settings --page` navigation, Login Screen wallpaper sync live listener, `fc-list` caching, and URI percent-encoding; added `WhiteSur-` + `settings.ini` + user-space `user-theme` schema support and `has_key()` guards in `mackalid`; fixed `magic-lamp.dconf` (`ncom` path), `desktop-cube.dconf`, `compiz-windows.dconf`, GTK3 maximized backdrop shadows, GTK4 Nautilus double-stacked blur, release tarball provider manifests, CI `mackali-settings` build, test sandbox isolation, `SECURITY.md`, and docs.
+
+---
+
 ## [2.2.1] - 2026-12-25
 
 ### Added

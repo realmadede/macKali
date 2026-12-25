@@ -3,9 +3,12 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Activity} from './island.js';
 
@@ -39,12 +42,21 @@ function button(iconName, callback) {
 export class RecordingActivity extends Activity {
     constructor() {
         super('island-recording', PRIORITY.recording);
-        this.expanded = () => box([
-            icon('media-record-symbolic', 'mackali-island-icon mackali-island-record'),
-            label('Screen recording', 'mackali-island-title'),
-            this._timerLabel('mackali-island-subtitle'),
-            button('media-playback-stop-symbolic', () => Main.screenshotUI.stopScreencast()),
-        ], 'mackali-island-card-row');
+        // Keep Home sections (Tunnels / Timer / Focus) below the recording bar inside the expanded notch
+        this.showHomeBelow = true;
+        this.expanded = () => {
+            const title = label('Screen recording', 'mackali-island-title');
+            title.x_expand = true;
+            title.x_align = Clutter.ActorAlign.START;
+            const stop = button('media-playback-stop-symbolic', () => Main.screenshotUI.stopScreencast());
+            stop.add_style_class_name('mackali-island-stop');
+            return box([
+                icon('media-record-symbolic', 'mackali-island-icon mackali-island-record'),
+                title,
+                this._timerLabel('mackali-island-subtitle'),
+                stop,
+            ], 'mackali-island-card-row');
+        };
     }
 
     start() {
@@ -61,6 +73,7 @@ export class RecordingActivity extends Activity {
 
     _sync() {
         if (Main.screenshotUI.screencast_in_progress) {
+            this._stopTimer();
             this._startedAt = GLib.get_monotonic_time();
             this._tick = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
                 this._labels?.forEach(l => (l.text = this._elapsed()));
@@ -125,8 +138,11 @@ export class OsdActivity extends Activity {
         this._orig = mgr._showOsdWindow;
         const self = this;
         mgr._showOsdWindow = function (monitorIndex, gicon, text, level, maxLevel) {
-            // The island lives on the primary monitor; other monitors keep GNOME's popup
-            if (monitorIndex !== Main.layoutManager.primaryIndex)
+            const mode = self.island?._settings?.get_string('island-monitor') || 'primary';
+            const targetIdx = mode === 'active'
+                ? global.display.get_current_monitor()
+                : Main.layoutManager.primaryIndex;
+            if (monitorIndex !== targetIdx)
                 return self._orig.call(this, monitorIndex, gicon, text, level, maxLevel);
             self._show(gicon, text, level, maxLevel);
             return undefined;
@@ -140,13 +156,15 @@ export class OsdActivity extends Activity {
     }
 
     _show(gicon, text, level, maxLevel) {
+        const wasCurrent = this.island?._current === this;
         this._icon = gicon;
         this._text = text ?? null;
         this._level = typeof level === 'number' ? level : null;
         this._maxLevel = maxLevel > 0 ? maxLevel : 1;
         this.island?.flash(this, 1500);
-        // Rebuild even if the OSD is already in the pill, so the bar follows the key presses
-        this.island?.refresh(this);
+        // Rebuild when already showing so the bar tracks rapid key repeats without double-building on first press
+        if (wasCurrent)
+            this.island?.refresh(this);
     }
 
     compact() {
@@ -157,7 +175,8 @@ export class OsdActivity extends Activity {
             track.add_child(fill);
             const width = 90;
             track.set_width(width);
-            fill.set_width(Math.round(width * Math.min(1, this._level / this._maxLevel)));
+            const ratio = Math.max(0, Math.min(1, this._level / this._maxLevel));
+            fill.set_width(Math.round(width * ratio));
             parts.push(track);
         } else if (this._text) {
             parts.push(label(this._text, 'mackali-island-text'));
@@ -181,11 +200,18 @@ export class MediaActivity extends Activity {
     constructor() {
         super('island-media', PRIORITY.media);
         this._players = new Map();
+        this._pendingPlayers = new Set();
+        this._gen = 0;
         this._bars = [];
+        this._artCache = new Map();
+        this._artFetching = new Set();
+        this._artSession = null;
+        this._artCancel = null;
         this.expanded = () => this._card();
     }
 
     start() {
+        const gen = ++this._gen;
         this._dbus = Gio.DBus.session;
         this._ownerId = this._dbus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus',
             // arg0 namespace match takes the bare namespace (no trailing dot)
@@ -201,6 +227,8 @@ export class MediaActivity extends Activity {
             });
         this._dbus.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListNames',
             null, null, Gio.DBusCallFlags.NONE, -1, null, (conn, res) => {
+                if (gen !== this._gen || !this._ownerId)
+                    return;
                 try {
                     const [names] = conn.call_finish(res).deepUnpack();
                     names.filter(n => n.startsWith(MPRIS_PREFIX)).forEach(n => this._addPlayer(n));
@@ -211,6 +239,16 @@ export class MediaActivity extends Activity {
     }
 
     stop() {
+        this._gen++;
+        this._pendingPlayers.clear();
+        this._artCancel?.cancel();
+        this._artCancel = null;
+        try {
+            this._artSession?.abort();
+        } catch {}
+        this._artSession = null;
+        this._artFetching.clear();
+        this._artCache.clear();
         if (this._ownerId)
             this._dbus.signal_unsubscribe(this._ownerId);
         this._ownerId = 0;
@@ -220,10 +258,13 @@ export class MediaActivity extends Activity {
     }
 
     _addPlayer(name) {
-        if (this._players.has(name))
+        if (this._players.has(name) || this._pendingPlayers.has(name))
             return;
+        const gen = this._gen;
+        this._pendingPlayers.add(name);
         PlayerProxy(Gio.DBus.session, name, '/org/mpris/MediaPlayer2', (proxy, error) => {
-            if (error || !this._ownerId)
+            const stillPending = this._pendingPlayers.delete(name);
+            if (error || !stillPending || gen !== this._gen || !this._ownerId || this._players.has(name))
                 return;
             const id = proxy.connect('g-properties-changed', () => {
                 if (proxy.PlaybackStatus === 'Playing')
@@ -239,6 +280,7 @@ export class MediaActivity extends Activity {
     }
 
     _removePlayer(name) {
+        this._pendingPlayers.delete(name);
         const p = this._players.get(name);
         if (!p)
             return;
@@ -275,13 +317,67 @@ export class MediaActivity extends Activity {
         };
     }
 
+    _fetchRemoteArt(url) {
+        if (!url.startsWith('https://') || this._artCache.has(url) || this._artFetching.has(url))
+            return;
+        this._artFetching.add(url);
+        if (!this._artSession)
+            this._artSession = new Soup.Session({timeout: 8});
+        if (!this._artCancel)
+            this._artCancel = new Gio.Cancellable();
+        const cancel = this._artCancel;
+        const gen = this._gen;
+        try {
+            const msg = Soup.Message.new('GET', url);
+            msg.request_headers.append('User-Agent', 'macKali-GNOME-Extension/2.2');
+            this._artSession.send_and_read_async(msg, GLib.PRIORITY_LOW, cancel, (sess, res) => {
+                this._artFetching.delete(url);
+                if (gen !== this._gen || cancel.is_cancelled())
+                    return;
+                try {
+                    const bytes = sess.send_and_read_finish(res);
+                    if (msg.get_status() !== Soup.Status.OK || !bytes)
+                        return;
+                    // Guard memory: ignore artwork larger than 1 MB
+                    if (bytes.get_size() === 0 || bytes.get_size() > 1048576)
+                        return;
+                    if (this._artCache.size >= 8) {
+                        const oldest = this._artCache.keys().next().value;
+                        this._artCache.delete(oldest);
+                    }
+                    this._artCache.set(url, new Gio.BytesIcon({bytes}));
+                    if (this.island?._current === this)
+                        this.island.refresh(this);
+                    if (this._artIcon && this._meta().art === url)
+                        this._artIcon.gicon = this._artCache.get(url);
+                } catch {}
+            });
+        } catch {
+            this._artFetching.delete(url);
+        }
+    }
+
     _art(size) {
         const {art} = this._meta();
-        const i = new St.Icon({style_class: 'mackali-island-art', icon_size: size, y_align: Clutter.ActorAlign.CENTER});
-        if (art)
+        const i = new St.Icon({
+            style_class: 'mackali-island-art',
+            icon_size: size,
+            fallback_icon_name: 'audio-x-generic-symbolic',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        if (art && art.startsWith('file://')) {
             i.gicon = new Gio.FileIcon({file: Gio.File.new_for_uri(art)});
-        else
+        } else if (art && art.startsWith('https://')) {
+            const cached = this._artCache.get(art);
+            if (cached) {
+                i.gicon = cached;
+            } else {
+                i.icon_name = 'audio-x-generic-symbolic';
+                this._fetchRemoteArt(art);
+            }
+        } else {
             i.icon_name = 'audio-x-generic-symbolic';
+        }
         return i;
     }
 
@@ -339,16 +435,38 @@ export class MediaActivity extends Activity {
             this._playButton,
             button('media-skip-forward-symbolic', () => proxy?.NextAsync().catch(() => {})),
         ], 'mackali-island-controls');
-        return box([this._art(48), text, controls], 'mackali-island-card-row');
+        this._artIcon = this._art(48);
+        const row = box([this._artIcon, text, controls], 'mackali-island-card-row');
+        row.connect('destroy', () => {
+            this._artIcon = null;
+            this._titleLabel = null;
+            this._artistLabel = null;
+            this._playButton = null;
+        });
+        return row;
     }
 
     // Keep an open card in step with the player (track change, play/pause)
     _refreshViews() {
-        if (!this._titleLabel || this._titleLabel.get_stage() === null)
+        if (!this._titleLabel || !this._artistLabel || !this._playButton)
             return;
-        const {title, artist} = this._meta();
+        const {title, artist, art} = this._meta();
         this._titleLabel.text = title;
         this._artistLabel.text = artist;
+        if (this._artIcon) {
+            if (art && art.startsWith('file://')) {
+                this._artIcon.gicon = new Gio.FileIcon({file: Gio.File.new_for_uri(art)});
+            } else if (art && art.startsWith('https://')) {
+                const cached = this._artCache.get(art);
+                if (cached)
+                    this._artIcon.gicon = cached;
+                else
+                    this._fetchRemoteArt(art);
+            } else {
+                this._artIcon.gicon = null;
+                this._artIcon.icon_name = 'audio-x-generic-symbolic';
+            }
+        }
         const playing = this._player()?.proxy.PlaybackStatus === 'Playing';
         this._playButton.child.icon_name = playing ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
     }
@@ -368,10 +486,12 @@ export class VpnActivity extends Activity {
     }
 
     async start() {
+        const gen = (this._gen = (this._gen ?? 0) + 1);
+        let client;
         try {
             const {default: NM} = await import('gi://NM');
             this._NM = NM;
-            this._client = await new Promise((resolve, reject) => {
+            client = await new Promise((resolve, reject) => {
                 NM.Client.new_async(null, (_o, res) => {
                     try {
                         resolve(NM.Client.new_finish(res));
@@ -384,8 +504,9 @@ export class VpnActivity extends Activity {
             console.warn(`macKali island: NetworkManager unavailable: ${e.message}`);
             return;
         }
-        if (!this.island)
+        if (gen !== this._gen || !this.enabled || !this.island)
             return;
+        this._client = client;
         this._clientIds = ['device-added', 'device-removed', 'active-connection-added', 'active-connection-removed']
             .map(sig => this._client.connect(sig, () => this._scheduleSync()));
         this._tunnels = this._scan();
@@ -393,6 +514,7 @@ export class VpnActivity extends Activity {
     }
 
     stop() {
+        this._gen = (this._gen ?? 0) + 1;
         // NM objects have their own disconnect() (it takes a device offline), so never call
         // obj.disconnect(id) on them: use GObject's signal API explicitly
         this._clientIds?.forEach(id => GObject.signal_handler_disconnect(this._client, id));
@@ -485,7 +607,11 @@ export class VpnActivity extends Activity {
         for (const t of this._tunnels) {
             const copy = button('edit-copy-symbolic', () => {
                 St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, t.ip);
-                Main.osdWindowManager.showAll(Gio.ThemedIcon.new('edit-copy-symbolic'), `Copied ${t.ip}`, null, null);
+                const gicon = Gio.ThemedIcon.new('edit-copy-symbolic');
+                if (typeof Main.osdWindowManager.showAll === 'function')
+                    Main.osdWindowManager.showAll(gicon, `${_('Copied')} ${t.ip}`, null, null);
+                else
+                    Main.osdWindowManager.show?.(Main.layoutManager.primaryIndex, gicon, `${_('Copied')} ${t.ip}`, null, null);
             });
             col.add_child(box([label(t.iface, 'mackali-island-subtitle'), label(t.ip, 'mackali-island-title'), copy], 'mackali-island-card-row'));
         }
@@ -512,8 +638,9 @@ export class BatteryActivity extends Activity {
     }
 
     start() {
+        const gen = (this._gen = (this._gen ?? 0) + 1);
         new UPowerProxy(Gio.DBus.system, 'org.freedesktop.UPower', '/org/freedesktop/UPower/devices/DisplayDevice', (proxy, error) => {
-            if (error || !this.island)
+            if (error || gen !== this._gen || !this.enabled || !this.island)
                 return;
             this._proxy = proxy;
             this._lastState = proxy.State;
@@ -523,6 +650,7 @@ export class BatteryActivity extends Activity {
     }
 
     stop() {
+        this._gen = (this._gen ?? 0) + 1;
         if (this._proxy && this._id)
             this._proxy.disconnect(this._id);
         this._proxy = null;
@@ -608,8 +736,9 @@ export class TimerActivity extends Activity {
         return l;
     }
 
-    begin(seconds) {
+    begin(seconds, modeLabel = null) {
         this._remaining = seconds;
+        this._modeLabel = modeLabel;
         this._run();
         this.island?.closeCard();
         this.changed();
@@ -618,22 +747,29 @@ export class TimerActivity extends Activity {
     _run() {
         this._running = true;
         this._endAt = GLib.get_monotonic_time() + this._remaining * GLib.USEC_PER_SEC;
-        this._tick ??= GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
-            if (this._running)
-                this._remaining = (this._endAt - GLib.get_monotonic_time()) / GLib.USEC_PER_SEC;
-            this._labels.forEach(l => (l.text = this._format()));
-            if (this._remaining <= 0) {
-                this._tick = 0;
-                this._done();
-                return GLib.SOURCE_REMOVE;
-            }
-            return GLib.SOURCE_CONTINUE;
-        });
+        if (!this._tick) {
+            this._tick = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+                if (this._running)
+                    this._remaining = (this._endAt - GLib.get_monotonic_time()) / GLib.USEC_PER_SEC;
+                this._labels.forEach(l => (l.text = this._format()));
+                if (this._remaining <= 0) {
+                    this._tick = 0;
+                    this._done();
+                    return GLib.SOURCE_REMOVE;
+                }
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
     }
 
     _pause() {
         this._running = false;
-        this._remaining = (this._endAt - GLib.get_monotonic_time()) / GLib.USEC_PER_SEC;
+        this._remaining = Math.max(0, (this._endAt - GLib.get_monotonic_time()) / GLib.USEC_PER_SEC);
+        if (this._tick) {
+            GLib.source_remove(this._tick);
+            this._tick = 0;
+        }
+        this._labels.forEach(l => (l.text = this._format()));
     }
 
     _cancel(sync = true) {
@@ -679,7 +815,7 @@ export class TimerActivity extends Activity {
         // so the row fills the card instead of leaving its right half empty
         const row = box([
             icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'),
-            label('Timer', 'mackali-island-title'),
+            label(this._modeLabel || _('Timer'), 'mackali-island-title'),
             new St.Widget({x_expand: true}),
             this._timeLabel('mackali-island-big mackali-island-warn'),
             pause,
@@ -695,12 +831,249 @@ export class TimerActivity extends Activity {
     }
 
     _quickStart() {
-        const row = box([icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'), label('Timer', 'mackali-island-title')], 'mackali-island-card-row');
-        for (const min of [1, 5, 10, 25]) {
-            const b = new St.Button({style_class: 'mackali-island-chip', label: `${min} min`, can_focus: true});
-            b.connect('clicked', () => this.begin(min * 60));
+        const col = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            style_class: 'mackali-island-card-col',
+            x_expand: true,
+        });
+        const row = box([
+            icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'),
+            label(_('Timer'), 'mackali-island-title'),
+            new St.Widget({x_expand: true}),
+        ], 'mackali-island-card-row');
+        const presets = [
+            [5, '5m', null],
+            [15, '15m', null],
+            [25, _('Pomodoro'), _('Pomodoro')],
+        ];
+        for (const [min, text, tag] of presets) {
+            const b = new St.Button({style_class: 'mackali-island-chip', label: text, can_focus: true});
+            b.connect('clicked', () => this.begin(min * 60, tag));
             row.add_child(b);
         }
+        const entry = new St.Entry({
+            style_class: 'mackali-island-entry mackali-island-timer-entry',
+            hint_text: _('min'),
+            can_focus: true,
+        });
+        const startCustom = () => {
+            const mins = Number(entry.get_text().trim());
+            if (Number.isFinite(mins) && mins >= 1 && mins <= 720) {
+                this.island?.releaseKeyboard();
+                this.begin(Math.round(mins * 60), null);
+            }
+        };
+        entry.connect('button-press-event', () => {
+            this.island?.acquireKeyboard(entry);
+            return Clutter.EVENT_PROPAGATE;
+        });
+        entry.clutter_text.connect('activate', startCustom);
+        const goBtn = new St.Button({
+            style_class: 'mackali-island-chip',
+            label: '+',
+            accessible_name: _('Start custom timer'),
+            can_focus: true,
+        });
+        goBtn.connect('clicked', startCustom);
+        row.add_child(entry);
+        row.add_child(goBtn);
+        col.add_child(row);
+        return col;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Quick Audio Output & Mic Mute controls (Gvc.MixerControl — zero polling)
+// ---------------------------------------------------------------------------
+export class AudioActivity extends Activity {
+    constructor() {
+        super('island-audio', 0);
+        this._control = null;
+        this._ctlIds = [];
+        this._sinkId = 0;
+        this._sourceId = 0;
+        this._sink = null;
+        this._source = null;
+        this._outBtn = null;
+        this._muteBtn = null;
+        this._micBtn = null;
+        this.homeSection = () => this._section();
+    }
+
+    start() {
+        try {
+            this._control = Volume.getMixerControl();
+        } catch {
+            this._control = null;
+            return;
+        }
+        if (!this._control)
+            return;
+        const bindStreams = () => {
+            this._bindStreams();
+            this._refreshUi();
+        };
+        this._ctlIds = [
+            this._control.connect('state-changed', bindStreams),
+            this._control.connect('default-sink-changed', bindStreams),
+            this._control.connect('default-source-changed', bindStreams),
+            this._control.connect('output-added', () => this._refreshUi()),
+            this._control.connect('output-removed', () => this._refreshUi()),
+            this._control.connect('active-output-update', () => this._refreshUi()),
+        ];
+        this._bindStreams();
+    }
+
+    stop() {
+        this._unbindStreams();
+        if (this._control) {
+            for (const id of this._ctlIds) {
+                try {
+                    this._control.disconnect(id);
+                } catch {}
+            }
+        }
+        this._ctlIds = [];
+        this._control = null;
+        this._outBtn = this._muteBtn = this._micBtn = null;
+    }
+
+    _unbindStreams() {
+        if (this._sink && this._sinkId) {
+            try {
+                this._sink.disconnect(this._sinkId);
+            } catch {}
+        }
+        if (this._source && this._sourceId) {
+            try {
+                this._source.disconnect(this._sourceId);
+            } catch {}
+        }
+        this._sink = this._source = null;
+        this._sinkId = this._sourceId = 0;
+    }
+
+    _bindStreams() {
+        this._unbindStreams();
+        if (!this._control)
+            return;
+        try {
+            this._sink = this._control.get_default_sink();
+            if (this._sink)
+                this._sinkId = this._sink.connect('notify::is-muted', () => this._refreshUi());
+            this._source = this._control.get_default_source();
+            if (this._source)
+                this._sourceId = this._source.connect('notify::is-muted', () => this._refreshUi());
+        } catch {}
+    }
+
+    _outputs() {
+        if (!this._control)
+            return [];
+        const out = [];
+        // Gvc.MixerControl assigns incrementing UI device IDs; enumerate via get_sinks + lookup_output_id
+        try {
+            const seen = new Set();
+            for (const s of this._control.get_sinks()) {
+                const dev = this._control.lookup_device_from_stream(s);
+                if (dev && !seen.has(dev.get_id())) {
+                    seen.add(dev.get_id());
+                    out.push(dev);
+                }
+            }
+        } catch {}
+        return out;
+    }
+
+    _cycleOutput() {
+        if (!this._control)
+            return;
+        const devs = this._outputs();
+        if (devs.length < 2)
+            return;
+        const curDev = this._sink ? this._control.lookup_device_from_stream(this._sink) : null;
+        const curIdx = curDev ? devs.findIndex(d => d.get_id() === curDev.get_id()) : -1;
+        const next = devs[(curIdx + 1) % devs.length];
+        try {
+            this._control.change_output(next);
+        } catch {}
+        this._refreshUi();
+    }
+
+    _activeOutputName() {
+        try {
+            if (this._sink && this._control) {
+                const dev = this._control.lookup_device_from_stream(this._sink);
+                const desc = dev?.get_description?.() || this._sink.get_description?.();
+                if (desc)
+                    return desc.length > 20 ? `${desc.slice(0, 18)}…` : desc;
+            }
+        } catch {}
+        return _('Audio Output');
+    }
+
+    _refreshUi() {
+        if (this._outBtn)
+            this._outBtn.label = this._activeOutputName();
+        if (this._muteBtn) {
+            const muted = Boolean(this._sink?.is_muted);
+            this._muteBtn.child.icon_name = muted ? 'audio-volume-muted-symbolic' : 'audio-volume-high-symbolic';
+            if (muted)
+                this._muteBtn.add_style_class_name('mackali-island-active-chip');
+            else
+                this._muteBtn.remove_style_class_name('mackali-island-active-chip');
+        }
+        if (this._micBtn) {
+            const muted = Boolean(this._source?.is_muted);
+            this._micBtn.child.icon_name = muted ? 'microphone-sensitivity-muted-symbolic' : 'audio-input-microphone-symbolic';
+            if (muted)
+                this._micBtn.add_style_class_name('mackali-island-active-chip');
+            else
+                this._micBtn.remove_style_class_name('mackali-island-active-chip');
+        }
+    }
+
+    _section() {
+        const outBtn = new St.Button({
+            style_class: 'mackali-island-chip',
+            label: this._activeOutputName(),
+            accessible_name: _('Switch audio output'),
+            can_focus: true,
+        });
+        outBtn.connect('clicked', () => this._cycleOutput());
+
+        const muteBtn = button('audio-volume-high-symbolic', () => {
+            if (this._sink) {
+                this._sink.change_is_muted(!this._sink.is_muted);
+                this._refreshUi();
+            }
+        });
+        muteBtn.accessible_name = _('Toggle audio mute');
+
+        const micBtn = button('audio-input-microphone-symbolic', () => {
+            if (this._source) {
+                this._source.change_is_muted(!this._source.is_muted);
+                this._refreshUi();
+            }
+        });
+        micBtn.accessible_name = _('Toggle microphone mute');
+
+        this._outBtn = outBtn;
+        this._muteBtn = muteBtn;
+        this._micBtn = micBtn;
+        this._refreshUi();
+
+        const row = box([
+            icon('audio-speakers-symbolic', 'mackali-island-icon'),
+            label(_('Audio'), 'mackali-island-title'),
+            new St.Widget({x_expand: true}),
+            outBtn,
+            muteBtn,
+            micBtn,
+        ], 'mackali-island-card-row');
+        row.connect('destroy', () => {
+            this._outBtn = this._muteBtn = this._micBtn = null;
+        });
         return row;
     }
 }
@@ -726,6 +1099,7 @@ export class NotificationActivity extends Activity {
         for (const [src, ids] of this._sources)
             ids.forEach(id => src.disconnect(id));
         this._sources.clear();
+        this._notification = null;
     }
 
     _watch(source) {

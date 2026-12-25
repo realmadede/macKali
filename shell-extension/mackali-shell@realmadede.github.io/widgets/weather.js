@@ -2,6 +2,7 @@
 // (falling snow with parallax drift, angled rain/drizzle streaks, drifting clouds, sun glow,
 // twinkling stars, and crisp SF-style vector weather icons).
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
@@ -75,6 +76,8 @@ export class WeatherService {
         this._session = new Soup.Session({timeout: 12});
         this._listeners = new Set();
         this._destroyed = false;
+        this._cancellable = null;
+        this._reqSeq = 0;
         this._timer = 0;
         this.data = defaultOfflineWeather();
 
@@ -105,17 +108,17 @@ export class WeatherService {
         }
     }
 
-    _getJson(url) {
+    _getJson(url, cancellable) {
         return new Promise((resolve, reject) => {
-            if (this._destroyed) {
-                reject(new Error('destroyed'));
+            if (this._destroyed || cancellable?.is_cancelled()) {
+                reject(new Error('cancelled'));
                 return;
             }
             const msg = Soup.Message.new('GET', url);
-            msg.request_headers.append('User-Agent', 'macKali-Widgets/2.2');
-            this._session.send_and_read_async(msg, GLib.PRIORITY_LOW, null, (sess, res) => {
-                if (this._destroyed) {
-                    reject(new Error('destroyed'));
+            msg.request_headers.append('User-Agent', 'macKali-GNOME-Extension/2.2');
+            this._session.send_and_read_async(msg, GLib.PRIORITY_LOW, cancellable ?? null, (sess, res) => {
+                if (this._destroyed || cancellable?.is_cancelled()) {
+                    reject(new Error('cancelled'));
                     return;
                 }
                 try {
@@ -133,22 +136,22 @@ export class WeatherService {
         });
     }
 
-    async _resolveLocation() {
+    async _resolveLocation(cancellable) {
         const manualCity = (this._settings.get_string('widgets-weather-city') || '').trim();
         if (manualCity) {
             const q = encodeURIComponent(manualCity);
             const geo = await this._getJson(
-                `https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1&language=en&format=json`);
+                `https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1&language=en&format=json`, cancellable);
             const hit = geo?.results?.[0];
             if (hit)
                 return {city: hit.name, lat: hit.latitude, lon: hit.longitude};
         }
         try {
-            const ip = await this._getJson('https://ipwho.is/');
+            const ip = await this._getJson('https://ipwho.is/', cancellable);
             if (ip?.success && typeof ip.latitude === 'number' && typeof ip.longitude === 'number')
                 return {city: ip.city || ip.region || 'Local', lat: ip.latitude, lon: ip.longitude};
         } catch {}
-        const geo2 = await this._getJson('https://get.geojs.io/v1/ip/geo.json');
+        const geo2 = await this._getJson('https://get.geojs.io/v1/ip/geo.json', cancellable);
         if (geo2 && geo2.latitude && geo2.longitude) {
             return {
                 city: geo2.city || geo2.region || 'Local',
@@ -162,9 +165,13 @@ export class WeatherService {
     async refresh() {
         if (this._destroyed)
             return;
+        this._cancellable?.cancel();
+        const cancellable = new Gio.Cancellable();
+        this._cancellable = cancellable;
+        const seq = ++this._reqSeq;
         try {
-            const loc = await this._resolveLocation();
-            if (!loc || this._destroyed)
+            const loc = await this._resolveLocation(cancellable);
+            if (!loc || this._destroyed || seq !== this._reqSeq || cancellable.is_cancelled())
                 return;
             const unit = this._settings.get_string('widgets-weather-unit') === 'fahrenheit'
                 ? 'fahrenheit'
@@ -174,8 +181,8 @@ export class WeatherService {
                 `&hourly=temperature_2m,weather_code,is_day` +
                 `&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset` +
                 `&temperature_unit=${unit}&timezone=auto&forecast_days=2`;
-            const w = await this._getJson(url);
-            if (!w?.current || this._destroyed)
+            const w = await this._getJson(url, cancellable);
+            if (!w?.current || this._destroyed || seq !== this._reqSeq || cancellable.is_cancelled())
                 return;
 
             const curTime = w.current.time || '';
@@ -223,6 +230,8 @@ export class WeatherService {
 
     destroy() {
         this._destroyed = true;
+        this._cancellable?.cancel();
+        this._cancellable = null;
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
@@ -230,8 +239,9 @@ export class WeatherService {
             this._settings.disconnect(id);
         this._sigIds = [];
         try {
-            this._session.abort();
+            this._session?.abort();
         } catch {}
+        this._session = null;
         this._listeners.clear();
     }
 }
@@ -452,11 +462,30 @@ export class WeatherBackdrop {
         }
     }
 
+    _isOccludedByWindow() {
+        try {
+            const ws = global.workspace_manager?.get_active_workspace();
+            if (!ws)
+                return false;
+            const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
+            for (const win of ws.list_windows()) {
+                if (win.minimized || win.get_monitor() !== primaryIdx)
+                    continue;
+                if (win.is_fullscreen() || (win.maximized_horizontally && win.maximized_vertically))
+                    return true;
+            }
+        } catch {}
+        return false;
+    }
+
     _startAnim() {
         if (this._timer)
             return;
         this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, ANIM_INTERVAL_MS, () => {
             if (!this.actor || !this.actor.visible || Main.sessionMode.isLocked)
+                return GLib.SOURCE_CONTINUE;
+            // Skip continuous 22fps repaints when static daytime clear sky or occluded by a maximized window
+            if ((this._kind === 'clear' && this._isDay) || this._isOccludedByWindow())
                 return GLib.SOURCE_CONTINUE;
             this._step();
             this.actor.queue_repaint();

@@ -1,5 +1,5 @@
 {
-  "name": "macKali Shell",
+  "name": "macKali",
   "uuid": "mackali-shell@realmadede.github.io",
   "uuid_verified": true,
   "official_source": {
@@ -8,6 +8,9 @@
     "author": "realmadede"
   },
   "supported_gnome_versions": [
+    "47",
+    "48",
+    "49",
     "50"
   ],
   "versions_verified": true,
@@ -30,10 +33,10 @@
   "license": "GPL-3.0-or-later",
   "wayland_compatible": true,
   "dconf_path": "/org/gnome/shell/extensions/mackali-shell/",
-  "min_gnome_version": "50",
+  "min_gnome_version": "47",
   "tested_gnome_versions": [
     "50"
   ],
-  "notes": "macKali's own extension, shipped in this repository: logo menu, the focused app's name and menu, and (M4) the Dynamic Island. Replaces Kali's Applications and Places menus; system-monitor is replaced by Vitals, which stays. Restore turns all three back on.",
+  "notes": "macKali's own GNOME Shell extension, shipped in this repository: logo menu, focused app menu, Dynamic Island, and desktop widgets. Disables Kali's default top-bar menu/monitor items (and restores them on uninstall) so the menu bar stays clean.",
   "unverified_fields": []
 }

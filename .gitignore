@@ -2,10 +2,11 @@
 
 # Website and release build output
 /website
-website/dist/
 /dist/
 *.tar.gz
 SHA256SUMS
+release-notes.md
+shell-extension/**/gschemas.compiled
 
 # Apple assets imported for personal use only (never commit)
 /local-assets/

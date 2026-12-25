@@ -96,12 +96,65 @@ if has_cmd gnome-extensions; then
   mapfile -t ENABLED_EXTENSIONS < <(gnome-extensions list --enabled 2>/dev/null || true)
 fi
 
-# 4. Write manifest
-cat <<EOF > "$TARGET_DIR/backup-meta.json"
+# 4. Write manifest (properly JSON-escaped)
+HOST_NAME="$(hostname 2>/dev/null || echo unknown)"
+if has_cmd jq; then
+  jq -n \
+    --arg timestamp "$TIMESTAMP" \
+    --arg user "${USER:-$(id -un 2>/dev/null || echo unknown)}" \
+    --arg hostname "$HOST_NAME" \
+    --arg os "$OS_NAME" \
+    --arg gnome_version "$GNOME_VERSION" \
+    --arg cursor_theme "$CURRENT_CURSOR" \
+    --arg icon_theme "$CURRENT_ICON" \
+    --arg gtk_theme "$CURRENT_GTK" \
+    --arg wm_theme "$CURRENT_WM_THEME" \
+    --arg color_scheme "$CURRENT_COLOR" \
+    --arg button_layout "$CURRENT_BUTTONS" \
+    --arg picture_uri "$CURRENT_LIGHT_WP" \
+    --arg picture_uri_dark "$CURRENT_DARK_WP" \
+    --arg shell_theme "$CURRENT_SHELL" \
+    '{
+      timestamp: $timestamp,
+      user: $user,
+      hostname: $hostname,
+      os: $os,
+      gnome_version: $gnome_version,
+      cursor_theme: $cursor_theme,
+      icon_theme: $icon_theme,
+      gtk_theme: $gtk_theme,
+      wm_theme: $wm_theme,
+      color_scheme: $color_scheme,
+      button_layout: $button_layout,
+      picture_uri: $picture_uri,
+      picture_uri_dark: $picture_uri_dark,
+      shell_theme: $shell_theme,
+      files: [
+        "org_gnome_desktop.dconf",
+        "org_gnome_shell.dconf",
+        "org_gnome_shell_extensions.dconf"
+      ]
+    }' > "$TARGET_DIR/backup-meta.json"
+elif has_cmd python3; then
+  python3 -I - "$TARGET_DIR/backup-meta.json" "$TIMESTAMP" "${USER:-}" "$HOST_NAME" "$OS_NAME" "$GNOME_VERSION" \
+    "$CURRENT_CURSOR" "$CURRENT_ICON" "$CURRENT_GTK" "$CURRENT_WM_THEME" "$CURRENT_COLOR" \
+    "$CURRENT_BUTTONS" "$CURRENT_LIGHT_WP" "$CURRENT_DARK_WP" "$CURRENT_SHELL" <<'PYEOF'
+import json, sys
+out = sys.argv[1]
+keys = ["timestamp","user","hostname","os","gnome_version","cursor_theme","icon_theme",
+        "gtk_theme","wm_theme","color_scheme","button_layout","picture_uri","picture_uri_dark","shell_theme"]
+data = dict(zip(keys, sys.argv[2:]))
+data["files"] = ["org_gnome_desktop.dconf", "org_gnome_shell.dconf", "org_gnome_shell_extensions.dconf"]
+with open(out, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PYEOF
+else
+  cat <<EOF > "$TARGET_DIR/backup-meta.json"
 {
   "timestamp": "$TIMESTAMP",
   "user": "$USER",
-  "hostname": "$(hostname)",
+  "hostname": "$HOST_NAME",
   "os": "$OS_NAME",
   "gnome_version": "$GNOME_VERSION",
   "cursor_theme": "$CURRENT_CURSOR",
@@ -120,6 +173,7 @@ cat <<EOF > "$TARGET_DIR/backup-meta.json"
   ]
 }
 EOF
+fi
 
 # Save enabled extensions list as plain text
 printf "%s\n" "${ENABLED_EXTENSIONS[@]}" > "$TARGET_DIR/enabled_extensions.txt"

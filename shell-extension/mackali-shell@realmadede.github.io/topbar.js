@@ -185,6 +185,8 @@ export class MenuBarAutohide {
     }
 
     _hide() {
+        if (this._panelBox.height <= 0)
+            return;
         this._panelBox.remove_transition('translation-y');
         this._panelBox.ease({
             translation_y: -this._panelBox.height,
@@ -199,10 +201,13 @@ export class MenuBarAutohide {
         if (this._watchId)
             return;
         this._watchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, CHECK_MS, () => {
-            const [, y] = global.get_pointer();
-            const bottom = this._panelBox.y + this._panelBox.height;
+            const [x, y] = global.get_pointer();
+            const m = Main.layoutManager.primaryMonitor;
+            const onPrimaryBar = m
+                ? (x >= m.x && x <= m.x + m.width && y >= m.y && y <= this._panelBox.y + this._panelBox.height + 2)
+                : (y <= this._panelBox.y + this._panelBox.height + 2);
             const needed = Main.overview.visible || Main.panel.menuManager.activeMenu ||
-                this._isBusy() || y <= bottom + 2;
+                this._isBusy() || onPrimaryBar;
             if (needed)
                 return GLib.SOURCE_CONTINUE;
             this._watchId = 0;
@@ -240,6 +245,7 @@ export class BlurThemeSync {
         this._iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._timer = 0;
         this._reEnableTimer = 0;
+        this._pendingTargets = [];
         this._id = this._iface.connect('changed::color-scheme', () => this._schedule());
     }
 
@@ -291,10 +297,12 @@ export class BlurThemeSync {
             return;
         if (this._reEnableTimer)
             GLib.source_remove(this._reEnableTimer);
+        this._pendingTargets = targets;
         this._reEnableTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80, () => {
             this._reEnableTimer = 0;
-            for (const s of targets)
+            for (const s of this._pendingTargets)
                 s.set_boolean('blur', true);
+            this._pendingTargets = [];
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -302,8 +310,16 @@ export class BlurThemeSync {
     destroy() {
         if (this._timer)
             GLib.source_remove(this._timer);
-        if (this._reEnableTimer)
+        if (this._reEnableTimer) {
             GLib.source_remove(this._reEnableTimer);
+            // Restore any targets that were mid-toggle so Blur My Shell is never left off
+            for (const s of this._pendingTargets) {
+                try {
+                    s.set_boolean('blur', true);
+                } catch {}
+            }
+            this._pendingTargets = [];
+        }
         this._timer = 0;
         this._reEnableTimer = 0;
         if (this._id)

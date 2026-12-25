@@ -62,6 +62,9 @@ declare -A TOOLS=(
   ["gnome-shell"]="GNOME desktop shell (Required for GNOME customization)"
   ["gsettings"]="GSettings configuration tool (Required for GNOME interface)"
   ["dconf"]="dconf database backend (Required for backup and settings)"
+  ["jq"]="JSON parser (Required for profiles and extension manifests)"
+  ["curl"]="HTTP client (Required for fetching themes and extensions)"
+  ["unzip"]="ZIP extractor (Required for installing GNOME extensions)"
   ["python3"]="Python 3 interpreter (Required for SVG cursor generation)"
   ["git"]="Git version control (Required for repository management)"
   ["xcursorgen"]="X11 cursor generator (Required for building cursors from source)"
@@ -140,16 +143,25 @@ MANIFEST_DIR="$REPO_ROOT/extensions/manifests"
 EXT_COUNTER=6
 
 declare -a TARGET_UUIDS=(
+  "mackali-shell@realmadede.github.io"
+  "glidedock@bquangthien25.github.io"
+  "macos-control-center@keyunge.dev"
+  "rounded-window-corners@fxgn"
   "dash-to-dock@micxgx.gmail.com"
   "blur-my-shell@aunetx"
   "compiz-alike-magic-lamp-effect@hermes83.github.com"
   "compiz-windows-effect@hermes83.github.com"
   "desktop-cube@schneegans.github.com"
 )
+EXT_TOTAL=$((5 + ${#TARGET_UUIDS[@]}))
 
 for uuid in "${TARGET_UUIDS[@]}"; do
   manifest=""
   case "$uuid" in
+    "mackali-shell@realmadede.github.io") manifest="$MANIFEST_DIR/mackali-shell.json" ;;
+    "glidedock@bquangthien25.github.io") manifest="$MANIFEST_DIR/glidedock.json" ;;
+    "macos-control-center@keyunge.dev") manifest="$MANIFEST_DIR/macos-control-center.json" ;;
+    "rounded-window-corners@fxgn") manifest="$MANIFEST_DIR/rounded-window-corners.json" ;;
     "dash-to-dock@micxgx.gmail.com") manifest="$MANIFEST_DIR/dash-to-dock.json" ;;
     "blur-my-shell@aunetx") manifest="$MANIFEST_DIR/blur-my-shell.json" ;;
     "compiz-alike-magic-lamp-effect@hermes83.github.com") manifest="$MANIFEST_DIR/compiz-alike-magic-lamp-effect.json" ;;
@@ -158,25 +170,29 @@ for uuid in "${TARGET_UUIDS[@]}"; do
   esac
 
   [ -f "$manifest" ] || continue
-  name="$(jq -r '.name' "$manifest")"
+  if has_cmd jq; then
+    name="$(jq -r '.name // empty' "$manifest" 2>/dev/null || echo "$uuid")"
+  else
+    name="$uuid"
+  fi
 
   evaluate_extension_compat "$uuid" "$manifest" "$TARGET_MAJOR" "$ALLOW_ONLINE"
 
   case "$COMPAT_STATUS" in
     VERIFIED_COMPATIBLE)
-      log_success "[$EXT_COUNTER/10] $name: Verified Compatible (GNOME $TARGET_MAJOR)"
+      log_success "[$EXT_COUNTER/$EXT_TOTAL] $name: Verified Compatible (GNOME $TARGET_MAJOR)"
       echo "         $COMPAT_DETAILS"
       ;;
     REPORTED_COMPATIBLE)
-      log_info "[$EXT_COUNTER/10] $name: Reported Compatible (GNOME $TARGET_MAJOR)"
+      log_info "[$EXT_COUNTER/$EXT_TOTAL] $name: Reported Compatible (GNOME $TARGET_MAJOR)"
       echo "         $COMPAT_DETAILS"
       ;;
     UNSUPPORTED)
-      log_error "[$EXT_COUNTER/10] $name: Unsupported on GNOME $TARGET_MAJOR"
+      log_error "[$EXT_COUNTER/$EXT_TOTAL] $name: Unsupported on GNOME $TARGET_MAJOR"
       echo "         $COMPAT_DETAILS"
       ;;
     COMPATIBILITY_UNKNOWN)
-      log_warn "[$EXT_COUNTER/10] $name: Compatibility Unknown on GNOME $TARGET_MAJOR"
+      log_warn "[$EXT_COUNTER/$EXT_TOTAL] $name: Compatibility Unknown on GNOME $TARGET_MAJOR"
       echo "         $COMPAT_DETAILS"
       ;;
   esac

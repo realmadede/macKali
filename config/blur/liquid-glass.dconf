@@ -1,4 +1,5 @@
 [org/gnome/shell/extensions/blur-my-shell/panel]
+blur=false
 pipeline='pipeline_liquid_glass'
 
 [org/gnome/shell/extensions/blur-my-shell/overview]
@@ -8,4 +9,5 @@ pipeline='pipeline_liquid_glass'
 pipeline='pipeline_liquid_glass'
 
 [org/gnome/shell/extensions/blur-my-shell/popup]
+blur-notifications=false
 pipeline='pipeline_liquid_glass'

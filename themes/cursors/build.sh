@@ -57,11 +57,15 @@ function create {
 	local current_dir="$PWD"
 	cd "$SRC"
 	mkdir -p x1 x1_25 x1_5 x2
-	cd "$SRC"/$1
-	find . -name "*.svg" -exec sh -c 'rsvg-convert -w 32 -h 32 "$0" -o "../x1/$(basename "$0" .svg).png"' {} \;
-	find . -name "*.svg" -exec sh -c 'rsvg-convert -w 40 -h 40 "$0" -o "../x1_25/$(basename "$0" .svg).png"' {} \;
-	find . -name "*.svg" -exec sh -c 'rsvg-convert -w 48 -h 48 "$0" -o "../x1_5/$(basename "$0" .svg).png"' {} \;
-	find . -name "*.svg" -exec sh -c 'rsvg-convert -w 64 -h 64 "$0" -o "../x2/$(basename "$0" .svg).png"' {} \;
+	cd "$SRC/$1"
+	for svg in ./*.svg; do
+		[ -f "$svg" ] || continue
+		base="$(basename "$svg" .svg)"
+		rsvg-convert -w 32 -h 32 "$svg" -o "../x1/${base}.png"
+		rsvg-convert -w 40 -h 40 "$svg" -o "../x1_25/${base}.png"
+		rsvg-convert -w 48 -h 48 "$svg" -o "../x1_5/${base}.png"
+		rsvg-convert -w 64 -h 64 "$svg" -o "../x2/${base}.png"
+	done
 
 	cd "$SRC"
 

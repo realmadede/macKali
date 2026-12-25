@@ -6,27 +6,29 @@ The **macKali** project provides security updates and maintenance for the follow
 
 | Version | Status | Supported |
 | :--- | :--- | :---: |
-| `v1.0.x` (Stable) | Active Stable Release |  Yes |
-| `v1.0.0-rc.1` | Historical Release Candidate |  No (Upgrade to `v1.0.0+`) |
-| `< v1.0.0` | Pre-release / Development |  No |
+| `v2.2.x` (Stable) | Active Stable Release | Yes |
+| `v2.0.x` – `v2.1.x` | Previous v2 Releases | Upgrade to `v2.2.x` |
+| `v1.0.x` | Legacy Release | No (Upgrade to `v2.2.x`) |
+| `< v1.0.0` | Pre-release / Development | No |
 
 ---
 
 ## Security Model & Design Guarantees
 
-macKali is designed specifically for **Kali Linux GNOME** users and adheres to strict user-space security boundaries:
+macKali is designed specifically for **Kali Linux GNOME** users with transparent boundaries between default user-space components and explicit opt-in system components:
 
-1. **100% Rootless Execution**:
-   - macKali never invokes `sudo`, `su`, `pkexec`, `apt`, or `dpkg`.
-   - All themes, icons, cursors, extensions, and configuration files are written strictly within the active user's home directory (`~/.config`, `~/.local/share`, `~/.themes`, `~/.icons`).
-2. **Cryptographic Release Verification**:
-   - Every official GitHub Release (`macKali-v<VERSION>.tar.gz`) is accompanied by a `SHA256SUMS` manifest generated in CI so users can verify archive integrity before extraction:
-     ```bash
-     sha256sum -c SHA256SUMS
-     ```
-3. **No Arbitrary Remote Code Execution**:
-   - The in-app update checker (`./install.sh --check-update`) queries the GitHub Releases API read-only over HTTPS and never downloads or executes remote scripts automatically.
-   - Optional upstream theme/icon providers (`WhiteSur-gtk-theme`, `WhiteSur-icon-theme`) are opt-in (`--install-upstream`) and can be skipped entirely in offline/air-gapped environments.
+1. **Rootless by Default, Explicit Opt-In Elevation**:
+   - The default installation (`./install.sh --all`) runs **100% rootless** inside your home directory (`~/.config`, `~/.local/share`, `~/.local/bin`, `~/.icons`). It never invokes `sudo`, `su`, `pkexec`, `apt`, or `dpkg`.
+   - Two **strictly opt-in** components require administrator elevation (`sudo` on CLI or `pkexec` in `macKali Settings`) and are **off by default**:
+     - **Login Screen (`--with gdm` / `gdm-provider.sh`):** Builds the GDM theme resource as your unprivileged user, backs up `/usr/share/gnome-shell/gnome-shell-theme.gresource` once, installs the login theme/background drop-in, and diverts `/usr/share/desktop-base/kali-theme/login/background-blurred` via `dpkg-divert`. Fully reversible with `./scripts/providers/gdm-provider.sh --revert`.
+     - **Super as ⌘ Shortcuts (`--with cmd-shortcuts` / `cmd-shortcuts-provider.sh`):** Writes `/etc/keyd/mackali-cmd.conf` and enables `keyd` (optionally installing `keyd` via `apt-get` only when `--install-keyd` is explicitly passed or requested in `macKali Settings`). Fully reversible with `./scripts/providers/cmd-shortcuts-provider.sh --revert`.
+2. **Cryptographic Integrity & Pinned Sources**:
+   - Official GitHub Releases (`macKali-v<VERSION>.tar.gz`) ship with `SHA256SUMS`, verified before extraction by `./install.sh --update` and `mackalid-provider.sh`.
+   - Third-party themes and extensions (`MacTahoe`, `GlideDock`, `MacOs-CC-Gnome`, `Rounded Window Corners`) are pinned by exact Git commit SHA or release archive SHA-256.
+3. **Transparent Background Services & Network Access**:
+   - `mackalid` runs as a lightweight user systemd service (`~/.config/systemd/user/mackalid.service`) that only watches GNOME's `color-scheme` key to keep Light/Dark themes and GTK/terminal CSS in sync.
+   - `./install.sh --check-update` queries GitHub Releases read-only over HTTPS (skip with `--no-update-check`).
+   - When Desktop Widgets are enabled with the Weather widget active, `WeatherService` queries Open-Meteo (and IP geolocation via `ipwho.is` / `get.geojs.io` unless a city is manually set) every 20 minutes. Disable via `macKali Settings → Widgets` or `gsettings set org.gnome.shell.extensions.mackali-shell widget-weather false`.
 
 ---
 
@@ -46,4 +48,4 @@ Instead, report it privately using one of the following methods:
 
 ### Response Timeline
 - **Initial Acknowledgment**: Within **48–72 hours** of submission.
-- **Triage & Fix Verification**: Within **7 days** for confirmed vulnerabilities, followed by a patched point release (`v1.0.x`) and security advisory credit.
+- **Triage & Fix Verification**: Within **7 days** for confirmed vulnerabilities, followed by a patched point release (`v2.2.x`) and security advisory credit.

@@ -12,14 +12,33 @@ use std::path::PathBuf;
 
 use gio::prelude::*;
 use mackalid::{
-    parse_terminal_mode, rewrite_gtk4_css, rewrite_terminal_gtk3_css, terminal_palette,
-    terminal_variant, themed_name, Variant, TERMINAL_PROFILE_UUID,
+    parse_terminal_mode, rewrite_gtk4_css, rewrite_settings_ini_theme, rewrite_terminal_gtk3_css,
+    terminal_palette, terminal_variant, themed_name, Variant, TERMINAL_PROFILE_UUID,
 };
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
 const USER_THEME: &str = "org.gnome.shell.extensions.user-theme";
+const USER_THEME_UUID: &str = "user-theme@gnome-shell-extensions.gcampax.github.com";
 const TERMINAL_PROFILE_SCHEMA: &str = "org.gnome.Terminal.Legacy.Profile";
 const TERMINAL_SETTINGS_SCHEMA: &str = "org.gnome.Terminal.Legacy.Settings";
+
+fn lookup_user_theme(default_source: &gio::SettingsSchemaSource) -> Option<gio::Settings> {
+    if let Some(schema) = default_source.lookup(USER_THEME, true) {
+        return Some(gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None));
+    }
+    let user_schemas = glib::user_data_dir()
+        .join("gnome-shell/extensions")
+        .join(USER_THEME_UUID)
+        .join("schemas");
+    if user_schemas.is_dir() {
+        if let Ok(src) = gio::SettingsSchemaSource::from_directory(&user_schemas, Some(default_source), false) {
+            if let Some(schema) = src.lookup(USER_THEME, false) {
+                return Some(gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None));
+            }
+        }
+    }
+    None
+}
 
 struct Helper {
     interface: gio::Settings,
@@ -33,7 +52,7 @@ impl Helper {
     fn new(dry_run: bool) -> Option<Helper> {
         let source = gio::SettingsSchemaSource::default()?;
         source.lookup(INTERFACE, true)?;
-        let user_theme = source.lookup(USER_THEME, true).map(|_| gio::Settings::new(USER_THEME));
+        let user_theme = lookup_user_theme(&source);
         let terminal_profile = source.lookup(TERMINAL_PROFILE_SCHEMA, true).map(|_| {
             gio::Settings::with_path(
                 TERMINAL_PROFILE_SCHEMA,
@@ -115,8 +134,14 @@ impl Helper {
         let _ = term.set_string("bold-color", pal.bold);
         let _ = term.set_string("cursor-background-color", pal.cursor_bg);
         let _ = term.set_string("cursor-foreground-color", pal.cursor_fg);
-        let _ = term.set_boolean("use-transparent-background", true);
-        let _ = term.set_int("background-transparency-percent", pal.transparency_percent);
+        if let Some(schema) = term.settings_schema() {
+            if schema.has_key("use-transparent-background") {
+                let _ = term.set_boolean("use-transparent-background", true);
+            }
+            if schema.has_key("background-transparency-percent") {
+                let _ = term.set_int("background-transparency-percent", pal.transparency_percent);
+            }
+        }
         let _ = term.set_strv("palette", pal.palette);
         if let Some(ref ts) = self.terminal_settings {
             let _ = ts.set_string("theme-variant", pal.theme_variant);
@@ -129,9 +154,27 @@ impl Helper {
         }
     }
 
+    fn switch_settings_ini(&self, variant: Variant) {
+        for ver in ["gtk-3.0", "gtk-4.0"] {
+            let path = glib::user_config_dir().join(ver).join("settings.ini");
+            let Ok(content) = std::fs::read_to_string(&path) else { continue };
+            if let Some(next) = rewrite_settings_ini_theme(&content, variant) {
+                if self.dry_run {
+                    println!("{}: switch gtk-theme-name to {}", path.display(), variant.title());
+                    continue;
+                }
+                let tmp = path.with_extension("ini.mackalid");
+                if let Err(e) = std::fs::write(&tmp, next).and_then(|_| std::fs::rename(&tmp, &path)) {
+                    eprintln!("mackalid: cannot update {}: {e}", path.display());
+                }
+            }
+        }
+    }
+
     fn apply(&self) {
         let variant = self.variant();
         self.switch_css(variant);
+        self.switch_settings_ini(variant);
         self.switch_terminal(variant);
         self.switch_key(&self.interface, "gtk-theme", variant);
         self.switch_key(&self.interface, "icon-theme", variant);

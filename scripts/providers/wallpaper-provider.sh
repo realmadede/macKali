@@ -122,8 +122,17 @@ if [ "$MODE" = "register" ]; then
     cp -p "$REPO_ROOT/themes/wallpapers/macOS-macKali-$v.png" "$DEST_DIR/macOS-macKali-$v.png"
     track_installed_file "$DEST_DIR/macOS-macKali-$v.png"
   done
+  xml_escape() {
+    local s="$1"
+    s="${s//&/&amp;}"
+    s="${s//</&lt;}"
+    s="${s//>/&gt;}"
+    s="${s//\"/&quot;}"
+    s="${s//\'/&apos;}"
+    printf '%s' "$s"
+  }
   entry() {
-    printf '  <wallpaper deleted="false">\n    <name>%s</name>\n    <filename>%s</filename>\n    <filename-dark>%s</filename-dark>\n    <options>zoom</options>\n    <shade_type>solid</shade_type>\n    <pcolor>#1c2a5e</pcolor>\n    <scolor>#000000</scolor>\n  </wallpaper>\n' "$1" "$2" "$3"
+    printf '  <wallpaper deleted="false">\n    <name>%s</name>\n    <filename>%s</filename>\n    <filename-dark>%s</filename-dark>\n    <options>zoom</options>\n    <shade_type>solid</shade_type>\n    <pcolor>#1c2a5e</pcolor>\n    <scolor>#000000</scolor>\n  </wallpaper>\n' "$(xml_escape "$1")" "$(xml_escape "$2")" "$(xml_escape "$3")"
   }
   {
     echo '<?xml version="1.0" encoding="UTF-8"?>'
@@ -140,8 +149,31 @@ if [ "$MODE" = "register" ]; then
   exit 0
 fi
 
+case "$TARGET_VARIANT" in
+  light|dark|both) ;;
+  *)
+    log_error "Invalid --variant '$TARGET_VARIANT' (expected: light, dark, or both)."
+    exit 1
+    ;;
+esac
+
+sanitize_ext() {
+  local raw="${1%%\?*}"
+  raw="${raw##*/}"
+  local ext=""
+  if [[ "$raw" == *.* ]]; then
+    ext="${raw##*.}"
+    ext="${ext,,}"
+  fi
+  case "$ext" in
+    png|jpg|jpeg|webp|jxl|avif|bmp) printf '%s' "$ext" ;;
+    *) printf 'png' ;;
+  esac
+}
+
 LIGHT_TARGET=""
 DARK_TARGET=""
+TARGET_FILE=""
 
 case "$MODE" in
   bundled)
@@ -153,12 +185,6 @@ case "$MODE" in
       exit 1
     fi
 
-    mkdir -p "$DEST_DIR"
-    cp -p "$BUNDLED_LIGHT" "$DEST_DIR/macOS-macKali-Light.png"
-    cp -p "$BUNDLED_DARK" "$DEST_DIR/macOS-macKali-Dark.png"
-    track_installed_file "$DEST_DIR/macOS-macKali-Light.png"
-    track_installed_file "$DEST_DIR/macOS-macKali-Dark.png"
-
     LIGHT_TARGET="file://$DEST_DIR/macOS-macKali-Light.png"
     DARK_TARGET="file://$DEST_DIR/macOS-macKali-Dark.png"
     ;;
@@ -168,12 +194,10 @@ case "$MODE" in
       log_error "Specified wallpaper file does not exist: $INPUT_PATH"
       exit 1
     fi
-    mkdir -p "$DEST_DIR"
-    EXT="${INPUT_PATH##*.}"
+    EXT="$(sanitize_ext "$INPUT_PATH")"
     TARGET_NAME="custom-wallpaper-${TARGET_VARIANT}.${EXT}"
-    cp -p "$INPUT_PATH" "$DEST_DIR/$TARGET_NAME"
-    track_installed_file "$DEST_DIR/$TARGET_NAME"
-    FILE_URI="file://$DEST_DIR/$TARGET_NAME"
+    TARGET_FILE="$DEST_DIR/$TARGET_NAME"
+    FILE_URI="file://$TARGET_FILE"
 
     if [ "$TARGET_VARIANT" = "light" ]; then
       LIGHT_TARGET="$FILE_URI"
@@ -190,18 +214,13 @@ case "$MODE" in
       log_error "curl is required to download remote wallpapers."
       exit 1
     fi
-    mkdir -p "$DEST_DIR"
-    EXT="${INPUT_PATH##*.}"
-    [ -z "$EXT" ] && EXT="png"
-    TARGET_NAME="remote-wallpaper-${TARGET_VARIANT}.${EXT}"
-    TARGET_FILE="$DEST_DIR/$TARGET_NAME"
-
-    log_info "Downloading wallpaper from $INPUT_PATH..."
-    if ! curl -fsSL "$INPUT_PATH" -o "$TARGET_FILE"; then
-      log_error "Failed to download wallpaper from $INPUT_PATH"
+    if [[ "$INPUT_PATH" != https://* ]]; then
+      log_error "Only https:// URLs are permitted for --url (received: $INPUT_PATH)."
       exit 1
     fi
-    track_installed_file "$TARGET_FILE"
+    EXT="$(sanitize_ext "$INPUT_PATH")"
+    TARGET_NAME="remote-wallpaper-${TARGET_VARIANT}.${EXT}"
+    TARGET_FILE="$DEST_DIR/$TARGET_NAME"
     FILE_URI="file://$TARGET_FILE"
 
     if [ "$TARGET_VARIANT" = "light" ]; then
@@ -231,6 +250,28 @@ if [ "$DRY_RUN" = true ]; then
   log_info "[DRY-RUN] Preview mode complete. No system settings modified."
   exit 0
 fi
+
+mkdir -p "$DEST_DIR"
+case "$MODE" in
+  bundled)
+    cp -p "$BUNDLED_LIGHT" "$DEST_DIR/macOS-macKali-Light.png"
+    cp -p "$BUNDLED_DARK" "$DEST_DIR/macOS-macKali-Dark.png"
+    track_installed_file "$DEST_DIR/macOS-macKali-Light.png"
+    track_installed_file "$DEST_DIR/macOS-macKali-Dark.png"
+    ;;
+  file)
+    cp -p "$INPUT_PATH" "$TARGET_FILE"
+    track_installed_file "$TARGET_FILE"
+    ;;
+  url)
+    log_info "Downloading wallpaper from $INPUT_PATH..."
+    if ! curl -fsSL --proto '=https' "$INPUT_PATH" -o "$TARGET_FILE"; then
+      log_error "Failed to download wallpaper from $INPUT_PATH"
+      exit 1
+    fi
+    track_installed_file "$TARGET_FILE"
+    ;;
+esac
 
 if has_cmd gsettings; then
   if [ -n "$LIGHT_TARGET" ]; then

@@ -5,6 +5,14 @@
       <default>true</default>
       <summary>Show the logo menu at the left of the menu bar</summary>
     </key>
+    <key name="logo-icon-style" type="s">
+      <default>'auto'</default>
+      <summary>Logo icon style in the menu bar: auto, kali, distro, terminal, or custom</summary>
+    </key>
+    <key name="logo-custom-icon" type="s">
+      <default>''</default>
+      <summary>Path to a custom SVG or PNG icon when logo-icon-style is set to custom</summary>
+    </key>
     <key name="show-app-menu" type="b">
       <default>true</default>
       <summary>Show the focused app's name and menu next to the logo</summary>
@@ -24,6 +32,18 @@
     <key name="island-idle-pill" type="b">
       <default>true</default>
       <summary>Show a slim pill when nothing is happening (off: hide it until there is an activity)</summary>
+    </key>
+    <key name="island-monitor" type="s">
+      <default>'primary'</default>
+      <summary>Monitor for the expanded Dynamic Island card and OSD: primary or active</summary>
+    </key>
+    <key name="island-toggle-shortcut" type="as">
+      <default><![CDATA[['<Super><Shift>i']]]></default>
+      <summary>Keyboard shortcut to toggle the Dynamic Island card</summary>
+    </key>
+    <key name="island-audio" type="b">
+      <default>true</default>
+      <summary>Show quick audio output switcher and microphone mute controls in the island Home tab</summary>
     </key>
     <key name="island-media" type="b">
       <default>true</default>
@@ -65,6 +85,18 @@
     <key name="island-calendar" type="b">
       <default>true</default>
       <summary>Calendar tab and upcoming-event alerts in the island</summary>
+    </key>
+    <key name="island-calendar-reminders" type="s">
+      <default>'{}'</default>
+      <summary>Quick local reminders saved per YYYY-MM-DD date in the island Calendar tab</summary>
+    </key>
+    <key name="island-notes" type="b">
+      <default>true</default>
+      <summary>Quick Notes / Scratchpad tab in the island with one-click copy</summary>
+    </key>
+    <key name="island-notes-items" type="s">
+      <default>'[]'</default>
+      <summary>Saved quick notes and snippets in the island Notes tab</summary>
     </key>
     <key name="island-focus" type="b">
       <default>true</default>
@@ -170,6 +202,14 @@
     <key name="widgets-alignment" type="s">
       <default>'right'</default>
       <summary>Default desktop widgets alignment: right, left, or center</summary>
+    </key>
+    <key name="widgets-monitor" type="s">
+      <default>'primary'</default>
+      <summary>Which monitor displays desktop widgets: primary or all</summary>
+    </key>
+    <key name="widgets-toggle-shortcut" type="as">
+      <default><![CDATA[['<Super><Shift>w']]]></default>
+      <summary>Keyboard shortcut to toggle desktop widgets visibility</summary>
     </key>
     <key name="widgets-gravity" type="b">
       <default>false</default>

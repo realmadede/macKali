@@ -74,6 +74,10 @@ fetch_latest_tag() {
 
 LATEST_TAG="$(fetch_latest_tag)"
 LATEST_VER="${LATEST_TAG#v}"
+if ! [[ "$LATEST_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+  log_error "Refusing invalid release version string: '$LATEST_TAG'"
+  exit 1
+fi
 
 log_info "Installed version: v${LOCAL_VER}"
 log_info "Latest release:    v${LATEST_VER}"
@@ -150,15 +154,30 @@ curl -fsSL "$BASE_URL/$ARCHIVE" -o "$TMP_DL/$ARCHIVE"
 curl -fsSL "$BASE_URL/SHA256SUMS" -o "$TMP_DL/SHA256SUMS"
 
 log_step "Verifying SHA-256 checksum..."
-(cd "$TMP_DL" && sha256sum -c SHA256SUMS) || {
+if ! grep -Eq "^[0-9a-fA-F]{64}[[:space:]]+(\\./)?${ARCHIVE}$" "$TMP_DL/SHA256SUMS"; then
+  log_error "SHA256SUMS does not contain an entry for $ARCHIVE. Aborting update."
+  exit 1
+fi
+(cd "$TMP_DL" && grep -E "^[0-9a-fA-F]{64}[[:space:]]+(\\./)?${ARCHIVE}$" SHA256SUMS | sha256sum -c -) || {
   log_error "SHA-256 verification FAILED for $ARCHIVE. Aborting update."
   exit 1
 }
 
+# Reject archives containing path traversal or absolute paths before extracting
+if tar -tzf "$TMP_DL/$ARCHIVE" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+  log_error "Release archive $ARCHIVE contains unsafe paths. Aborting update."
+  exit 1
+fi
+
 mkdir -p "$DEST_BASE"
+STAGE_DIR="$(mktemp -d "$DEST_BASE/.mackali-update-XXXXXX")"
+cleanup() { rm -rf "$TMP_DL" "$STAGE_DIR"; }
+tar -xzf "$TMP_DL/$ARCHIVE" -C "$STAGE_DIR"
+EXTRACTED="$STAGE_DIR/macKali-v${LATEST_VER}"
+[ -x "$EXTRACTED/install.sh" ] || { log_error "Extracted archive missing executable install.sh at $EXTRACTED"; exit 1; }
 rm -rf "$TARGET_DIR"
-tar -xzf "$TMP_DL/$ARCHIVE" -C "$DEST_BASE"
-[ -x "$TARGET_DIR/install.sh" ] || { log_error "Extracted archive missing executable install.sh at $TARGET_DIR"; exit 1; }
+mv "$EXTRACTED" "$TARGET_DIR"
+rm -rf "$STAGE_DIR"
 log_success "Verified and extracted macKali v${LATEST_VER} to $TARGET_DIR"
 
 if [ "$APPLY_INSTALL" = true ]; then

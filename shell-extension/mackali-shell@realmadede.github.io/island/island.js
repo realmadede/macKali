@@ -4,17 +4,55 @@
 // Activities register with the island and say when they are active. The island shows the
 // highest-priority active one in the pill ("compact" view); clicking opens its "expanded"
 // view in a card below the pill. Short-lived events (volume, VPN change) use flash().
+import Cairo from 'gi://cairo';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const MORPH_MS = 280;
-const IDLE_WIDTH = 120;
+const MORPH_MS = 240;
+const IDLE_WIDTH = 104;
+const COMPACT_MIN_WIDTH = 72;
 const PILL_HEIGHT = 20;
+const EAR_SIZE = 16;
+const HOVER_OPEN_MS = 140;
 const HOVER_POLL_MS = 120;
 const LEAVE_CLOSE_MS = 350;
+
+// Concave MacBook-notch corner fillet joining the expanded island smoothly to the screen top edge
+function makeNotchEar(side) {
+    const ear = new St.DrawingArea({
+        width: EAR_SIZE,
+        height: EAR_SIZE,
+        y_align: Clutter.ActorAlign.START,
+    });
+    ear.connect('repaint', area => {
+        const cr = area.get_context();
+        const [w, h] = area.get_surface_size();
+        cr.setOperator(Cairo.Operator.CLEAR);
+        cr.paint();
+        cr.setOperator(Cairo.Operator.OVER);
+        cr.setSourceRGB(0, 0, 0);
+        if (side === 'left') {
+            cr.moveTo(w, 0);
+            cr.lineTo(w, h);
+            cr.arcNegative(0, h, w, 0, -Math.PI / 2);
+            cr.closePath();
+        } else {
+            cr.moveTo(0, 0);
+            cr.lineTo(w, 0);
+            cr.arcNegative(w, h, w, -Math.PI / 2, -Math.PI);
+            cr.lineTo(0, h);
+            cr.closePath();
+        }
+        cr.fill();
+        cr.$dispose();
+    });
+    return ear;
+}
 
 export class Island {
     constructor(settings) {
@@ -40,9 +78,34 @@ export class Island {
         });
         this.pill.set_child(this._slot);
         this.pill.set_height(PILL_HEIGHT);
-        this.pill.connect('clicked', () => this.toggleExpanded());
+        this.pill.connect('clicked', () => {
+            this._cancelHoverOpen();
+            if (this._card) {
+                this._suppressHoverUntilLeave = true;
+                this.closeCard();
+            } else {
+                this._openCard(null);
+            }
+        });
+        this.pill.connect('enter-event', () => {
+            if (!this._card && !this._suppressHoverUntilLeave && this.pill.reactive)
+                this._scheduleHoverOpen();
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this.pill.connect('leave-event', () => {
+            this._cancelHoverOpen();
+            this._suppressHoverUntilLeave = false;
+            return Clutter.EVENT_PROPAGATE;
+        });
 
+        this._destroyed = false;
         this._card = null;
+        this._cardWrap = null;
+        this._grab = null;
+        this._openScaleX = 0.35;
+        this._openScaleY = 0.15;
+        this._hoverOpenId = 0;
+        this._suppressHoverUntilLeave = false;
         this._hoverWatchId = 0;
         this._leftAt = 0;
         this._pointerEnteredCard = false;
@@ -151,9 +214,19 @@ export class Island {
             }
         }
         const idleVisible = this._settings.get_boolean('island-idle-pill');
-        this.pill.visible = Boolean(next) || idleVisible;
-        this.pill.reactive = Boolean(next?.expanded || this._homeSections().length ||
+        const hasContent = Boolean(next?.expanded || this._homeSections().length ||
             this._activities.some(a => a.enabled && a.tab));
+        const showPill = Boolean(next) || idleVisible;
+        // When "Show when idle" is off and nothing is active, keep an invisible hover hot-zone
+        // in the centre of the menu bar so moving the pointer there still opens the notch down.
+        this.pill.visible = showPill || hasContent;
+        if (showPill)
+            this.pill.remove_style_class_name('mackali-island-ghost');
+        else
+            this.pill.add_style_class_name('mackali-island-ghost');
+        if (!this._cardWrap)
+            this.pill.opacity = 255;
+        this.pill.reactive = hasContent;
 
         const second = this._secondary;
         if (second) {
@@ -170,24 +243,27 @@ export class Island {
             this.bubble.visible = true;
             this.bubble.remove_all_transitions();
             this.bubble.ease({
-                opacity: second ? 255 : 0,
+                opacity: second ? (this._cardWrap ? 0 : 255) : 0,
                 scale_x: second ? 1 : 0.4,
                 duration: MORPH_MS,
-                mode: Clutter.AnimationMode.EASE_OUT_BACK,
-                onStopped: () => (this.bubble.visible = Boolean(this._secondary)),
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                onStopped: () => {
+                    if (!this._destroyed && this.bubble)
+                        this.bubble.visible = Boolean(this._secondary);
+                },
             });
         }
         this._morph();
     }
 
-    // Animate the pill smoothly to the natural width of what it now shows (no overshoot shake)
+    // Animate the pill smoothly to the natural width of what it now shows (compact activities stay sleek)
     _morph() {
         const child = this._slot.get_child();
         let target = IDLE_WIDTH;
         if (child) {
             const [, natural] = child.get_preferred_width(-1);
             const themeNode = this.pill.get_theme_node();
-            target = Math.max(IDLE_WIDTH, Math.ceil(natural + themeNode.get_horizontal_padding() + 4));
+            target = Math.max(COMPACT_MIN_WIDTH, Math.ceil(natural + themeNode.get_horizontal_padding() + 4));
         }
         if (target === this._targetWidth)
             return;
@@ -200,7 +276,26 @@ export class Island {
         });
     }
 
+    _scheduleHoverOpen() {
+        if (this._hoverOpenId || this._card)
+            return;
+        this._hoverOpenId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOVER_OPEN_MS, () => {
+            this._hoverOpenId = 0;
+            if (!this._card && !this._suppressHoverUntilLeave && this.pill.hover && this.pill.reactive)
+                this._openCard(null);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _cancelHoverOpen() {
+        if (this._hoverOpenId) {
+            GLib.source_remove(this._hoverOpenId);
+            this._hoverOpenId = 0;
+        }
+    }
+
     toggleExpanded() {
+        this._cancelHoverOpen();
         if (this._card) {
             this.closeCard();
             return;
@@ -220,12 +315,27 @@ export class Island {
         }
     }
 
-    // The Now tab: the pill's activity, or the home sections when nothing is happening
+    // The Now tab: active activity (with Home controls below a compact banner like Recording),
+    // or the home sections when nothing is happening.
     _nowBuilder() {
         const current = this._current;
-        if (current?.expanded)
+        const hasHome = this._homeSections().length > 0;
+        if (current?.expanded) {
+            if (current.showHomeBelow && hasHome) {
+                return () => {
+                    const col = new St.BoxLayout({
+                        orientation: Clutter.Orientation.VERTICAL,
+                        style_class: 'mackali-island-home',
+                    });
+                    col.add_child(current.expanded());
+                    col.add_child(new St.Widget({style_class: 'mackali-island-separator'}));
+                    col.add_child(this._homeCard());
+                    return col;
+                };
+            }
             return () => current.expanded();
-        if (this._homeSections().length)
+        }
+        if (hasHome)
             return () => this._homeCard();
         return null;
     }
@@ -242,13 +352,40 @@ export class Island {
         return tabs;
     }
 
+    acquireKeyboard(widget) {
+        if (!this._cardWrap)
+            return;
+        if (!this._grab) {
+            try {
+                this._grab = Main.pushModal(this._cardWrap, {actionMode: Shell.ActionMode.POPUP});
+            } catch {
+                this._grab = null;
+            }
+        }
+        widget?.grab_key_focus?.();
+    }
+
+    releaseKeyboard() {
+        if (this._grab) {
+            try {
+                Main.popModal(this._grab);
+            } catch {}
+            this._grab = null;
+        }
+    }
+
     _showTab(id) {
+        this.releaseKeyboard();
         const tab = this._tabList.find(t => t.id === id) ?? this._tabList[0];
         if (tab.id === 'now')
             tab.build = this._nowBuilder() ?? tab.build;
         this._activeTab?.close();
         this._activeTab = tab;
         const view = tab.build();
+        if (!view) {
+            this.closeCard();
+            return;
+        }
         // Tabs fill the card's width (the card has a fixed width so it does not jump between tabs)
         view.x_expand = true;
         view.x_align = Clutter.ActorAlign.FILL;
@@ -259,25 +396,44 @@ export class Island {
             this._lastTab = tab.id;
     }
 
+    _targetMonitor() {
+        const mode = this._settings.get_string('island-monitor') || 'primary';
+        if (mode === 'active')
+            return Main.layoutManager.currentMonitor ?? Main.layoutManager.primaryMonitor;
+        return Main.layoutManager.primaryMonitor;
+    }
+
     _openCard(id) {
+        const monitor = this._targetMonitor();
+        if (!monitor)
+            return;
         this._tabList = this._tabs();
         if (this._tabList.length === 0)
             return;
+
+        const panelHeight = Math.round(Main.panel.height || 24);
         this._card = new St.BoxLayout({
             style_class: 'mackali-island-card',
             orientation: Clutter.Orientation.VERTICAL,
             reactive: true,
-            opacity: 0,
         });
+        // Reserve clean headroom matching the top menu bar so tabs sit neatly below the bar line
+        this._card.set_style(`padding-top: ${Math.max(10, panelHeight + 4)}px;`);
+
         this._tabButtons = new Map();
         if (this._tabList.length > 1) {
             this._card.add_style_class_name('mackali-island-card-wide');
-            const bar = new St.BoxLayout({style_class: 'mackali-island-tabs', x_align: Clutter.ActorAlign.CENTER});
+            const bar = new St.BoxLayout({
+                style_class: 'mackali-island-tabs',
+                x_expand: true,
+                x_align: Clutter.ActorAlign.FILL,
+            });
             for (const t of this._tabList) {
                 const b = new St.Button({
                     style_class: 'mackali-island-tab',
-                    child: new St.Icon({icon_name: t.icon, icon_size: 16}),
+                    child: new St.Icon({icon_name: t.icon, icon_size: 16, x_align: Clutter.ActorAlign.CENTER}),
                     accessible_name: t.title,
+                    x_expand: true,
                     can_focus: true,
                 });
                 b.connect('clicked', () => this._showTab(t.id));
@@ -290,33 +446,43 @@ export class Island {
         this._card.add_child(this._tabBody);
         const fallback = this._tabList.some(t => t.id === 'now') ? 'now' : this._lastTab;
         this._showTab(id ?? fallback);
-        Main.layoutManager.addTopChrome(this._card);
 
-        // Grow out of the pill (or cleanly below the top panel when island-idle-pill is off)
-        const [, natW] = this._card.get_preferred_width(-1);
-        const monitor = Main.layoutManager.primaryMonitor;
+        // Wrap with concave top-left & top-right MacBook notch fillets flush against y = monitor.y
+        this._cardWrap = new St.BoxLayout({
+            style_class: 'mackali-island-notch-wrap',
+            reactive: false,
+            opacity: 0,
+        });
+        this._cardWrap.add_child(makeNotchEar('left'));
+        this._cardWrap.add_child(this._card);
+        this._cardWrap.add_child(makeNotchEar('right'));
+        Main.layoutManager.addTopChrome(this._cardWrap);
+
+        const [, natW] = this._cardWrap.get_preferred_width(-1);
+        const [, natH] = this._cardWrap.get_preferred_height(natW);
         const x = Math.round(monitor.x + (monitor.width - natW) / 2);
-        let y;
-        let startScaleX;
-        if (this.pill.visible && this.pill.height > 0 && this.pill.width > 0) {
-            const [, py] = this.pill.get_transformed_position();
-            y = Math.round(py + this.pill.height + 6);
-            startScaleX = Math.min(1, this.pill.width / Math.max(natW, 1));
-        } else {
-            const panelHeight = Main.panel.height || 24;
-            y = Math.round(monitor.y + panelHeight + 6);
-            startScaleX = 0.45;
-        }
-        this._card.set_position(x, y);
-        this._card.set_pivot_point(0.5, 0);
-        this._card.scale_x = startScaleX;
-        this._card.scale_y = 0.3;
-        this._card.ease({
+        const y = monitor.y;
+
+        const pillW = (this.pill.visible && this.pill.width > 0) ? this.pill.width : IDLE_WIDTH;
+        this._openScaleX = Math.max(0.22, Math.min(1, pillW / Math.max(natW, 1)));
+        this._openScaleY = Math.max(0.12, Math.min(0.5, panelHeight / Math.max(natH, 80)));
+
+        // Hide the compact pill seamlessly while the notch stretches down from the top edge
+        this.pill.remove_transition('opacity');
+        this.pill.opacity = 0;
+        if (this.bubble.visible)
+            this.bubble.opacity = 0;
+
+        this._cardWrap.set_position(x, y);
+        this._cardWrap.set_pivot_point(0.5, 0);
+        this._cardWrap.scale_x = this._openScaleX;
+        this._cardWrap.scale_y = this._openScaleY;
+        this._cardWrap.ease({
             opacity: 255,
             scale_x: 1,
             scale_y: 1,
             duration: MORPH_MS,
-            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
 
         // Close on a click elsewhere or Escape
@@ -334,16 +500,18 @@ export class Island {
             return Clutter.EVENT_PROPAGATE;
         });
 
-        // Also close once the pointer leaves the pill and card (with a short grace period so
-        // crossing the gap from the pill into the card never dismisses it).
+        // Close once the pointer leaves the notch (paused while typing inside an entry like Calendar reminders)
         this._leftAt = 0;
         this._pointerEnteredCard = this._pointerInZone();
         this._hoverWatchId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOVER_POLL_MS, () => {
-            if (!this._card) {
+            if (!this._cardWrap) {
                 this._hoverWatchId = 0;
                 return GLib.SOURCE_REMOVE;
             }
-            if (this._pointerInZone()) {
+            const focus = global.stage.get_key_focus();
+            const typingInside = Boolean(this._grab) || (focus && this._card?.contains(focus) &&
+                (focus instanceof St.Entry || focus instanceof Clutter.Text));
+            if (typingInside || this._pointerInZone()) {
                 this._pointerEnteredCard = true;
                 this._leftAt = 0;
                 return GLib.SOURCE_CONTINUE;
@@ -366,27 +534,21 @@ export class Island {
 
     _pointerInZone() {
         const [px, py] = global.get_pointer();
-        const inActor = (actor, pad = 10) => {
+        const inActor = (actor, pad = 12) => {
             if (!actor || !actor.visible)
                 return false;
             const [ax, ay] = actor.get_transformed_position();
             const [aw, ah] = actor.get_transformed_size();
             return px >= ax - pad && px <= ax + aw + pad && py >= ay - pad && py <= ay + ah + pad;
         };
-        if (inActor(this.pill, 8) || inActor(this.bubble, 8) || inActor(this._card, 12))
-            return true;
-        // Vertical bridge between the pill and the card below it
-        if (this._card) {
-            const [cx, cy] = this._card.get_transformed_position();
-            const [cw] = this._card.get_transformed_size();
-            const [, py0] = this.pill.get_transformed_position();
-            if (px >= cx - 12 && px <= cx + cw + 12 && py >= py0 && py <= cy + 12)
-                return true;
-        }
-        return false;
+        return inActor(this._card, 14) || inActor(this.pill, 8) || inActor(this.bubble, 8);
     }
 
-    closeCard() {
+    closeCard(immediate = false) {
+        this._cancelHoverOpen();
+        if (!immediate && this.pill?.hover)
+            this._suppressHoverUntilLeave = true;
+        this.releaseKeyboard();
         this._activeTab?.close();
         this._activeTab = null;
         if (this._hoverWatchId) {
@@ -399,21 +561,47 @@ export class Island {
             global.stage.disconnect(this._stageId);
             this._stageId = 0;
         }
-        const card = this._card;
+        const wrap = this._cardWrap;
+        this._cardWrap = null;
         this._card = null;
-        if (!card)
+        if (!wrap) {
+            if (!this._destroyed) {
+                this.pill.opacity = 255;
+                if (this.bubble.visible)
+                    this.bubble.opacity = 255;
+            }
             return;
-        card.ease({
+        }
+        if (immediate) {
+            wrap.remove_all_transitions();
+            wrap.destroy();
+            if (!this._destroyed) {
+                this.pill.opacity = 255;
+                if (this.bubble.visible)
+                    this.bubble.opacity = 255;
+            }
+            return;
+        }
+        wrap.ease({
             opacity: 0,
-            scale_y: 0.3,
-            duration: 160,
-            mode: Clutter.AnimationMode.EASE_IN_QUAD,
-            onStopped: () => card.destroy(),
+            scale_x: this._openScaleX,
+            scale_y: this._openScaleY,
+            duration: 170,
+            mode: Clutter.AnimationMode.EASE_IN_CUBIC,
+            onStopped: () => {
+                wrap.destroy();
+                if (!this._destroyed && !this._cardWrap) {
+                    this.pill.opacity = 255;
+                    if (this.bubble.visible)
+                        this.bubble.opacity = 255;
+                }
+            },
         });
     }
 
     destroy() {
-        this.closeCard();
+        this._destroyed = true;
+        this.closeCard(true);
         if (this._flashTimer)
             GLib.source_remove(this._flashTimer);
         this._settings.disconnect(this._idleId);

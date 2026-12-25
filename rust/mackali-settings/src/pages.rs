@@ -447,6 +447,45 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
     match mackali {
         Some(s) => {
             bar.add(&switch(s, "show-logo-menu", "Logo menu", None));
+            if s.settings_schema().is_some_and(|sc| sc.has_key("logo-icon-style")) {
+                const LOGO_STYLES: [(&str, &str); 4] = [
+                    ("auto", "Automatic"),
+                    ("kali", "Kali emblem"),
+                    ("distro", "Distribution logo"),
+                    ("terminal", "Terminal"),
+                ];
+                let labels: Vec<&str> = LOGO_STYLES.iter().map(|(_, l)| *l).collect();
+                let logo_row = adw::ComboRow::builder()
+                    .title("Logo icon")
+                    .model(&gtk::StringList::new(&labels))
+                    .build();
+                let cur = s.string("logo-icon-style");
+                if let Some(idx) = LOGO_STYLES.iter().position(|(k, _)| *k == cur.as_str()) {
+                    logo_row.set_selected(idx as u32);
+                }
+                {
+                    let row_c = logo_row.clone();
+                    s.connect_changed(Some("logo-icon-style"), move |st, _| {
+                        let cur = st.string("logo-icon-style");
+                        if let Some(idx) = LOGO_STYLES.iter().position(|(k, _)| *k == cur.as_str()) {
+                            if row_c.selected() != idx as u32 {
+                                row_c.set_selected(idx as u32);
+                            }
+                        }
+                    });
+                }
+                {
+                    let s_c = s.clone();
+                    logo_row.connect_selected_notify(move |r| {
+                        if let Some((key, _)) = LOGO_STYLES.get(r.selected() as usize) {
+                            if s_c.string("logo-icon-style") != *key {
+                                let _ = s_c.set_string("logo-icon-style", key);
+                            }
+                        }
+                    });
+                }
+                bar.add(&logo_row);
+            }
             bar.add(&switch(s, "show-app-menu", "App name", None));
             bar.add(&switch(s, "hide-activities", "Hide Activities", None));
             bar.add(&switch(s, "menu-bar-autohide", "Auto-hide menu bar", None));
@@ -477,10 +516,46 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
     let main = group("Dynamic Island");
     main.add(&switch(s, "island-enabled", "Dynamic Island", None));
     main.add(&switch(s, "island-idle-pill", "Show when idle", None));
+    if s.settings_schema().is_some_and(|sc| sc.has_key("island-monitor")) {
+        const MONS: [(&str, &str); 2] = [("primary", "Primary monitor"), ("active", "Active monitor")];
+        let labels: Vec<&str> = MONS.iter().map(|(_, l)| *l).collect();
+        let mon_row = adw::ComboRow::builder()
+            .title("Expanded card monitor")
+            .model(&gtk::StringList::new(&labels))
+            .build();
+        let cur = s.string("island-monitor");
+        if let Some(idx) = MONS.iter().position(|(k, _)| *k == cur.as_str()) {
+            mon_row.set_selected(idx as u32);
+        }
+        {
+            let row_c = mon_row.clone();
+            s.connect_changed(Some("island-monitor"), move |st, _| {
+                let cur = st.string("island-monitor");
+                if let Some(idx) = MONS.iter().position(|(k, _)| *k == cur.as_str()) {
+                    if row_c.selected() != idx as u32 {
+                        row_c.set_selected(idx as u32);
+                    }
+                }
+            });
+        }
+        {
+            let s_c = s.clone();
+            mon_row.connect_selected_notify(move |r| {
+                if let Some((key, _)) = MONS.get(r.selected() as usize) {
+                    if s_c.string("island-monitor") != *key {
+                        let _ = s_c.set_string("island-monitor", key);
+                    }
+                }
+            });
+        }
+        s.bind("island-enabled", &mon_row, "sensitive").get_only().build();
+        main.add(&mon_row);
+    }
 
     let shows = group("Activities");
-    let rows: [(&str, &str, Option<&str>); 16] = [
+    let rows: [(&str, &str, Option<&str>); 17] = [
         ("island-recording", "Screen recording", None),
+        ("island-audio", "Audio output and mic mute", Some("Quick output switcher and mute controls")),
         ("island-vpn", "VPN and tunnels", None),
         ("island-proxy", "Proxy and proxychains", Some("System proxy or running proxychains")),
         ("island-tmux", "tmux sessions", Some("Active sessions with quick terminal launch")),
@@ -504,6 +579,10 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
     }
 
     let tabs = group("Tabs & Clipboard");
+    let notes_row = switch(s, "island-notes", "Quick notes", None);
+    s.bind("island-enabled", &notes_row, "sensitive").get_only().build();
+    tabs.add(&notes_row);
+
     let sys_row = switch(s, "island-system", "System monitor", None);
     s.bind("island-enabled", &sys_row, "sensitive").get_only().build();
     tabs.add(&sys_row);
@@ -575,6 +654,42 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     }
     s.bind("widgets-enabled", &align_row, "sensitive").get_only().build();
     main.add(&align_row);
+
+    if s.settings_schema().is_some_and(|sc| sc.has_key("widgets-monitor")) {
+        const WMONS: [(&str, &str); 2] = [("primary", "Primary monitor"), ("all", "All monitors")];
+        let labels: Vec<&str> = WMONS.iter().map(|(_, l)| *l).collect();
+        let wmon_row = adw::ComboRow::builder()
+            .title("Display on")
+            .model(&gtk::StringList::new(&labels))
+            .build();
+        let cur = s.string("widgets-monitor");
+        if let Some(idx) = WMONS.iter().position(|(k, _)| *k == cur.as_str()) {
+            wmon_row.set_selected(idx as u32);
+        }
+        {
+            let row_c = wmon_row.clone();
+            s.connect_changed(Some("widgets-monitor"), move |st, _| {
+                let cur = st.string("widgets-monitor");
+                if let Some(idx) = WMONS.iter().position(|(k, _)| *k == cur.as_str()) {
+                    if row_c.selected() != idx as u32 {
+                        row_c.set_selected(idx as u32);
+                    }
+                }
+            });
+        }
+        {
+            let s_c = s.clone();
+            wmon_row.connect_selected_notify(move |r| {
+                if let Some((key, _)) = WMONS.get(r.selected() as usize) {
+                    if s_c.string("widgets-monitor") != *key {
+                        let _ = s_c.set_string("widgets-monitor", key);
+                    }
+                }
+            });
+        }
+        s.bind("widgets-enabled", &wmon_row, "sensitive").get_only().build();
+        main.add(&wmon_row);
+    }
 
     let lock_row = switch(s, "widgets-locked", "Lock positions", None);
     s.bind("widgets-enabled", &lock_row, "sensitive").get_only().build();
@@ -865,10 +980,16 @@ fn fonts_and_sounds() -> Page {
         {
             let iface = iface.clone();
             let wm = wm.clone();
+            let reverting = std::rc::Rc::new(std::cell::Cell::new(false));
             preset.connect_selected_notify(move |row| {
+                if reverting.get() {
+                    return;
+                }
                 let want_apple = row.selected() == 0;
                 if want_apple && !has_sf {
+                    reverting.set(true);
                     row.set_selected(1);
+                    reverting.set(false);
                     return;
                 }
                 desktop::apply_font_preset(&iface, wm.as_ref(), want_apple);
@@ -1072,6 +1193,15 @@ fn login_screen() -> Page {
         let sync_btn_c = sync_btn.clone();
         bg.connect_changed(Some("picture-uri-dark"), move |_, _| {
             update_gdm_sync_row(&sync_row_c, &sync_btn_c, desktop::gdm_theme_installed(), can_run);
+        });
+        let sync_row_c2 = sync_row.clone();
+        let sync_btn_c2 = sync_btn.clone();
+        bg.connect_changed(Some("picture-uri"), move |_, _| {
+            update_gdm_sync_row(&sync_row_c2, &sync_btn_c2, desktop::gdm_theme_installed(), can_run);
+        });
+        // Keep the GSettings object alive as long as sync_row is alive so callbacks fire
+        sync_row.connect_destroy(move |_| {
+            let _keep_alive = &bg;
         });
     }
 

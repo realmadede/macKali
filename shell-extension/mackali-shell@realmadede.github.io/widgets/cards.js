@@ -313,6 +313,10 @@ export class GlassWidgetCard {
     _onPress(event) {
         if (event.get_button() !== 1 || this._isLocked?.())
             return Clutter.EVENT_PROPAGATE;
+        if (this._stageGrabId) {
+            global.stage.disconnect(this._stageGrabId);
+            this._stageGrabId = 0;
+        }
         const [px, py] = event.get_coords();
         const nowUs = GLib.get_monotonic_time();
         this.actor.remove_transition('x');
@@ -329,8 +333,12 @@ export class GlassWidgetCard {
         this.actor.opacity = 238;
         this._onDragStart?.(this.id);
         this._stageGrabId = global.stage.connect('captured-event', (_stage, ev) => {
+            if (!this._dragging || Main.overview.visible || Main.sessionMode.isLocked) {
+                this._finishDrag();
+                return Clutter.EVENT_PROPAGATE;
+            }
             const type = ev.type();
-            if (type === Clutter.EventType.MOTION && this._dragging) {
+            if (type === Clutter.EventType.MOTION) {
                 const [mx, my] = ev.get_coords();
                 const monitor = Main.layoutManager.primaryMonitor;
                 const minY = (monitor?.y ?? 0) + (Main.panel.height || 24) + 8;
@@ -350,7 +358,7 @@ export class GlassWidgetCard {
                 this.setPosition(nx, ny, false);
                 return Clutter.EVENT_STOP;
             }
-            if (type === Clutter.EventType.BUTTON_RELEASE && this._dragging) {
+            if (type === Clutter.EventType.BUTTON_RELEASE && ev.get_button() === 1) {
                 this._finishDrag();
                 return Clutter.EVENT_STOP;
             }

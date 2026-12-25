@@ -241,24 +241,20 @@ do_install() {
     return 0
   fi
 
-  local prev_default current_default prev_menubar prev_headerbar prev_variant
-  prev_default="$(read_state_key prev_default)"
-  if [ -z "$prev_default" ]; then
+  local prev_default="" current_default="" prev_menubar="" prev_headerbar="" prev_variant=""
+  if [ -f "$STATE_FILE" ]; then
+    # Re-install (e.g. mode switch or --update): keep original pre-macKali baseline values
+    prev_default="$(read_state_key prev_default)"
+    prev_menubar="$(read_state_key prev_menubar)"
+    prev_headerbar="$(read_state_key prev_headerbar)"
+    prev_variant="$(read_state_key prev_variant)"
+  else
     current_default="$(dconf read "${PROFILES_PATH}default" 2>/dev/null | tr -d "'" || true)"
     if [ -n "$current_default" ] && [ "$current_default" != "$PROFILE_UUID" ]; then
       prev_default="$current_default"
     fi
-  fi
-  prev_menubar="$(read_state_key prev_menubar)"
-  if [ -z "$prev_menubar" ]; then
     prev_menubar="$(dconf read "${LEGACY_SETTINGS_PATH}default-show-menubar" 2>/dev/null || true)"
-  fi
-  prev_headerbar="$(read_state_key prev_headerbar)"
-  if [ -z "$prev_headerbar" ]; then
     prev_headerbar="$(dconf read "${LEGACY_SETTINGS_PATH}headerbar" 2>/dev/null || true)"
-  fi
-  prev_variant="$(read_state_key prev_variant)"
-  if [ -z "$prev_variant" ]; then
     prev_variant="$(dconf read "${LEGACY_SETTINGS_PATH}theme-variant" 2>/dev/null || true)"
   fi
 

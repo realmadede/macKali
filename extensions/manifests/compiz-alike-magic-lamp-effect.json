@@ -33,7 +33,7 @@
   "ego_pk": 3740,
   "ego_version": 25,
   "ego_download_tag": 76122,
-  "dconf_path": "/org/gnome/shell/extensions/com/github/hermes83/compiz-alike-magic-lamp-effect/",
+  "dconf_path": "/org/gnome/shell/extensions/ncom/github/hermes83/compiz-alike-magic-lamp-effect/",
   "min_gnome_version": "45",
   "tested_gnome_versions": [
     "50"

@@ -64,11 +64,18 @@ export class DesktopWidgets {
             settings.connect('changed::widgets-gravity-strength', () => this._onGravityStrengthChanged()),
             settings.connect('changed::widgets-gravity-angle', () => this._onGravityAngleChanged()),
             settings.connect('changed::widgets-world-cities', () => {
-                this._widgets.get('world-clocks')?.reloadCities?.();
+                for (const w of this._widgets.values())
+                    w.reloadCities?.();
             }),
         ];
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
+            if (this._settings.get_string('widgets-monitor') === 'all') {
+                this._rebuild();
+                this._scheduleWallpaperRefresh();
+                return;
+            }
+            this._scheduleWallpaperRefresh();
             if (this._isGravity())
                 this._wakePhysics();
             else
@@ -174,16 +181,26 @@ export class DesktopWidgets {
         }
     }
 
-    _getPrimaryBackgroundActor() {
-        const idx = Main.layoutManager.primaryIndex ?? 0;
-        const mgr = Main.layoutManager._bgManagers?.[idx];
+    _targetMonitorIndices() {
+        const mode = this._settings.get_string('widgets-monitor') || 'primary';
+        const monitors = Main.layoutManager.monitors ?? [];
+        if (mode === 'all' && monitors.length > 0)
+            return monitors.map((_, i) => i);
+        const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
+        return [primaryIdx];
+    }
+
+    _getBackgroundActor(idx = null) {
+        const mIdx = idx ?? Main.layoutManager.primaryIndex ?? 0;
+        const mgr = Main.layoutManager._bgManagers?.[mIdx];
         return mgr?.backgroundActor ?? null;
     }
 
     _scheduleWallpaperRefresh() {
         if (this._wpTimer)
             GLib.source_remove(this._wpTimer);
-        this._wpTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 450, () => {
+        // GNOME Shell's wallpaper crossfade lasts 1000ms (FADE_ANIMATION_TIME)
+        this._wpTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 1050, () => {
             this._wpTimer = 0;
             for (const w of this._widgets.values())
                 w.refreshWallpaper?.();
@@ -191,9 +208,10 @@ export class DesktopWidgets {
         });
     }
 
-    _defaultPositions() {
-        const m = Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
-        const topY = m.y + (Main.panel.height || 24) + 28;
+    _defaultPositions(monitor = null) {
+        const m = monitor ?? Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
+        const isPrimary = !monitor || monitor === Main.layoutManager.primaryMonitor;
+        const topY = m.y + (isPrimary ? (Main.panel.height || 24) : 0) + 28;
         const margin = Math.min(40, Math.max(20, Math.round(m.width * 0.025)));
         const row2Y = topY + WIDE_H + WIDGET_GAP;
         const align = this._settings.get_string('widgets-alignment') || 'right';
@@ -336,33 +354,42 @@ export class DesktopWidgets {
         this._bodies.clear();
         this._layer.destroy_all_children();
 
-        const commonOpts = {
-            settings: this._settings,
-            weatherService: this._weatherService,
-            isLocked: () => this._settings.get_boolean('widgets-locked'),
-            isGravity: () => this._isGravity(),
-            onDragStart: id => this._onCardDragStart(id),
-            onMoved: (id, x, y, vx, vy) => this._onCardMoved(id, x, y, vx, vy),
-            getBackgroundActor: () => this._getPrimaryBackgroundActor(),
-        };
+        const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
+        const indices = this._targetMonitorIndices();
 
-        const spec = [
-            ['widget-world-clocks', 'world-clocks', () => new WorldClocksWidget(commonOpts)],
-            ['widget-weather', 'weather', () => new WeatherWidget(commonOpts)],
-            ['widget-sun', 'sun', () => new SunWidget(commonOpts)],
-            ['widget-clock', 'clock', () => new AnalogClockWidget(commonOpts)],
-            ['widget-calendar', 'calendar', () => new CalendarWidget(commonOpts)],
-        ];
+        for (const monIdx of indices) {
+            const commonOpts = {
+                settings: this._settings,
+                weatherService: this._weatherService,
+                isLocked: () => this._settings.get_boolean('widgets-locked'),
+                isGravity: () => this._isGravity(),
+                onDragStart: keyId => this._onCardDragStart(keyId),
+                onMoved: (keyId, x, y, vx, vy) => this._onCardMoved(keyId, x, y, vx, vy),
+                getBackgroundActor: () => this._getBackgroundActor(monIdx),
+            };
 
-        for (const [key, id, factory] of spec) {
-            if (!this._settings.get_boolean(key))
-                continue;
-            try {
-                const card = factory();
-                this._widgets.set(id, card);
-                this._layer.add_child(card.actor);
-            } catch (e) {
-                console.error(`macKali widgets: failed to build ${id}: ${e.message}`);
+            const spec = [
+                ['widget-world-clocks', 'world-clocks', opts => new WorldClocksWidget(opts)],
+                ['widget-weather', 'weather', opts => new WeatherWidget(opts)],
+                ['widget-sun', 'sun', opts => new SunWidget(opts)],
+                ['widget-clock', 'clock', opts => new AnalogClockWidget(opts)],
+                ['widget-calendar', 'calendar', opts => new CalendarWidget(opts)],
+            ];
+
+            for (const [key, baseId, factory] of spec) {
+                if (!this._settings.get_boolean(key))
+                    continue;
+                const mapId = monIdx === primaryIdx ? baseId : `${monIdx}:${baseId}`;
+                try {
+                    const card = factory({...commonOpts, onDragStart: () => this._onCardDragStart(mapId),
+                        onMoved: (_id, x, y, vx, vy) => this._onCardMoved(mapId, x, y, vx, vy)});
+                    card._baseId = baseId;
+                    card._monitorIdx = monIdx;
+                    this._widgets.set(mapId, card);
+                    this._layer.add_child(card.actor);
+                } catch (e) {
+                    console.error(`macKali widgets: failed to build ${mapId}: ${e.message}`);
+                }
             }
         }
         this._layoutAll(false);
@@ -372,14 +399,21 @@ export class DesktopWidgets {
         }
     }
 
-    _layoutAll(animate = false) {
-        const defaults = this._defaultPositions();
-        const saved = this._savedPositions();
-        const m = Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
-        const minY = m.y + (Main.panel.height || 24) + 8;
+    _monitorForCard(card) {
+        const monitors = Main.layoutManager.monitors ?? [];
+        return monitors[card._monitorIdx] ?? Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
+    }
 
-        for (const [id, card] of this._widgets) {
-            const pair = Array.isArray(saved[id]) && saved[id].length === 2 ? saved[id] : defaults[id];
+    _layoutAll(animate = false) {
+        const saved = this._savedPositions();
+        const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
+
+        for (const [mapId, card] of this._widgets) {
+            const m = this._monitorForCard(card);
+            const defaults = this._defaultPositions(m);
+            const baseId = card._baseId ?? mapId;
+            const minY = m.y + (card._monitorIdx === primaryIdx ? (Main.panel.height || 24) : 0) + 8;
+            const pair = Array.isArray(saved[mapId]) && saved[mapId].length === 2 ? saved[mapId] : defaults[baseId];
             if (!pair)
                 continue;
             const x = Math.max(m.x + 8, Math.min(m.x + m.width - card.width - 8, Number(pair[0]) || 0));
@@ -476,11 +510,6 @@ export class DesktopWidgets {
         const dt = Math.min(0.032, Math.max(0.004, (nowUs - this._lastPhysUs) / 1e6));
         this._lastPhysUs = nowUs;
 
-        const m = Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
-        const minX = m.x + 8;
-        const maxXEdge = m.x + m.width - 8;
-        const minY = m.y + (Main.panel.height || 24) + 8;
-        const floorY = m.y + m.height - DOCK_RESERVE;
         const g = BASE_GRAVITY * this._gravityStrength();
         const [ux, uy] = this._gravityUnit();
         const gx = ux * g;
@@ -509,6 +538,8 @@ export class DesktopWidgets {
             const a = list[i];
             for (let j = i + 1; j < list.length; j++) {
                 const b = list[j];
+                if (a.card._monitorIdx !== b.card._monitorIdx)
+                    continue;
                 const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
                 const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
                 if (ox <= 0 || oy <= 0)
@@ -554,6 +585,8 @@ export class DesktopWidgets {
                 const a = list[i];
                 for (let j = i + 1; j < list.length; j++) {
                     const b = list[j];
+                    if (a.card._monitorIdx !== b.card._monitorIdx)
+                        continue;
                     const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
                     const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
                     if (ox <= 0 || oy <= 0)
@@ -577,12 +610,18 @@ export class DesktopWidgets {
                 }
             }
 
-            // Screen walls & dock floor (apply wall friction whichever edge is currently "down")
+            // Screen walls & dock floor (per body's own monitor)
+            const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
             for (const b of list) {
                 if (b.dragging)
                     continue;
-                if (b.x < minX) {
-                    b.x = minX;
+                const bm = this._monitorForCard(b.card);
+                const bMinX = bm.x + 8;
+                const bMaxX = bm.x + bm.width - 8;
+                const bMinY = bm.y + (b.card._monitorIdx === primaryIdx ? (Main.panel.height || 24) : 0) + 8;
+                const bFloorY = bm.y + bm.height - (b.card._monitorIdx === primaryIdx ? DOCK_RESERVE : 16);
+                if (b.x < bMinX) {
+                    b.x = bMinX;
                     if (b.vx < 0) {
                         b.vx = Math.abs(b.vx) < 75 ? 0 : -b.vx * RESTITUTION_WALL;
                         if (ux < 0) {
@@ -591,8 +630,8 @@ export class DesktopWidgets {
                                 b.vy = 0;
                         }
                     }
-                } else if (b.x + b.w > maxXEdge) {
-                    b.x = maxXEdge - b.w;
+                } else if (b.x + b.w > bMaxX) {
+                    b.x = bMaxX - b.w;
                     if (b.vx > 0) {
                         b.vx = b.vx < 75 ? 0 : -b.vx * RESTITUTION_WALL;
                         if (ux > 0) {
@@ -602,8 +641,8 @@ export class DesktopWidgets {
                         }
                     }
                 }
-                if (b.y < minY) {
-                    b.y = minY;
+                if (b.y < bMinY) {
+                    b.y = bMinY;
                     if (b.vy < 0) {
                         b.vy = Math.abs(b.vy) < 75 ? 0 : -b.vy * RESTITUTION_WALL;
                         if (uy < 0) {
@@ -612,8 +651,8 @@ export class DesktopWidgets {
                                 b.vx = 0;
                         }
                     }
-                } else if (b.y + b.h > floorY) {
-                    b.y = floorY - b.h;
+                } else if (b.y + b.h > bFloorY) {
+                    b.y = bFloorY - b.h;
                     if (b.vy > 0) {
                         b.vy = b.vy < 75 ? 0 : -b.vy * RESTITUTION_WALL;
                         if (uy > 0) {

@@ -222,8 +222,9 @@ is_version_newer() {
     return 1
   fi
   if has_cmd python3; then
-    python3 -c "
+    python3 -I - "$cur" "$lat" <<'PYEOF' >/dev/null 2>&1
 import sys
+
 def parse_ver(v):
     v = v.lstrip('v').strip()
     parts = v.split('-', 1)
@@ -231,10 +232,10 @@ def parse_ver(v):
     is_prerelease = len(parts) > 1
     return (nums, 0 if is_prerelease else 1, parts[1] if is_prerelease else '')
 
-cur = parse_ver('$cur')
-lat = parse_ver('$lat')
+cur = parse_ver(sys.argv[1])
+lat = parse_ver(sys.argv[2])
 sys.exit(0 if cur < lat else 1)
-" >/dev/null 2>&1
+PYEOF
     return $?
   else
     [ "$cur" != "$lat" ] && return 0 || return 1
@@ -252,6 +253,10 @@ check_for_updates() {
   local mode="${2:-notify}"
   local repo="${3:-realmadede/macKali}"
   local mock_tag="${4:-${MOCK_LATEST_RELEASE:-}}"
+
+  if ! [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+    repo="realmadede/macKali"
+  fi
 
   local current_ver
   current_ver="$(get_mackali_version "${REPO_ROOT:-}")"
@@ -276,6 +281,9 @@ check_for_updates() {
   fi
 
   local clean_latest="${latest_tag#v}"
+  if [ -n "$clean_latest" ] && ! [[ "$clean_latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+    clean_latest=""
+  fi
 
   if [ -z "$clean_latest" ]; then
     if [ "$mode" = "check" ]; then

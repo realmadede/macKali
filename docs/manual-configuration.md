@@ -197,8 +197,8 @@ If Dash to Dock is already installed, configure the centered macOS dock layout w
 # 1. Backup existing dock configuration
 dconf dump /org/gnome/shell/extensions/dash-to-dock/ > ~/dash-to-dock-backup.dconf
 
-# 2. Apply macKali macOS dock profile
-dconf load /org/gnome/shell/extensions/dash-to-dock/ < config/dock/dash-to-dock.dconf
+# 2. Apply macKali macOS dock profile (template includes its own dconf path header)
+dconf load / < config/dock/dash-to-dock.dconf
 
 # 3. Verify favorite applications remain untouched
 gsettings get org.gnome.shell favorite-apps

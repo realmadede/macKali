@@ -95,7 +95,7 @@ Kali Linux is a rolling distribution. When GNOME Shell updates (e.g., from GNOME
 1. Check the extension manifest in `extensions/manifests/` for supported versions.
 2. If using GNOME Extensions CLI, check status with:
    ```bash
-   gnome-extensions list --status
+   gnome-extensions list --details
    ```
 3. Never force `disable-extension-version-validation` unless testing in a development environment.
 
@@ -139,7 +139,7 @@ If an experimental extension or Wayland compositor issue locks the graphical int
 3. **Disable Extensions Safely**:
    - To disable **only macKali-managed extensions** (preserving your personal extensions):
      ```bash
-     for ext in dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
+     for ext in mackali-shell@realmadede.github.io glidedock@bquangthien25.github.io macos-control-center@keyunge.dev rounded-window-corners@fxgn dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
        gnome-extensions disable "$ext" 2>/dev/null || true
      done
      ```
@@ -156,6 +156,7 @@ If an experimental extension or Wayland compositor issue locks the graphical int
    dconf reset -f /org/gnome/shell/extensions/blur-my-shell/
    dconf reset -f /org/gnome/shell/extensions/desktop-cube/
    dconf reset -f /org/gnome/shell/extensions/com/github/hermes83/
+   dconf reset -f /org/gnome/shell/extensions/ncom/github/hermes83/
    ```
 5. **Switch Back to the Graphical Desktop**:
    Press `Ctrl + Alt + F2` (or `Ctrl + Alt + F1` depending on display manager).
@@ -163,44 +164,91 @@ If an experimental extension or Wayland compositor issue locks the graphical int
 
 ---
 
-## 7. Application-Specific Traffic Lights & Titlebar Setup
+## 7. Diagnosing & Fixing Traffic Lights on Stubborn Apps
 
-While GTK 4, Libadwaita, and GTK 3 applications display circular traffic lights automatically, browsers, Electron suites, and Qt apps require one-time configuration to adopt native system window controls:
+GTK 4 / Libadwaita and GTK 3 CSD apps get circular macOS traffic lights automatically once you **log out, log back in, and reopen the app**. If an app still shows default square/symbolic buttons (or no traffic lights at all), run through this diagnostic checklist first.
 
-### Google Chrome, Chromium & Brave
-1. **Method 1:** Right-click an empty space in the top tab strip (next to the `+` button) and check **"Use system title bar and borders"**.
-2. **Method 2:** Navigate to `Settings` &rarr; `Appearance` and enable **"Use system title bar and borders"**.
-3. Window controls immediately move to the top-left in authentic macOS Red, Yellow, and Green circles.
+### Step 1: Run the 5-Line Diagnostic Check
+Run this in a terminal and compare against the expected output:
 
-### Mozilla Firefox, LibreWolf & Waterfox
-1. Right-click any blank area of the navigation bar or tab strip and select **"Customize Toolbar..."**.
-2. In the bottom-left corner of the window, check the **"Title Bar"** checkbox.
-3. Click **"Done"** to apply. Firefox will now use the native system header with top-left circular controls.
-
-### Visual Studio Code, VSCodium & Cursor
-1. Open Settings (`Ctrl + ,` or File &rarr; Preferences &rarr; Settings).
-2. Search for `window.titleBarStyle` in the search bar.
-3. Change the dropdown setting from `custom` to **`native`**.
-4. Reload or restart the editor to enjoy full native titlebars with traffic lights.
-
-### Electron Applications (Discord, Slack, Obsidian, Spotify)
-- **In-App Option:** In the application's Preferences or Window settings, set the titlebar style to **"Native"**.
-- **Wayland Flag Option:** Start the application with `--enable-features=UseOzonePlatform --ozone-platform=wayland` for native Wayland compositor integration.
-
-### Sandboxed Flatpak & Snap Applications
-Flatpak containers are sandboxed from reading `~/.config/gtk-4.0` by default. Grant read-only access to user themes:
 ```bash
-flatpak override --user --filesystem=xdg-config/gtk-4.0:ro
+echo "Session:  $XDG_CURRENT_DESKTOP ($XDG_SESSION_TYPE)"
+echo "Buttons:  $(gsettings get org.gnome.desktop.wm.preferences button-layout)"
+echo "Theme:    $(gsettings get org.gnome.desktop.interface gtk-theme)"
+echo "Terminal: $(dconf read /org/gnome/terminal/legacy/headerbar)"
+grep -H "MACKALI TRAFFIC LIGHTS" ~/.config/gtk-3.0/gtk.css ~/.config/gtk-4.0/gtk.css 2>/dev/null || echo "CSS: missing"
 ```
-Or grant *Filesystem &rarr; User Configuration* access via the **Flatseal** GUI utility.
 
-### Qt 5 & Qt 6 Applications (Wireshark, VirtualBox)
-- Interior controls (menus, buttons, tabs, tables, packet lists) are themed via Kvantum (`./scripts/providers/qt-provider.sh --install`).
-- Window buttons are placed on the top-left in macOS layout order (`close,minimize,maximize:`).
-- On GNOME Wayland, Qt 6 uses its internal client-side decoration plugin with monochrome icons. If server-side decorations are desired, launch via Xwayland:
+What healthy output looks like on Kali GNOME:
+- **Session:** `GNOME` (or `kali:GNOME`). If it says `XFCE` or `KDE`, you are not in GNOME — see [Section 1](#1-kali-linux-desktop-session).
+- **Buttons:** `'close,minimize,maximize:'` (colon on the right puts buttons on the top-left).
+- **Theme:** `'MacTahoe-Dark'` or `'MacTahoe-Light'` (or `'WhiteSur-Dark'`/`'WhiteSur-Light'`).
+- **Terminal:** `true` (enables GNOME Terminal's integrated macOS headerbar instead of a legacy server-side titlebar).
+- **CSS:** Matches in both `~/.config/gtk-3.0/gtk.css` and `~/.config/gtk-4.0/gtk.css`.
+
+### Step 2: Re-apply & Restart Apps
+If any check above failed (or was missing), re-apply macKali's traffic lights and terminal headerbar:
+
+```bash
+./scripts/appearance.sh --traffic-lights --yes
+./scripts/providers/terminal-provider.sh --install --mode follow
+./scripts/providers/mactahoe-provider.sh --install --firefox
+```
+
+Then **close every open window of the affected app** (for Terminal, close all terminal windows; for Firefox, quit completely with `Ctrl+Q`) and **log out and log back in once**. Already-running GTK/Firefox processes do not reload updated CSS live.
+
+### Step 3: Per-App Fixes (Apps That Draw Their Own Titlebar)
+
+Some apps bypass GNOME's GTK3/GTK4 headerbar and draw custom titlebars or run inside sandboxes:
+
+#### GNOME Terminal vs. QTerminal
+- **GNOME Terminal** only displays GTK3 circular traffic lights when CSD headerbars are enabled (`headerbar=true`, set automatically by `terminal-provider.sh` or **macKali Settings → Appearance → Terminal profile**). Close *all* terminal windows and open a new one so `gnome-terminal-server` reloads CSS.
+- **QTerminal** (Kali Xfce's default terminal) is a Qt application, not GTK. On Kali GNOME, use **GNOME Terminal** (`gnome-terminal`), or see the Qt section below.
+
+#### Mozilla Firefox, Firefox ESR, LibreWolf & Waterfox
+- macKali automatically installs MacTahoe + circular traffic-light CSS into your Firefox profile (`./scripts/providers/mactahoe-provider.sh --install --firefox`) — **restart Firefox completely** (`Ctrl+Q`) for it to load `userChrome.css`.
+- If you prefer the native GNOME headerbar instead: right-click the tab strip → **Customize Toolbar…** → check **Title Bar** (bottom-left) → **Done**.
+
+#### Google Chrome, Chromium & Brave
+1. Right-click an empty spot in the top tab strip (next to `+`) and check **"Use system title bar and borders"** (or go to `Settings → Appearance → Use system title bar and borders`).
+2. Window controls immediately move to the top-left as circular macOS traffic lights.
+
+#### Visual Studio Code, VSCodium & Cursor
+1. Open Settings (`Ctrl + ,`), search for `window.titleBarStyle`.
+2. Change `custom` to **`native`** and restart the editor.
+
+#### Electron Applications (Discord, Slack, Obsidian, Spotify)
+- In the app's **Settings → Appearance / Window**, switch the window frame / titlebar style to **Native**.
+- If running on Wayland, launching with `--enable-features=UseOzonePlatform --ozone-platform=wayland` lets Mutter apply native decorations cleanly.
+
+#### Sandboxed Flatpak & Snap Applications
+Flatpak containers cannot read `~/.config/gtk-3.0` or `~/.config/gtk-4.0` by default. Grant read-only access:
+```bash
+flatpak override --user \
+  --filesystem=xdg-config/gtk-3.0:ro \
+  --filesystem=xdg-config/gtk-4.0:ro \
+  --filesystem=~/.local/share/themes:ro
+```
+*(Or enable those paths in **Flatseal**.)*
+
+#### Qt 5 & Qt 6 Applications (Wireshark, VirtualBox, QTerminal)
+- Theme interior controls with `./scripts/providers/qt-provider.sh --install`.
+- On GNOME Wayland, Qt 6 draws its own monochrome client-side titlebar. To use GNOME's themed server-side titlebar instead, launch via XWayland:
   ```bash
   QT_QPA_PLATFORM=xcb wireshark &
   ```
+
+#### GUI Apps Launched with `sudo` / `pkexec`
+Because macKali is rootless by default, stylesheets live under your user's `~/.config/gtk-*`. Any GUI app started as `root` (e.g., `sudo gparted`, `sudo wireshark`) reads `/root/.config/` and will intentionally keep default Kali controls.
+
+### Step 4: Inspecting Any Other Stubborn GTK App Live
+To see why a specific GTK3 or GTK4 app is overriding macKali's circles (for example, a custom widget class or hardcoded icon), launch it with GNOME's built-in GTK Inspector:
+
+```bash
+GTK_DEBUG=interactive <app-command>
+```
+
+Click the **Pick Widget** crosshair (top-left of the Inspector), click the close/minimize/maximize button, and check the **CSS Nodes** and **CSS** tabs to see which selector is winning over `~/.config/gtk-{3,4}.0/gtk.css`.
 
 ---
 
@@ -226,29 +274,30 @@ macKali runs completely inside virtualized environments. Because it operates ent
    ```bash
    sudo apt update && sudo apt install -y virtualbox-guest-x11
    ```
-3. **Recommended Presets for VMs:**
-   * **Balanced Preset (`./install.sh --preset balanced`):** Default recommendation for modern VMs (4GB+ RAM, 2-4 vCPUs).
-   * **Minimal Preset (`./install.sh --preset minimal`):** Best for low-resource VMs (2-4GB RAM). Delivers the complete macOS dark/light interface, circular traffic lights, and WhiteSur cursors with zero extension overhead.
-   * *Avoid 3D physics effects (`--with-cube` or `--with-wobbly`) inside VirtualBox unless PCI GPU passthrough is enabled.*
+3. **Recommended Options for VMs:**
+   * **Default v2 Profile (`./install.sh --all`):** Recommended for modern VMs (4GB+ RAM, 2-4 vCPUs, 3D acceleration enabled).
+   * **Lightweight / Zero-Extension VM Mode (`./install.sh --all --no-extensions --without apple-assets --no-update-check`):** Best for low-resource VMs (2-4GB RAM). Applies appearance, traffic lights, and cursors with zero GNOME Shell extension overhead.
+   * *Avoid 3D physics effects (`--with cube` or `--with wobbly`) inside VirtualBox unless PCI GPU passthrough is enabled.*
 4. **Theming the VirtualBox Manager App:** If you run the VirtualBox GUI application inside macKali, run `./scripts/providers/qt-provider.sh --install` to style its interior panels with the WhiteSur Qt/Kvantum theme.
 
 ---
 
-## 10. Security Architecture, Integrity Auditing & Stealth Mode
+## 10. Security Architecture, Integrity Auditing & Offline Mode
 
-macKali contains **zero telemetry, zero tracking, zero background daemons, and zero credential scrapers**. It operates rootless in user space. However, on monitored enterprise networks, penetration test jumpboxes, or air-gapped environments, the following 5 behaviors are transparently documented:
+macKali contains **zero telemetry, zero tracking, and zero credential scrapers**, and runs rootless by default. For monitored enterprise networks, penetration test jumpboxes, or air-gapped environments, the following behaviors are transparently documented:
 
-1. **Outbound GitHub Release Check:** By default, `./install.sh` issues an HTTP GET request to `https://api.github.com/repos/realmadede/macKali/releases/latest` with a 2-second timeout to alert you if an update is available.
-   * *Stealth Override:* Pass `--no-update-check` to disable all network calls.
-2. **Environment Configuration (`~/.config/environment.d/`):** When the Kvantum engine and complete theme assets are present, the Qt provider writes `10-mackali-qt.conf` setting `QT_STYLE_OVERRIDE=kvantum` (preserving any existing user-defined `QT_QPA_PLATFORM` or scaling variables). Endpoint Detection & Response (EDR) or auditd tools monitoring `environment.d` will observe this user configuration write.
-3. **User GTK Stylesheet Injection:** Styles are appended to `~/.config/gtk-3.0/gtk.css` and `~/.config/gtk-4.0/gtk.css` between clear marker comments. File Integrity Monitors (FIM) like AIDE or OSSEC will report modified timestamps on these two files.
-4. **D-Bus GSettings Desktop Calls:** Window control order (`close,minimize,maximize:`) and Dash to Dock positions are applied via standard GSettings over the user D-Bus session.
-5. **Nautilus Process Refresh:** When switching themes, macKali may issue `nautilus -q` to refresh GNOME CSS stylesheets immediately without requiring a full logout. Process monitors will log a file manager termination and respawn event.
+1. **Install-Time Network Fetches:** A full online install fetches pinned MacTahoe themes/icons, Apple SF fonts, GlideDock, Control Center, EGO extensions, and (when `cargo` is absent on `x86_64`) SHA-256 verified prebuilt Rust binaries, plus a 2-second GitHub release check (`--no-update-check` skips the release check).
+2. **Weather Widget Outbound Requests:** When Desktop Widgets are active with `widget-weather` enabled, `WeatherService` queries Open-Meteo (and IP geolocation via `ipwho.is` / `get.geojs.io` when no manual city is set) every 20 minutes. Disable in **macKali Settings → Widgets** or run `gsettings set org.gnome.shell.extensions.mackali-shell widget-weather false`.
+3. **User Systemd Daemon (`mackalid.service`):** Runs in user space (`~/.config/systemd/user/mackalid.service`) and only listens to GNOME's `color-scheme` GSettings key to switch Light/Dark themes and CSS imports.
+4. **User GTK Stylesheet & Qt Environment Config:** Styles are appended between clear marker comments in `~/.config/gtk-3.0/gtk.css` and `~/.config/gtk-4.0/gtk.css`; the optional Qt provider writes `~/.config/environment.d/10-mackali-qt.conf`.
+5. **Opt-In Root Providers (`gdm` and `cmd-shortcuts`):** Off by default; only run if explicitly enabled via `--with gdm` / `--with cmd-shortcuts` or toggled in `macKali Settings`.
 
-### Total Stealth / Air-Gapped Installation
+### Offline / Air-Gapped Installation (Zero Network Calls, Zero Extensions)
 For air-gapped or strictly monitored security environments:
 ```bash
-./install.sh --preset minimal --no-update-check
+./install.sh --cursors-only --no-update-check
+# Or offline appearance + traffic lights only (no extensions, no upstream fetches):
+./scripts/appearance.sh --traffic-lights --yes
 ```
 
 ---

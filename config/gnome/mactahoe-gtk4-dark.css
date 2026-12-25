@@ -10,14 +10,14 @@ window.csd:backdrop:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top)
   outline-offset: -1px;
 }
 
-/* Finder-style translucent Files (Nautilus) sidebar & refined row spacing */
-.nautilus-window .sidebar-pane,
+/* Finder-style translucent Files (Nautilus) sidebar without double-stacked alpha */
+.nautilus-window .sidebar-pane {
+  background-color: rgba(34, 35, 40, 0.78);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
 .nautilus-window placessidebar,
 .nautilus-window .navigation-sidebar {
-  background-color: rgba(34, 35, 40, 0.78);
-}
-.nautilus-window .sidebar-pane {
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: transparent;
 }
 .nautilus-window .navigation-sidebar row {
   border-radius: 8px;

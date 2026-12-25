@@ -32,7 +32,12 @@ else
   GDM_DCONF_DIR="/etc/dconf/db/gdm.d"
 fi
 GDM_DCONF_FILE="$GDM_DCONF_DIR/99-mackali-wallpaper"
-GDM_GENERATE_CONFIG="${MACKALI_GDM_GENERATE_CONFIG:-/usr/share/gdm/generate-config}"
+# Only allow overriding GDM_GENERATE_CONFIG in unprivileged sandbox tests (MACKALI_SUDO="")
+if [ -z "${MACKALI_SUDO-sudo}" ] && [ -n "${MACKALI_GDM_GENERATE_CONFIG:-}" ]; then
+  GDM_GENERATE_CONFIG="$MACKALI_GDM_GENERATE_CONFIG"
+else
+  GDM_GENERATE_CONFIG="/usr/share/gdm/generate-config"
+fi
 GDM_BG_FILE="${MACKALI_GDM_BG_FILE:-/usr/share/backgrounds/mackali/login-wallpaper.png}"
 # Kali patches gnome-shell's screenShield.js to hardcode inline style pointing to this path:
 KALI_LOGIN_BG="${MACKALI_KALI_LOGIN_BG:-/usr/share/desktop-base/kali-theme/login/background-blurred}"
@@ -43,8 +48,29 @@ SHELL_THEME_DARK="${MACKALI_GDM_SHELL_DARK:-$DATA_HOME/themes/MacTahoe-Dark/gnom
 SHELL_THEME_LIGHT="${MACKALI_GDM_SHELL_LIGHT:-$DATA_HOME/themes/MacTahoe-Light/gnome-shell}"
 DEFAULT_WALLPAPER="$REPO_ROOT/themes/wallpapers/macOS-macKali-Dark.png"
 WALLPAPER="${MACKALI_GDM_WALLPAPER:-}"
-# The tests set MACKALI_SUDO="" to work on a sandbox file
-SUDO="${MACKALI_SUDO-sudo}"
+# The tests set MACKALI_SUDO="" to work on a sandbox file; restrict elevation to sudo/pkexec
+RAW_SUDO="${MACKALI_SUDO-sudo}"
+case "$RAW_SUDO" in
+  ""|sudo|pkexec) SUDO="$RAW_SUDO" ;;
+  *) log_error "Unsupported MACKALI_SUDO value: $RAW_SUDO"; exit 1 ;;
+esac
+
+run_privileged() {
+  if [ -n "$SUDO" ]; then
+    "$SUDO" "$@"
+  else
+    "$@"
+  fi
+}
+
+GDM_TMP_DIRS=()
+cleanup_gdm_tmp() {
+  local d
+  for d in "${GDM_TMP_DIRS[@]}"; do
+    [ -n "$d" ] && [ -d "$d" ] && rm -rf "$d"
+  done
+}
+trap cleanup_gdm_tmp EXIT INT TERM
 
 ACTION="check"
 DRY_RUN=false
@@ -271,7 +297,8 @@ EOF
   log_info "Built $(du -h "$built" | cut -f1) login theme. Installing it needs administrator rights once."
   local need_backup="0"
   is_mackali_resource "$TARGET" || need_backup="1"
-  $SUDO sh -c '
+  GDM_TMP_DIRS+=("$tmpdir")
+  run_privileged sh -c '
     set -e
     target="$1"; backup="$2"; built="$3"; need_backup="$4"
     apply_dconf="$5"; bg_src="$6"; bg_dst="$7"; dconf_src="$8"; dconf_dst="$9"
@@ -322,7 +349,9 @@ do_revert() {
   if ! is_mackali_resource "$TARGET"; then
     if [ -f "$BACKUP" ] || { [ "$clean_dconf" = "1" ] && [ -f "$GDM_DCONF_FILE" ]; } || { [ "$clean_kali_bg" = "1" ] && [ -L "$KALI_LOGIN_BG" ] && [ "$(readlink "$KALI_LOGIN_BG" 2>/dev/null || true)" = "$GDM_BG_FILE" ]; }; then
       if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would remove stale backup/dconf override (sudo)"; return 0; fi
-      $SUDO sh -c '
+      local extra_etc_dconf=""
+      [ -z "${MACKALI_GDM_DCONF_DIR:-}" ] && extra_etc_dconf="/etc/dconf/db/gdm.d/99-mackali-wallpaper"
+      run_privileged sh -c '
         rm -f "$1"
         if [ "$7" = "1" ] && [ -L "$8" ] && [ "$(readlink "$8" 2>/dev/null || true)" = "$4" ]; then
           rm -f "$8"
@@ -333,14 +362,15 @@ do_revert() {
           fi
         fi
         if [ "$2" = "1" ]; then
-          rm -f "$3" "$4" /etc/dconf/db/gdm.d/99-mackali-wallpaper
+          rm -f "$3" "$4"
+          [ -n "$9" ] && rm -f "$9"
           if [ "$5" = "1" ] && [ -x "$6" ]; then
             "$6" || true
           elif command -v dconf >/dev/null 2>&1; then
             dconf update || true
           fi
         fi
-      ' _ "$BACKUP" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$clean_kali_bg" "$KALI_LOGIN_BG"
+      ' _ "$BACKUP" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$clean_kali_bg" "$KALI_LOGIN_BG" "$extra_etc_dconf"
       log_info "The login screen was already the original; cleaned up macKali login files."
     else
       log_info "The macKali login screen is not installed; nothing to revert."
@@ -352,7 +382,9 @@ do_revert() {
     return 1
   fi
   if [ "$DRY_RUN" = true ]; then log_info "[dry-run] Would restore $BACKUP to $TARGET (sudo)"; return 0; fi
-  $SUDO sh -c '
+  local extra_etc_dconf=""
+  [ -z "${MACKALI_GDM_DCONF_DIR:-}" ] && extra_etc_dconf="/etc/dconf/db/gdm.d/99-mackali-wallpaper"
+  run_privileged sh -c '
     set -e
     install -m 0644 "$1" "$2"
     rm -f "$1"
@@ -365,14 +397,15 @@ do_revert() {
       fi
     fi
     if [ "$3" = "1" ]; then
-      rm -f "$4" "$5" /etc/dconf/db/gdm.d/99-mackali-wallpaper
+      rm -f "$4" "$5"
+      [ -n "${10}" ] && rm -f "${10}"
       if [ "$6" = "1" ] && [ -x "$7" ]; then
         "$7" || true
       elif command -v dconf >/dev/null 2>&1; then
         dconf update || true
       fi
     fi
-  ' _ "$BACKUP" "$TARGET" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$clean_kali_bg" "$KALI_LOGIN_BG"
+  ' _ "$BACKUP" "$TARGET" "$clean_dconf" "$GDM_DCONF_FILE" "$GDM_BG_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$clean_kali_bg" "$KALI_LOGIN_BG" "$extra_etc_dconf"
   log_success "Original login screen restored. It shows the next time the login screen starts."
 }
 

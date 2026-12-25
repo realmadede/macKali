@@ -114,13 +114,15 @@ untrack_path() {
   fi
 }
 
-# Replace a directory only if it is missing or was installed by macKali
+# Replace a directory only if it is missing or was explicitly installed by macKali
 safe_replace_dir() {
   local target="$1"
-  if [ -e "$target" ] && has_cmd jq && [ -f "$MANIFEST_FILE" ] && \
-     [ "$(jq --arg d "$target" 'index($d) != null' "$MANIFEST_FILE")" != "true" ]; then
-    log_warn "$target already exists and was not installed by macKali; keeping it."
-    return 1
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    if ! has_cmd jq || [ ! -f "$MANIFEST_FILE" ] || \
+       [ "$(jq --arg d "$target" 'index($d) != null' "$MANIFEST_FILE" 2>/dev/null)" != "true" ]; then
+      log_warn "$target already exists and was not installed by macKali; keeping it."
+      return 1
+    fi
   fi
   rm -rf "$target"
   return 0
@@ -128,7 +130,7 @@ safe_replace_dir() {
 
 WORK=""
 cleanup_work() { if [ -n "$WORK" ]; then rm -rf "$WORK"; fi; }
-trap cleanup_work EXIT
+trap cleanup_work EXIT INT TERM
 
 install_gtk() {
   if [ "$DRY_RUN" = true ]; then
@@ -329,7 +331,7 @@ firefox_profiles() {
       esac
     done < "$ini"
     [ -n "$path" ] && { [ "$rel" = 1 ] && echo "$root/$path" || echo "$path"; }
-  done | while IFS= read -r d; do [ -d "$d" ] && echo "$d"; done
+  done | while IFS= read -r d; do [ -d "$d" ] && echo "$d" || true; done
 }
 
 install_firefox() {
@@ -370,13 +372,17 @@ install_firefox() {
 
   local prof count=0
   while IFS= read -r prof; do
-    # Keep the user's own chrome folder once, then point chrome at the macKali copy
-    if [ -e "$prof/chrome" ] && [ ! -L "$prof/chrome" ] && [ ! -e "$prof/chrome.pre-mackali" ]; then
+    # Keep the user's own chrome folder or custom symlink once, then point chrome at the macKali copy
+    if { [ -e "$prof/chrome" ] || [ -L "$prof/chrome" ]; } && \
+       { [ ! -L "$prof/chrome" ] || [ "$(readlink "$prof/chrome" 2>/dev/null || true)" != "$FIREFOX_THEME_DIR" ]; } && \
+       [ ! -e "$prof/chrome.pre-mackali" ] && [ ! -L "$prof/chrome.pre-mackali" ]; then
       mv "$prof/chrome" "$prof/chrome.pre-mackali"
     fi
-    rm -f "$prof/chrome"
-    if [ -e "$prof/chrome" ]; then
-      log_warn "Leaving $prof/chrome alone (it is not a link and a backup already exists)."
+    if [ -L "$prof/chrome" ] && [ "$(readlink "$prof/chrome" 2>/dev/null || true)" = "$FIREFOX_THEME_DIR" ]; then
+      rm -f "$prof/chrome"
+    fi
+    if [ -e "$prof/chrome" ] || [ -L "$prof/chrome" ]; then
+      log_warn "Leaving $prof/chrome alone (pre-existing folder/symlink and a backup already exists)."
       continue
     fi
     ln -s "$FIREFOX_THEME_DIR" "$prof/chrome"
@@ -439,7 +445,7 @@ uninstall_all() {
            "$ICON_DIR/MacTahoe-cursors" "$ICON_DIR/MacTahoe-dark-cursors" \
            "$ICON_DIR/macKali-Dark" "$ICON_DIR/macKali-Light" "$FIREFOX_THEME_DIR"; do
     [ -e "$d" ] || [ -L "$d" ] || continue
-    if has_cmd jq && [ -f "$MANIFEST_FILE" ] && [ "$(jq --arg d "$d" 'index($d) != null' "$MANIFEST_FILE")" != "true" ]; then
+    if ! has_cmd jq || [ ! -f "$MANIFEST_FILE" ] || [ "$(jq --arg d "$d" 'index($d) != null' "$MANIFEST_FILE" 2>/dev/null)" != "true" ]; then
       log_info "Keeping $d (not installed by macKali)"
       continue
     fi

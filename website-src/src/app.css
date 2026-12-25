@@ -1,11 +1,11 @@
-/* macKali Liquid Glass showcase layout (built on Glisse) */
+/* macKali Liquid Glass showcase layout (built with Glisse) */
 
 :root,
 html[data-theme="dark"] {
   --page-bg: #090b10;
   --text: #f5f7fa;
   --muted: rgba(235, 240, 250, 0.72);
-  --faint: rgba(235, 240, 250, 0.5);
+  --faint: rgba(235, 240, 250, 0.52);
   --hairline: rgba(255, 255, 255, 0.12);
   --code-bg: rgba(8, 10, 16, 0.52);
   --inline-code-bg: rgba(255, 255, 255, 0.1);
@@ -17,7 +17,7 @@ html[data-theme="light"] {
   --page-bg: #e9eef6;
   --text: #0f172a;
   --muted: rgba(15, 23, 42, 0.72);
-  --faint: rgba(15, 23, 42, 0.52);
+  --faint: rgba(15, 23, 42, 0.54);
   --hairline: rgba(15, 23, 42, 0.12);
   --code-bg: rgba(255, 255, 255, 0.62);
   --inline-code-bg: rgba(15, 23, 42, 0.08);
@@ -100,68 +100,46 @@ main,
   padding: 0 24px;
 }
 
-/* Floating Liquid Glass navigation pill */
+/* Floating macOS Tahoe Toolbar (each group on its own Liquid Glass surface) */
 .nav-wrap {
   position: sticky;
   top: 14px;
   z-index: 40;
-  padding: 0 20px;
 }
 
-.nav-glass {
-  max-width: 1012px;
-  margin: 0 auto;
-  border-radius: 999px;
-  padding: 8px 12px 8px 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+.top-toolbar {
+  width: 100%;
+  gap: 10px;
 }
 
-.brand {
+.brand-link {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.brand-pill {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-weight: 700;
-  font-size: 0.96rem;
-  letter-spacing: -0.015em;
-  flex-shrink: 0;
-}
-
-.ver-tag {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  padding: 1px 7px;
-}
-
-.nav-links {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  font-size: 0.89rem;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-.nav-links a:hover {
-  color: var(--text);
-}
-
-.nav-controls {
-  display: flex;
-  align-items: center;
   gap: 10px;
-  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 6px 14px 6px 12px;
+}
+
+.nav-tabbar {
+  --lg-tab-width: 86px;
+}
+
+.theme-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 10px 5px 12px;
 }
 
 .theme-switch {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   cursor: pointer;
 }
 
@@ -171,21 +149,9 @@ main,
   color: var(--muted);
 }
 
-.mobile-menu-btn {
-  display: none;
-  background: transparent;
-  border: 1px solid var(--hairline);
-  color: var(--text);
-  border-radius: 999px;
-  width: 32px;
-  height: 32px;
-  font-size: 1rem;
-  cursor: pointer;
-}
-
 /* Hero */
 .hero {
-  padding: 46px 0 40px;
+  padding: 44px 0 40px;
 }
 
 .hero-header {
@@ -214,7 +180,7 @@ main,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
   max-width: 820px;
 }
 
@@ -234,25 +200,16 @@ main,
   display: none;
 }
 
-.hero-meta {
+.hero-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 10px 12px;
+}
+
+.hero-spec {
   font-size: 0.84rem;
   color: var(--faint);
-}
-
-.hero-meta a {
-  color: var(--text);
-  font-weight: 550;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--hairline);
-}
-
-.hero-meta a:hover {
-  text-decoration-color: var(--text);
 }
 
 /* Hero screenshot stage */
@@ -269,6 +226,7 @@ main,
   display: block;
   width: 100%;
   height: auto;
+  cursor: zoom-in;
 }
 
 .stage-overlay-top {
@@ -298,7 +256,7 @@ main,
 /* Sections & Liquid Glass sheets */
 .section {
   padding: 28px 0;
-  scroll-margin-top: 84px;
+  scroll-margin-top: 88px;
 }
 
 .surface-sheet {
@@ -394,7 +352,7 @@ main,
   color: var(--text);
 }
 
-/* Install panel */
+/* Install panel & interactive command builder */
 .install-top {
   display: flex;
   align-items: flex-end;
@@ -407,7 +365,48 @@ main,
 .install-body {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.builder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline);
+  background: var(--code-bg);
+}
+
+.builder-field {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
+}
+
+.builder-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.builder-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.check-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
 }
 
 .code-row {
@@ -498,6 +497,19 @@ main,
 }
 
 /* FAQ */
+.faq-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.faq-search {
+  width: min(260px, 100%);
+}
+
 .faq-list {
   display: flex;
   flex-direction: column;
@@ -541,6 +553,12 @@ main,
   color: var(--muted);
   font-size: 0.9rem;
   max-width: 760px;
+}
+
+.faq-empty {
+  padding: 18px 0;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 
 /* Footer */
@@ -591,8 +609,31 @@ main,
   color: var(--muted);
 }
 
+/* Glisse Sheet (Safety & Rollback) */
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sheet-lead {
+  font-size: 0.92rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.sheet-cmds {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 /* Responsive */
-@media (max-width: 860px) {
+@media (max-width: 900px) {
+  .nav-tabbar {
+    display: none;
+  }
+
   .quick-grid {
     grid-template-columns: 1fr;
   }
@@ -604,47 +645,15 @@ main,
   }
 
   .nav-wrap {
-    padding: 0 12px;
     top: 10px;
-  }
-
-  .nav-glass {
-    position: relative;
-    padding: 7px 10px 7px 14px;
-  }
-
-  .nav-links {
-    display: none;
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 0;
-    right: 0;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 16px 18px;
-    border-radius: 20px;
-    background: var(--page-bg);
-    border: 1px solid var(--hairline);
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
-  }
-
-  .nav-links.open {
-    display: flex;
   }
 
   .theme-label {
     display: none;
   }
 
-  .mobile-menu-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
   .hero {
-    padding: 30px 0 28px;
+    padding: 28px 0 28px;
   }
 
   .surface-sheet {

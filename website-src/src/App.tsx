@@ -1,14 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Button,
+  Checkbox,
+  ContextMenu,
   Glass,
+  Menu,
   Modal,
+  SearchField,
   SegmentedControl,
+  Select,
+  Sheet,
   Switch,
+  TabBar,
+  Toolbar,
+  ToolbarTitle,
+  type MenuEntry,
 } from 'glisse';
 
 type ThemeMode = 'dark' | 'light';
 type InstallTab = 'git' | 'release' | 'upgrade';
+type InstallMode = 'interactive' | 'all' | 'dry-run';
 
 interface Shot {
   src: string;
@@ -17,32 +28,40 @@ interface Shot {
   alt: string;
 }
 
-const SHOTS: Shot[] = [
+const ALL_SHOTS: Shot[] = [
+  {
+    src: './assets/desktop-dark.png',
+    title: 'Desktop · Dark',
+    caption: 'Kali Linux GNOME 50 Wayland with MacTahoe Dark, Dynamic Island, Control Center, and GlideDock',
+    alt: 'macKali Dark mode desktop on Kali Linux GNOME',
+  },
   {
     src: './assets/control-center.png',
     title: 'Control Center',
-    caption: 'Control Center and Notification Center in dark mode',
+    caption: 'Control Center and Notification Center pinned to the top-right corner in dark mode',
     alt: 'macKali Control Center in dark mode',
   },
   {
     src: './assets/desktop-light.png',
-    title: 'Light mode',
-    caption: 'Automatic MacTahoe light switching via mackalid',
+    title: 'Desktop · Light',
+    caption: 'Automatic MacTahoe light switching synced across GTK3, GTK4, Shell, and Blur via mackalid',
     alt: 'macKali Light mode desktop with Control Center',
   },
   {
     src: './assets/menu-bar.png',
     title: 'Logo menu',
-    caption: 'Top-left Kali logo menu with Force Quit and system actions',
+    caption: 'Top-left Kali logo menu with About, macKali Settings, Force Quit, and session actions',
     alt: 'macKali top-left logo menu bar',
   },
   {
     src: './assets/mackali-settings.png',
     title: 'macKali Settings',
-    caption: 'Native Rust + GTK4/libadwaita Settings app',
+    caption: 'Native Rust + GTK4/libadwaita Settings app with live toggles, updates, backups, and uninstall',
     alt: 'macKali Settings GTK4 app window',
   },
 ];
+
+const GALLERY_SHOTS = ALL_SHOTS.slice(1);
 
 const FEATURES = [
   {
@@ -98,14 +117,16 @@ const FAQS = [
   },
 ];
 
-const GIT_CMD =
-  'git clone https://github.com/realmadede/macKali.git && cd macKali && ./install.sh --interactive';
+const BASE_CLONE = 'git clone https://github.com/realmadede/macKali.git && cd macKali && ./install.sh';
 const UPGRADE_CMD = 'cd macKali && git pull origin main && ./install.sh --interactive';
 const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/macKali-v2.0.0.tar.gz
 curl -sLO https://github.com/realmadede/macKali/releases/download/v2.0.0/SHA256SUMS
 sha256sum -c SHA256SUMS
 tar -xzf macKali-v2.0.0.tar.gz && cd macKali-v2.0.0
 ./install.sh --interactive`;
+
+const OPEN_EXTERNAL = (url: string) =>
+  window.open(url, '_blank', 'noopener,noreferrer');
 
 function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
@@ -125,7 +146,17 @@ function copyText(text: string): Promise<void> {
   return Promise.resolve();
 }
 
-function CopyButton({ text, id, filled = true }: { text: string; id: string; filled?: boolean }) {
+function CopyButton({
+  text,
+  id,
+  filled = true,
+  size = 'sm',
+}: {
+  text: string;
+  id: string;
+  filled?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -137,7 +168,7 @@ function CopyButton({ text, id, filled = true }: { text: string; id: string; fil
 
   return (
     <Button
-      size="sm"
+      size={size}
       variant={filled ? 'filled' : 'glass'}
       onClick={handleCopy}
       aria-label={`Copy ${id} command`}
@@ -158,10 +189,17 @@ export function App() {
     return 'dark';
   });
 
+  const [activeNav, setActiveNav] = useState<string>('features');
   const [heroMode, setHeroMode] = useState<ThemeMode>(theme);
   const [installTab, setInstallTab] = useState<InstallTab>('git');
-  const [activeShot, setActiveShot] = useState<Shot | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [installMode, setInstallMode] = useState<InstallMode>('interactive');
+  const [optLiquidGlass, setOptLiquidGlass] = useState(false);
+  const [optGdm, setOptGdm] = useState(false);
+  const [optCmdShortcuts, setOptCmdShortcuts] = useState(false);
+  const [optNoBlur, setOptNoBlur] = useState(false);
+  const [faqQuery, setFaqQuery] = useState('');
+  const [activeShotIndex, setActiveShotIndex] = useState<number | null>(null);
+  const [safetySheetOpen, setSafetySheetOpen] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -180,6 +218,50 @@ export function App() {
     setHeroMode(next);
   };
 
+  const builtGitCmd = useMemo(() => {
+    const flags: string[] = [];
+    if (installMode === 'interactive') flags.push('--interactive');
+    if (installMode === 'all') flags.push('--all');
+    if (installMode === 'dry-run') flags.push('--dry-run');
+    if (optLiquidGlass) flags.push('--with liquid-glass');
+    if (optGdm) flags.push('--with gdm');
+    if (optCmdShortcuts) flags.push('--with cmd-shortcuts');
+    if (optNoBlur) flags.push('--without blur');
+    return `${BASE_CLONE} ${flags.join(' ')}`;
+  }, [installMode, optLiquidGlass, optGdm, optCmdShortcuts, optNoBlur]);
+
+  const filteredFaqs = useMemo(() => {
+    const q = faqQuery.trim().toLowerCase();
+    if (!q) return FAQS;
+    return FAQS.filter(
+      (item) =>
+        item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q),
+    );
+  }, [faqQuery]);
+
+  const navMenuItems: MenuEntry[] = [
+    { label: 'Features', onSelect: () => { setActiveNav('features'); location.hash = '#features'; } },
+    { label: 'Screenshots', onSelect: () => { setActiveNav('screenshots'); location.hash = '#screenshots'; } },
+    { label: 'Install & Upgrade', onSelect: () => { setActiveNav('install'); location.hash = '#install'; } },
+    { label: 'FAQ', onSelect: () => { setActiveNav('faq'); location.hash = '#faq'; } },
+    'separator',
+    { label: 'Safety & Rollback', onSelect: () => setSafetySheetOpen(true) },
+    { label: 'v2.0.0 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.0.0') },
+    { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
+    { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
+  ];
+
+  const activeShot = activeShotIndex !== null ? ALL_SHOTS[activeShotIndex] : null;
+  const openShot = (src: string) => {
+    const idx = ALL_SHOTS.findIndex((s) => s.src === src);
+    setActiveShotIndex(idx >= 0 ? idx : 0);
+  };
+  const stepShot = (delta: number) => {
+    setActiveShotIndex((curr) =>
+      curr === null ? null : (curr + delta + ALL_SHOTS.length) % ALL_SHOTS.length,
+    );
+  };
+
   return (
     <div className="page">
       {/* Ambient wallpaper backdrop marked for Glisse Liquid Glass refraction */}
@@ -193,57 +275,60 @@ export function App() {
         <div className="ambient-scrim" />
       </div>
 
-      {/* Floating Liquid Glass Nav Bar */}
+      {/* macOS Tahoe Floating Liquid Glass Toolbar */}
       <header className="nav-wrap">
-        <Glass variant="regular" className="nav-glass">
-          <a href="#top" className="brand">
-            <img src="./favicon.svg" alt="" width={22} height={22} />
-            <span>macKali</span>
-            <span className="ver-tag">v2.0</span>
-          </a>
-
-          <nav className={`nav-links ${menuOpen ? 'open' : ''}`} aria-label="Primary">
-            <a href="#features" onClick={() => setMenuOpen(false)}>Features</a>
-            <a href="#screenshots" onClick={() => setMenuOpen(false)}>Screenshots</a>
-            <a href="#install" onClick={() => setMenuOpen(false)}>Install</a>
-            <a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a>
-            <a
-              href="https://github.com/realmadede/macKali/releases"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setMenuOpen(false)}
-            >
-              Releases
-            </a>
-          </nav>
-
-          <div className="nav-controls">
-            <label className="theme-switch" title={theme === 'dark' ? 'Dark mode' : 'Light mode'}>
-              <span className="theme-label">{theme === 'dark' ? 'Dark' : 'Light'}</span>
-              <Switch
-                aria-label="Toggle dark mode"
-                checked={theme === 'dark'}
-                onCheckedChange={handleThemeToggle}
-              />
-            </label>
-            <Button
-              size="sm"
-              variant="filled"
-              onClick={() => window.open('https://github.com/realmadede/macKali', '_blank', 'noopener,noreferrer')}
-            >
-              GitHub
-            </Button>
-            <button
-              type="button"
-              className="mobile-menu-btn"
-              aria-label="Toggle navigation"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              {menuOpen ? '×' : '☰'}
-            </button>
-          </div>
-        </Glass>
+        <div className="wrap">
+          <Toolbar
+            className="top-toolbar"
+            items={[
+              <a key="brand" href="#top" className="brand-link">
+                <Glass variant="regular" interactive className="brand-pill">
+                  <img src="./favicon.svg" alt="" width={22} height={22} />
+                  <ToolbarTitle title="macKali" subtitle="v2.0 · Kali GNOME" />
+                </Glass>
+              </a>,
+              'spacer',
+              <TabBar
+                key="nav"
+                className="nav-tabbar"
+                aria-label="Primary navigation"
+                value={activeNav}
+                onValueChange={setActiveNav}
+                items={[
+                  { value: 'features', label: 'Features', href: '#features' },
+                  { value: 'screenshots', label: 'Shots', href: '#screenshots' },
+                  { value: 'install', label: 'Install', href: '#install' },
+                  { value: 'faq', label: 'FAQ', href: '#faq' },
+                ]}
+              />,
+              'spacer',
+              <Glass key="theme" variant="regular" className="theme-pill">
+                <label className="theme-switch" title={theme === 'dark' ? 'Dark mode' : 'Light mode'}>
+                  <span className="theme-label">{theme === 'dark' ? 'Dark' : 'Light'}</span>
+                  <Switch
+                    aria-label="Toggle dark mode"
+                    checked={theme === 'dark'}
+                    onCheckedChange={handleThemeToggle}
+                  />
+                </label>
+              </Glass>,
+              <Button
+                key="github"
+                size="md"
+                variant="filled"
+                onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali')}
+              >
+                GitHub
+              </Button>,
+              <Menu
+                key="menu"
+                aria-label="More links and navigation"
+                align="end"
+                items={navMenuItems}
+              />,
+            ]}
+          />
+        </div>
       </header>
 
       <main id="top">
@@ -257,51 +342,71 @@ export function App() {
               </p>
 
               <Glass variant="regular" className="hero-cmd">
-                <code className="cmd-code">{GIT_CMD}</code>
-                <CopyButton text={GIT_CMD} id="quick install" />
+                <code className="cmd-code">{`${BASE_CLONE} --interactive`}</code>
+                <CopyButton text={`${BASE_CLONE} --interactive`} id="quick install" />
               </Glass>
 
-              <div className="hero-meta">
-                <a href="#install">Release tarball &amp; v1 upgrade</a>
-                <span aria-hidden="true">·</span>
-                <a
-                  href="https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
+              <div className="hero-actions">
+                <Button size="md" variant="glass" onClick={() => setSafetySheetOpen(true)}>
+                  Safety &amp; Rollback
+                </Button>
+                <Button
+                  size="md"
+                  variant="glass"
+                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.0.0')}
                 >
-                  Dynamic Island guide
-                </a>
-                <span aria-hidden="true">·</span>
-                <span>Kali Rolling · GNOME 50 Wayland · GPL-3.0</span>
+                  Download v2.0.0
+                </Button>
+                <span className="hero-spec">Kali Rolling · GNOME 50 Wayland · GPL-3.0</span>
               </div>
             </div>
 
-            {/* Hero live desktop stage with real Glisse SegmentedControl over the capture */}
-            <div className="hero-stage">
-              <img
-                data-glisse-backdrop=""
-                src={heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/desktop-light.png'}
-                alt={`macKali v2 ${heroMode} desktop on Kali Linux GNOME`}
-                className="hero-shot"
-                width={1920}
-                height={1080}
-              />
-              <div className="stage-overlay-top">
-                <Glass variant="regular" className="stage-pill">
-                  Kali GNOME 50 · {heroMode === 'dark' ? 'Dark' : 'Light'}
-                </Glass>
-                <SegmentedControl
-                  aria-label="Preview desktop appearance"
-                  size="sm"
-                  value={heroMode}
-                  onValueChange={(v) => setHeroMode(v as ThemeMode)}
-                  items={[
-                    { value: 'dark', label: 'Dark' },
-                    { value: 'light', label: 'Light' },
-                  ]}
+            {/* Hero live desktop stage with Glisse ContextMenu + SegmentedControl */}
+            <ContextMenu
+              aria-label="Desktop preview actions"
+              items={[
+                {
+                  label: heroMode === 'dark' ? 'Switch preview to Light' : 'Switch preview to Dark',
+                  onSelect: () => setHeroMode((m) => (m === 'dark' ? 'light' : 'dark')),
+                },
+                {
+                  label: 'Inspect full size',
+                  onSelect: () => openShot(heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/desktop-light.png'),
+                },
+                'separator',
+                {
+                  label: 'Open v2.0.0 on GitHub',
+                  onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.0.0'),
+                },
+              ]}
+            >
+              <div className="hero-stage">
+                <img
+                  data-glisse-backdrop=""
+                  src={heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/desktop-light.png'}
+                  alt={`macKali v2 ${heroMode} desktop on Kali Linux GNOME`}
+                  className="hero-shot"
+                  width={1920}
+                  height={1080}
+                  onClick={() => openShot(heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/desktop-light.png')}
                 />
+                <div className="stage-overlay-top">
+                  <Glass variant="regular" className="stage-pill">
+                    Kali GNOME 50 · {heroMode === 'dark' ? 'Dark' : 'Light'}
+                  </Glass>
+                  <SegmentedControl
+                    aria-label="Preview desktop appearance"
+                    size="sm"
+                    value={heroMode}
+                    onValueChange={(v) => setHeroMode(v as ThemeMode)}
+                    items={[
+                      { value: 'dark', label: 'Dark' },
+                      { value: 'light', label: 'Light' },
+                    ]}
+                  />
+                </div>
               </div>
-            </div>
+            </ContextMenu>
           </div>
         </section>
 
@@ -334,28 +439,36 @@ export function App() {
           <div className="wrap">
             <div className="section-head section-head-plain">
               <h2>Screenshots</h2>
-              <p>Captured directly on Kali Linux GNOME 50 Wayland. Click any screenshot to inspect full size.</p>
+              <p>Captured directly on Kali Linux GNOME 50 Wayland. Click or right-click any shot to inspect.</p>
             </div>
 
             <div className="shot-grid">
-              {SHOTS.map((shot) => (
-                <button
+              {GALLERY_SHOTS.map((shot) => (
+                <ContextMenu
                   key={shot.title}
-                  type="button"
-                  className="shot-card"
-                  onClick={() => setActiveShot(shot)}
+                  aria-label={`${shot.title} actions`}
+                  items={[
+                    { label: 'Inspect full size', onSelect: () => openShot(shot.src) },
+                    { label: 'Open image in new tab', onSelect: () => OPEN_EXTERNAL(shot.src) },
+                  ]}
                 >
-                  <img data-glisse-backdrop="" src={shot.src} alt={shot.alt} loading="lazy" />
-                  <Glass variant="regular" interactive className="shot-label">
-                    {shot.title}
-                  </Glass>
-                </button>
+                  <button
+                    type="button"
+                    className="shot-card"
+                    onClick={() => openShot(shot.src)}
+                  >
+                    <img data-glisse-backdrop="" src={shot.src} alt={shot.alt} loading="lazy" />
+                    <Glass variant="regular" interactive className="shot-label">
+                      {shot.title}
+                    </Glass>
+                  </button>
+                </ContextMenu>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Install & Upgrade */}
+        {/* Install & Upgrade with interactive Glisse Command Builder */}
         <section id="install" className="section">
           <div className="wrap">
             <Glass variant="regular" className="surface-sheet">
@@ -379,14 +492,47 @@ export function App() {
 
               {installTab === 'git' && (
                 <div className="install-body">
+                  <div className="builder-row">
+                    <div className="builder-field">
+                      <span className="builder-label">Mode</span>
+                      <Select
+                        aria-label="Install mode"
+                        size="sm"
+                        value={installMode}
+                        onValueChange={(v) => setInstallMode(v as InstallMode)}
+                        items={[
+                          { value: 'interactive', label: 'Interactive prompts (--interactive)' },
+                          { value: 'all', label: 'Full unattended (--all)' },
+                          { value: 'dry-run', label: 'Safe preview (--dry-run)' },
+                        ]}
+                      />
+                    </div>
+                    <div className="builder-checks">
+                      <label className="check-item">
+                        <Checkbox checked={optLiquidGlass} onCheckedChange={setOptLiquidGlass} />
+                        <span>Liquid Glass</span>
+                      </label>
+                      <label className="check-item">
+                        <Checkbox checked={optGdm} onCheckedChange={setOptGdm} />
+                        <span>GDM login</span>
+                      </label>
+                      <label className="check-item">
+                        <Checkbox checked={optCmdShortcuts} onCheckedChange={setOptCmdShortcuts} />
+                        <span>⌘ shortcuts</span>
+                      </label>
+                      <label className="check-item">
+                        <Checkbox checked={optNoBlur} onCheckedChange={setOptNoBlur} />
+                        <span>Disable blur</span>
+                      </label>
+                    </div>
+                  </div>
+
                   <div className="code-row">
-                    <code className="cmd-code">{GIT_CMD}</code>
-                    <CopyButton text={GIT_CMD} id="git install" />
+                    <code className="cmd-code">{builtGitCmd}</code>
+                    <CopyButton text={builtGitCmd} id="git install" />
                   </div>
                   <p className="note">
-                    Non-interactive: <code>./install.sh --all</code> · Opt-in flags:{' '}
-                    <code>--with liquid-glass</code>, <code>--with gdm</code>,{' '}
-                    <code>--with cmd-shortcuts</code>, <code>--without blur</code>.
+                    All opt-in flags can also be toggled anytime later inside <code>macKali Settings</code>.
                   </p>
                 </div>
               )}
@@ -439,20 +585,35 @@ export function App() {
           </div>
         </section>
 
-        {/* FAQ */}
+        {/* FAQ with Glisse SearchField */}
         <section id="faq" className="section">
           <div className="wrap">
             <Glass variant="regular" className="surface-sheet">
-              <div className="section-head">
-                <h2>Questions</h2>
+              <div className="faq-top">
+                <div className="section-head" style={{ marginBottom: 0 }}>
+                  <h2>Questions</h2>
+                </div>
+                <SearchField
+                  aria-label="Filter questions"
+                  size="sm"
+                  placeholder="Filter questions…"
+                  value={faqQuery}
+                  onValueChange={setFaqQuery}
+                  className="faq-search"
+                />
               </div>
+
               <div className="faq-list">
-                {FAQS.map((item) => (
-                  <details key={item.q} className="faq-item">
-                    <summary>{item.q}</summary>
-                    <p>{item.a}</p>
-                  </details>
-                ))}
+                {filteredFaqs.length > 0 ? (
+                  filteredFaqs.map((item) => (
+                    <details key={item.q} className="faq-item">
+                      <summary>{item.q}</summary>
+                      <p>{item.a}</p>
+                    </details>
+                  ))
+                ) : (
+                  <p className="faq-empty">No questions match “{faqQuery}”.</p>
+                )}
               </div>
             </Glass>
           </div>
@@ -481,10 +642,23 @@ export function App() {
       <Modal
         open={activeShot !== null}
         onOpenChange={(open) => {
-          if (!open) setActiveShot(null);
+          if (!open) setActiveShotIndex(null);
         }}
         title={activeShot?.title ?? 'Screenshot'}
         className="shot-modal"
+        footer={
+          <>
+            <Button size="sm" variant="glass" onClick={() => stepShot(-1)}>
+              Previous
+            </Button>
+            <Button size="sm" variant="glass" onClick={() => stepShot(1)}>
+              Next
+            </Button>
+            <Button size="sm" variant="filled" onClick={() => setActiveShotIndex(null)}>
+              Done
+            </Button>
+          </>
+        }
       >
         {activeShot && (
           <div className="shot-modal-body">
@@ -493,6 +667,36 @@ export function App() {
           </div>
         )}
       </Modal>
+
+      {/* Glisse Liquid Glass Sheet for Safety, Backup & Rollback */}
+      <Sheet
+        open={safetySheetOpen}
+        onOpenChange={setSafetySheetOpen}
+        title="Safety, backup & rollback"
+        handle
+        closeButton
+      >
+        <div className="sheet-body">
+          <p className="sheet-lead">
+            macKali installs strictly inside your home directory (<code>~/.local</code>, <code>~/.config</code>, and user <code>dconf</code>) and snapshots your current GNOME setup before touching anything.
+          </p>
+          <div className="sheet-cmds">
+            {[
+              { label: '1. Dry-run (touches zero files)', cmd: './install.sh --dry-run' },
+              { label: '2. Restore pre-install snapshot', cmd: './scripts/restore.sh' },
+              { label: '3. Full scoped uninstall', cmd: './scripts/uninstall.sh' },
+            ].map((row) => (
+              <div key={row.cmd} className="quick-card">
+                <span className="quick-label">{row.label}</span>
+                <div className="quick-cmd">
+                  <code>{row.cmd}</code>
+                  <CopyButton text={row.cmd} id={row.label} filled={false} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Sheet>
     </div>
   );
 }

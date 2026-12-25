@@ -24,7 +24,7 @@ fi
 # Remove stale hashed bundles before rebuilding
 rm -f "$OUT_DIR/assets/"index-*.js "$OUT_DIR/assets/"index-*.css
 
-echo "[INFO] Building static bundle from app/ into website/..."
+echo "[INFO] Building static bundle from website-src/ into website/..."
 npm run build
 
 echo "[INFO] Validating website distribution files..."

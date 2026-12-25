@@ -198,23 +198,26 @@
 }
 
 /* ---- Notifications (Control Center's banners and list) --------------------------------------------
- * Control Center draws notification text at 10-12px, too small to read; macOS uses 13pt for the
- * title and the body. Two classes beat Control Center's one. */
+ * Increase notification popup and sidebar text sizes only, so banners read comfortably at normal
+ * desktop viewing distance (matching 11pt UI text). */
 .mac-nc-banner-card .mac-nc-notif-app,
 .mac-nc-notif-card .mac-nc-notif-app {
-    font-size: 12px;
+    font-size: 13px !important;
 }
 .mac-nc-banner-card .mac-nc-notif-time,
 .mac-nc-notif-card .mac-nc-notif-time {
-    font-size: 11px;
+    font-size: 12px !important;
 }
 .mac-nc-banner-card .mac-nc-notif-title,
 .mac-nc-notif-card .mac-nc-notif-title {
-    font-size: 14px;
+    font-size: 16px !important;
 }
 .mac-nc-banner-card .mac-nc-notif-body,
 .mac-nc-notif-card .mac-nc-notif-body {
-    font-size: 13px;
+    font-size: 14.5px !important;
+}
+.mac-nc-empty-card .mac-nc-empty-notif {
+    font-size: 14px !important;
 }
 
 /* ---- Island tabs (System, Clipboard, Files, Calendar) ---------------------------------------------- */

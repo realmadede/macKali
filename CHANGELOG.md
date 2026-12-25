@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.2] - 2026-12-25
+
+### Improved
+- **Live Atmospheric Desktop Weather Animations (`widgets/weather.js`, `widgets/cards.js`, `prefs.js`)**:
+  - Upgraded the Weather widget backdrop to smooth ~38 FPS delta-timed (`dt`) atmospheric layers: two parallax layers of volumetric 5-puff clouds, rotating crepuscular sunbeams + drifting lens-flare bokeh on clear days, moon glow + twinkling cross-glint stars + periodic shooting stars on clear nights, wind-swayed multi-depth rain/drizzle with bottom-edge micro-splashes, foreground out-of-focus bokeh + crystal snow, rolling fog mist bands, and procedurally forked storm lightning illuminating cloud undersides.
+  - Added subtle live animation to the main weather condition icon (`drawWeatherIcon` phase synced to the existing animation loop, zero extra timers), added **Storm** preview to `prefs.js`, and relaxed occlusion so animations only pause on screen lock or true fullscreen windows.
+
+---
+
 ## [2.3.1] - 2026-12-25
 
 ### Added

@@ -548,8 +548,12 @@ export class WeatherWidget extends GlassWidgetCard {
         super({...opts, id: 'weather', width: WIDE_W, height: WIDE_H, styleClass: 'mackali-widget-weather'});
         this._settings = opts.settings;
         this._service = opts.weatherService;
+        this._iconPhase = 0;
 
-        this._backdrop = new WeatherBackdrop(WIDE_W, WIDE_H, WIDGET_RADIUS);
+        this._backdrop = new WeatherBackdrop(WIDE_W, WIDE_H, WIDGET_RADIUS, t => {
+            this._iconPhase = t;
+            this._mainIcon?.queue_repaint();
+        });
         this.surface.add_child(this._backdrop.actor);
 
         // Foreground content container
@@ -620,7 +624,7 @@ export class WeatherWidget extends GlassWidgetCard {
         this._mainIcon.connect('repaint', area => {
             const cr = area.get_context();
             const [w, h] = area.get_surface_size();
-            drawWeatherIcon(cr, this._mainIconState.kind, this._mainIconState.isDay, w / 2, h / 2, 22);
+            drawWeatherIcon(cr, this._mainIconState.kind, this._mainIconState.isDay, w / 2, h / 2, 22, this._iconPhase);
             cr.$dispose();
         });
         this._condLbl = new St.Label({

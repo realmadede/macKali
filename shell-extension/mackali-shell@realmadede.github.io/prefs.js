@@ -501,6 +501,7 @@ export default class MacKaliPreferences extends ExtensionPreferences {
             [_('Drizzle'), 'drizzle'],
             [_('Clear'), 'clear'],
             [_('Cloudy'), 'cloudy'],
+            [_('Storm'), 'thunderstorm'],
         ]);
         widgetsPage.add(weatherGroup);
 

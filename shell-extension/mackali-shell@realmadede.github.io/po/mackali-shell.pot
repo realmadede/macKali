@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: macKali v2.3.0\n"
+"Project-Id-Version: macKali v2.3.1\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:28+0300\n"
+"POT-Creation-Date: 2026-12-25 22:54+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -485,35 +485,39 @@ msgstr ""
 msgid "Cloudy"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:508
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:504
+msgid "Storm"
+msgstr ""
+
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:509
 msgid "Gravity"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:510
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:511
 msgid "Gravity mode"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:513
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:514
 msgid "Gravity strength"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:528
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:529
 msgid "Gravity direction"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:529
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:530
 msgid "Down (0°)"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:529
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:530
 msgid "Left (90°)"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:529
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:530
 msgid "Up (180°)"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:529
+#: shell-extension/mackali-shell@realmadede.github.io/prefs.js:530
 msgid "Right (270°)"
 msgstr ""
 
@@ -596,35 +600,35 @@ msgstr ""
 msgid "Timer"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:847
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:848
 msgid "Pomodoro"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:856
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:862
 msgid "min"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:874
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:880
 msgid "Start custom timer"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1012
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1019
 msgid "Audio Output"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1040
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1047
 msgid "Switch audio output"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1051
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1058
 msgid "Toggle audio mute"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1059
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1066
 msgid "Toggle microphone mute"
 msgstr ""
 
-#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1068
+#: shell-extension/mackali-shell@realmadede.github.io/island/activities.js:1075
 msgid "Audio"
 msgstr ""
 

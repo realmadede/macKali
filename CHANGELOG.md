@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.4] - 2026-12-26
+
+### Fixed
+- **SF Pro / SF Mono font downloads (`scripts/providers/apple-assets-provider.sh`, `scripts/compat-check.sh`)**:
+  - Skips redundant `SF-Pro.dmg` (~220 MB) and `SF-Mono.dmg` (~1.6 MB) re-downloads on upgrades and re-runs when those font families are already installed, and no longer reports a false failure when no new files needed copying.
+  - Shows package size hints (`~220 MB` / `~1.6 MB`), a live `curl` progress bar on interactive terminals (`-sS` when non-TTY), and a 15-second connect timeout so large downloads never look hung.
+  - Reports partial font downloads accurately (warns if only SF Pro or only SF Mono succeeded instead of printing a blanket success message).
+  - Added an upfront `7-Zip` (`7zz`/`7z`/`7za`) check to `scripts/compat-check.sh` with `sudo apt install 7zip` guidance.
+
+---
+
 ## [2.3.3] - 2026-12-25
 
 ### Added

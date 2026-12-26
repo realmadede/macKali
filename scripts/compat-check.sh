@@ -89,6 +89,12 @@ for tool in "${!TOOLS[@]}"; do
   fi
 done
 
+if has_cmd 7zz || has_cmd 7z || has_cmd 7za; then
+  log_success "7-Zip is installed (Required for extracting Apple SF Pro / SF Mono .dmg font packages)"
+else
+  log_warn "7-Zip (7z/7zz) is NOT found - needed to extract SF Pro / SF Mono fonts (install: sudo apt install 7zip)"
+fi
+
 if [ ${#MISSING_CORE[@]} -ne 0 ]; then
   echo ""
   log_warn "Critical GNOME tools are missing. macKali requires GNOME desktop components."

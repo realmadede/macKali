@@ -163,9 +163,17 @@ font_wanted() {
   return 0
 }
 
+has_sf_pro_installed() {
+  [ -d "$FONT_DIR" ] && find "$FONT_DIR" -maxdepth 1 -type f -name 'SF-Pro-Text-*.otf' -print -quit 2>/dev/null | grep -q .
+}
+
+has_sf_mono_installed() {
+  [ -d "$FONT_DIR" ] && find "$FONT_DIR" -maxdepth 1 -type f \( -name 'SF-Mono-*.otf' -o -name 'SFMono*.otf' \) -print -quit 2>/dev/null | grep -q .
+}
+
 # Apple ships the fonts as .dmg -> .pkg -> Payload (cpio). 7-Zip opens every layer.
 download_apple_fonts() {
-  local dest="$1" sevenzip work pkgname dmg pkg payload f installed=0
+  local dest="$1" sevenzip work pkgname dmg pkg payload f installed=0 pkg_added=0
   sevenzip="$(find_7z)" || {
     log_warn "7-Zip is not installed, so Apple's font package cannot be opened."
     log_warn "Install it with: sudo apt install 7zip"
@@ -178,10 +186,28 @@ download_apple_fonts() {
   cleanup_apple_font_work() { [ -n "${APPLE_FONT_WORK:-}" ] && rm -rf "$APPLE_FONT_WORK"; APPLE_FONT_WORK=""; }
   trap cleanup_apple_font_work EXIT INT TERM RETURN
 
+  local curl_opts=(-fL --retry 2 --connect-timeout 15)
+  if [ -t 2 ]; then
+    curl_opts+=(-#)
+  else
+    curl_opts+=(-sS)
+  fi
+
   for pkgname in "${APPLE_FONT_PACKAGES[@]}"; do
+    if [ "$pkgname" = "SF-Pro" ] && has_sf_pro_installed; then
+      log_info "SF Pro is already installed in $dest; skipping SF-Pro.dmg download."
+      continue
+    fi
+    if [ "$pkgname" = "SF-Mono" ] && has_sf_mono_installed; then
+      log_info "SF Mono is already installed in $dest; skipping SF-Mono.dmg download."
+      continue
+    fi
     dmg="$work/$pkgname.dmg"
-    log_info "Downloading $pkgname.dmg from Apple..."
-    if ! curl -fsSL --retry 2 "$APPLE_FONT_URL_BASE/$pkgname.dmg" -o "$dmg"; then
+    local size_hint=""
+    [ "$pkgname" = "SF-Pro" ] && size_hint=" (~220 MB)"
+    [ "$pkgname" = "SF-Mono" ] && size_hint=" (~1.6 MB)"
+    log_info "Downloading $pkgname.dmg${size_hint} from Apple..."
+    if ! curl "${curl_opts[@]}" "$APPLE_FONT_URL_BASE/$pkgname.dmg" -o "$dmg"; then
       log_warn "$pkgname: download failed"
       continue
     fi
@@ -200,16 +226,21 @@ download_apple_fonts() {
       "$sevenzip" x -y -bd "-o$work/$pkgname-payload/inner" "$payload" >/dev/null 2>&1 || true
     done < <(find "$work/$pkgname-payload" -type f -name 'Payload*' 2>/dev/null)
 
+    pkg_added=0
     while IFS= read -r f; do
       if font_wanted "$(basename "$f")" && [ ! -f "$dest/$(basename "$f")" ]; then
         cp "$f" "$dest/"
         installed=$((installed + 1))
+        pkg_added=$((pkg_added + 1))
       fi
     done < <(find "$work/$pkgname-payload" -type f \( -iname '*.otf' -o -iname '*.ttf' \) 2>/dev/null)
+    if [ "$pkg_added" -eq 0 ]; then
+      log_warn "$pkgname: no font files were extracted"
+    fi
   done
 
   log_info "Fonts extracted from Apple's packages: $installed"
-  [ "$installed" -gt 0 ]
+  has_sf_pro_installed || has_sf_mono_installed
 }
 
 install_fonts() {
@@ -220,6 +251,8 @@ install_fonts() {
   if [ "$DRY_RUN" = true ]; then
     if [ "$local_count" -gt 0 ]; then
       log_info "[DRY-RUN] Would copy $local_count SF font files from $SOURCE_DIR/fonts to $FONT_DIR"
+    elif has_sf_pro_installed && has_sf_mono_installed; then
+      log_info "[DRY-RUN] SF Pro and SF Mono are already installed in $FONT_DIR (no download needed)"
     elif [ "$ALLOW_DOWNLOAD" = true ]; then
       log_info "[DRY-RUN] Would download SF Pro and SF Mono from Apple into $FONT_DIR"
     else
@@ -232,13 +265,21 @@ install_fonts() {
   if [ "$local_count" -gt 0 ]; then
     while IFS= read -r f; do link_or_copy "$f" "$FONT_DIR"; done < <(find "$SOURCE_DIR/fonts" -maxdepth 1 -type f \( -iname '*.otf' -o -iname '*.ttf' \))
     log_success "Installed $local_count SF font files from $SOURCE_DIR/fonts"
+  elif has_sf_pro_installed && has_sf_mono_installed; then
+    log_success "SF Pro and SF Mono are already installed in $FONT_DIR"
   elif [ "$ALLOW_DOWNLOAD" = true ]; then
     if ! download_apple_fonts "$FONT_DIR"; then
       log_warn "SF fonts could not be installed; macKali will use its open fallback fonts."
       rmdir "$FONT_DIR" 2>/dev/null || true
       return 0
     fi
-    log_success "Installed SF fonts downloaded from Apple"
+    if has_sf_pro_installed && has_sf_mono_installed; then
+      log_success "Installed SF Pro and SF Mono downloaded from Apple"
+    elif has_sf_pro_installed; then
+      log_warn "Installed SF Pro, but SF Mono could not be downloaded (monospace stays on fallback)."
+    else
+      log_warn "Installed SF Mono, but SF Pro could not be downloaded (interface font stays on fallback)."
+    fi
   else
     log_warn "No SF fonts in $SOURCE_DIR/fonts and downloads are disabled; skipping fonts."
     rmdir "$FONT_DIR" 2>/dev/null || true

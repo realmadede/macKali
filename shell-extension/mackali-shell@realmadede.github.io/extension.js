@@ -30,6 +30,7 @@ export default class MacKaliShell extends Extension {
             'island-enabled', 'island-idle-pill', 'island-clipboard',
             'widgets-enabled', 'widgets-monitor',
             'cc-icon-last', 'menu-bar-autohide',
+            'blur-theme-sync', 'panel-glyph-tune',
         ].map(key => this._settings.connect(`changed::${key}`, () => this._rebuild()));
         this._bindHotkeys();
         this._rebuild();
@@ -128,12 +129,14 @@ export default class MacKaliShell extends Extension {
             MenuBarAutohide.restorePanel();
         }
         try {
-            this._blurSync = new BlurThemeSync();
+            if (s.get_boolean('blur-theme-sync'))
+                this._blurSync = new BlurThemeSync();
         } catch (e) {
             console.error(`macKali Shell: blur theme sync failed: ${e.message}`);
         }
         try {
-            this._glyphTuner = new PanelGlyphTuner();
+            if (s.get_boolean('panel-glyph-tune'))
+                this._glyphTuner = new PanelGlyphTuner();
         } catch (e) {
             console.error(`macKali Shell: panel glyph tuner failed: ${e.message}`);
         }

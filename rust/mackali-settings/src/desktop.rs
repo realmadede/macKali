@@ -297,6 +297,38 @@ pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
             dark_path,
         });
     }
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        let mut bundled_extras: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .filter(|p| {
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.to_ascii_lowercase());
+                matches!(ext.as_deref(), Some("jpg" | "jpeg" | "png" | "webp"))
+            })
+            .filter(|p| {
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                !matches!(name, "macOS-macKali-Light.png" | "macOS-macKali-Dark.png")
+                    && !name.starts_with("custom-wallpaper-")
+                    && !name.starts_with("remote-wallpaper-")
+            })
+            .collect();
+        bundled_extras.sort();
+        for path in bundled_extras {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Wallpaper");
+            let uri = to_uri(&path);
+            pairs.push(WallpaperPair {
+                name: wallpaper_title_from_stem(stem),
+                light: uri.clone(),
+                dark: uri,
+                light_path: path.clone(),
+                dark_path: path,
+            });
+        }
+    }
     if let (Some(light_path), Some(dark_path)) = (
         first_existing_path(&[apple.join("tahoe-day.jpg"), apple.join("tahoe-claro.jpg")]),
         first_existing_path(&[apple.join("tahoe-night.jpg"), apple.join("tahoe-escuro.jpg")]),

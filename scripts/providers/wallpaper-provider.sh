@@ -122,6 +122,14 @@ if [ "$MODE" = "register" ]; then
     cp -p "$REPO_ROOT/themes/wallpapers/macOS-macKali-$v.png" "$DEST_DIR/macOS-macKali-$v.png"
     track_installed_file "$DEST_DIR/macOS-macKali-$v.png"
   done
+  while IFS= read -r bundled; do
+    [ -f "$bundled" ] || continue
+    case "$(basename "$bundled")" in
+      macOS-macKali-Light.png|macOS-macKali-Dark.png) continue ;;
+    esac
+    cp -p "$bundled" "$DEST_DIR/$(basename "$bundled")"
+    track_installed_file "$DEST_DIR/$(basename "$bundled")"
+  done < <(find "$REPO_ROOT/themes/wallpapers" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | sort)
   xml_escape() {
     local s="$1"
     s="${s//&/&amp;}"
@@ -150,6 +158,13 @@ if [ "$MODE" = "register" ]; then
     echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'
     echo '<wallpapers>'
     entry "macKali" "$DEST_DIR/macOS-macKali-Light.png" "$DEST_DIR/macOS-macKali-Dark.png"
+    while IFS= read -r extra_bundled; do
+      [ -f "$extra_bundled" ] || continue
+      case "$(basename "$extra_bundled")" in
+        macOS-macKali-Light.png|macOS-macKali-Dark.png|custom-wallpaper-*|remote-wallpaper-*) continue ;;
+      esac
+      entry "$(title_from_file "$extra_bundled")" "$extra_bundled" "$extra_bundled"
+    done < <(find "$DEST_DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | sort)
     if day="$(pick "$APPLE_DIR/tahoe-day.jpg" "$APPLE_DIR/tahoe-claro.jpg")" && night="$(pick "$APPLE_DIR/tahoe-night.jpg" "$APPLE_DIR/tahoe-escuro.jpg")"; then
       entry "Tahoe" "$day" "$night"
     fi
@@ -278,6 +293,14 @@ case "$MODE" in
     cp -p "$BUNDLED_DARK" "$DEST_DIR/macOS-macKali-Dark.png"
     track_installed_file "$DEST_DIR/macOS-macKali-Light.png"
     track_installed_file "$DEST_DIR/macOS-macKali-Dark.png"
+    while IFS= read -r extra_bundled; do
+      [ -f "$extra_bundled" ] || continue
+      case "$(basename "$extra_bundled")" in
+        macOS-macKali-Light.png|macOS-macKali-Dark.png) continue ;;
+      esac
+      cp -p "$extra_bundled" "$DEST_DIR/$(basename "$extra_bundled")"
+      track_installed_file "$DEST_DIR/$(basename "$extra_bundled")"
+    done < <(find "$REPO_ROOT/themes/wallpapers" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | sort)
     ;;
   file)
     cp -p "$INPUT_PATH" "$TARGET_FILE"

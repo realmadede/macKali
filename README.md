@@ -3,12 +3,22 @@
 macOS look and feel for Kali Linux GNOME. Rootless by default, backed up before every change, and never touches your Kali tools.
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Release: v2.3.4](https://img.shields.io/badge/Release-v2.3.4-success.svg)](https://github.com/realmadede/macKali/releases)
+[![Release: v2.3.5](https://img.shields.io/badge/Release-v2.3.5-success.svg)](https://github.com/realmadede/macKali/releases)
 [![macKali CI](https://github.com/realmadede/macKali/actions/workflows/ci.yml/badge.svg)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/Website-mackali.madede.workers.dev-blue.svg)](https://mackali.madede.workers.dev/)
 [![GitHub stars](https://img.shields.io/github/stars/realmadede/macKali?style=social)](https://github.com/realmadede/macKali/stargazers)
 
-![macKali v2 Dark Desktop with Dynamic Island and GlideDock](assets/desktop-dark.png)
+![macKali v2 Desktop with Live Widgets, Dynamic Island, and GlideDock](assets/desktop-dark.png)
+
+> [!NOTE]
+> **What a standard installation (`./install.sh`) includes vs. what it will not have by default:**
+> - **Wallpapers:** Uses the bundled `macKali` Light/Dark pair plus 4 curated 4K wallpapers (*Obsidian Spheres*, *Dolomites Lake*, *Alpine Meadow*, *Faroe Coast*) — macOS Tahoe / Sequoia wallpapers are **not** bundled unless you import your own local `apple/` folder.
+> - **Sounds:** Uses the bundled `macKali` UI sound theme — macOS system sounds and alert tones (`Tink`, `Glass`, `Pop`, etc.) are **not** bundled unless imported locally.
+> - **App icons:** Uses the standard `MacTahoe` icon theme — the extra macOS app icon overlay (`macKali-Dark` / `macKali-Light`) is **not** included unless imported locally.
+> - **Fonts (`SF Pro` / `SF Mono`):** Downloaded automatically during install **only when `7zip` is installed (`sudo apt install 7zip`) and you are online**; otherwise macKali falls back to `Inter` / `Cantarell` / `JetBrains Mono`.
+> - **Opt-in extras:** Login screen (`--with gdm`), Super as `⌘` shortcuts (`--with cmd-shortcuts`), Wobbly windows (`--with wobbly`), 3D Desktop Cube (`--with cube`), and Liquid Glass (`--with liquid-glass`) are off by default unless chosen in `--interactive` or **macKali Settings**.
+>
+> See [Apple Fonts & Optional Local Assets](#5-apple-fonts--optional-local-assets) and [docs/installation.md](docs/installation.md#what-a-normal-installation-includes-and-what-it-doesnt) for full details.
 
 ## What's in v2
 
@@ -17,21 +27,21 @@ macOS look and feel for Kali Linux GNOME. Rootless by default, backed up before 
 - **Control Center, Spotlight & GlideDock** — Control Center pinned top-right, Spotlight on `Alt+Space`, and a magnifying bottom dock (`GlideDock`) that preserves your pinned Kali apps.
 - **Circular 14px traffic lights** — Red/yellow/green circles with hover glow and no glyphs across GTK3 (Terminal), GTK4/libadwaita, and Firefox.
 - **macKali Settings app** — Native Rust + GTK4/libadwaita window to change appearance, Liquid Glass, menu bar, island, dock, animations, fonts/sounds, updates, backups, and uninstall live.
-- **Fonts, sounds & opt-in extras** — Downloads SF Pro/SF Mono directly from Apple on your machine, bundles an open-licensed UI sound theme (`themes/sounds/macKali`), checks Quick Look (GNOME Sushi), and keeps heavy or root extras (`--with liquid-glass`, `--with gdm`, `--with cmd-shortcuts`, `--with wobbly`, `--with cube`) opt-in.
+- **Fonts, sounds & opt-in extras** — Downloads SF Pro/SF Mono directly from Apple on your machine, bundles an open-licensed UI sound theme (`themes/sounds/macKali`) and 4 curated 4K wallpapers, checks Quick Look (GNOME Sushi), and keeps heavy or root extras (`--with liquid-glass`, `--with gdm`, `--with cmd-shortcuts`, `--with wobbly`, `--with cube`) opt-in.
 
-![macKali Dynamic Island expanded over macKali Settings](assets/dynamic-island.png)
+![macKali Dynamic Island Now Playing with Live Desktop Widgets](assets/dynamic-island.png)
 
-| Control Center (Dark) | Light Mode |
+| Dynamic Island · Calendar | Dynamic Island · Quick Notes |
 | :---: | :---: |
-| ![Control Center](assets/control-center.png) | ![Light Mode](assets/desktop-light.png) |
+| ![Dynamic Island Calendar](assets/island-calendar.png) | ![Dynamic Island Quick Notes](assets/island-notes.png) |
 
-| Kali App Overview | Frosted App Folder |
+| Control Center & Live Widgets | Kali App Overview & Frosted Folder |
 | :---: | :---: |
-| ![Kali App Overview](assets/app-overview.png) | ![Frosted App Folder](assets/app-folder.png) |
+| ![Control Center](assets/control-center.png) | ![Frosted App Folder](assets/app-folder.png) |
 
-| Logo Menu Bar | macKali Settings App (GTK4) |
+| macKali Settings App (GTK4) | Glass Battery Popover |
 | :---: | :---: |
-| ![Menu Bar](assets/menu-bar.png) | ![macKali Settings](assets/mackali-settings.png) |
+| ![macKali Settings](assets/mackali-settings.png) | ![Battery Popover](assets/battery-menu.png) |
 
 ---
 
@@ -48,10 +58,10 @@ cd macKali
 Or from a verified release archive on [GitHub Releases](https://github.com/realmadede/macKali/releases):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.4/macKali-v2.3.4.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.4/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.5/macKali-v2.3.5.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.5/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.3.4.tar.gz && cd macKali-v2.3.4
+tar -xzf macKali-v2.3.5.tar.gz && cd macKali-v2.3.5
 ./install.sh --interactive
 ```
 
@@ -89,11 +99,11 @@ git pull origin main
 # Check for the new release:
 ./install.sh --check-update
 
-# Download, verify, and run the v2.3.4 installer directly over v1:
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.4/macKali-v2.3.4.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.4/SHA256SUMS"
+# Download, verify, and run the v2.3.5 installer directly over v1:
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.5/macKali-v2.3.5.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.5/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.3.4.tar.gz && cd macKali-v2.3.4
+tar -xzf macKali-v2.3.5.tar.gz && cd macKali-v2.3.5
 ./install.sh --interactive
 ```
 
@@ -109,7 +119,9 @@ Then **log out and back in once** so GNOME Shell loads the new v2 extensions (an
 
 ### 5. Apple Fonts & Optional Local Assets
 
-SF Pro and SF Mono are fetched automatically from Apple's official developer CDN during install (falling back cleanly to Inter/Cantarell if offline). If you have a local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`) anywhere on your PC, move it once into macKali's permanent user folder so it survives `Downloads` cleanup and future updates automatically:
+SF Pro and SF Mono are fetched automatically from Apple's official developer CDN during install **when `7zip` is installed (`sudo apt install 7zip`) and you have internet access** (otherwise macKali falls back cleanly to Inter / Cantarell / JetBrains Mono).
+
+A standard installation does **not** include macOS Tahoe/Sequoia wallpapers, macOS system/alert sounds, or the extra macOS app icon overlay. If you have a local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`) anywhere on your PC, move it once into macKali's permanent user folder so it survives `Downloads` cleanup and future updates automatically:
 
 ```bash
 mkdir -p ~/.local/share/macKali

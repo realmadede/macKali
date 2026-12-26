@@ -6,19 +6,12 @@ Part of the **macKali** GNOME desktop customization project.
 
 ---
 
-## Preview
-
-![WhiteSur Cursors Preview](preview.png)
-
----
-
 ## Structure
 
 ```
 themes/cursors/
 ├── build.sh            # Script to compile cursors from SVG sources
 ├── install.sh          # Cursor installation script
-├── preview.png         # Visual preview of cursor variants
 ├── dist/               # Precompiled xcursors ready for installation
 │   ├── cursors/        # Standard X11/Wayland cursor pixmaps and symlinks
 │   ├── cursors_scalable/# Scalable SVG cursor files

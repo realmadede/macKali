@@ -16,12 +16,70 @@ import {formatRate} from './tabs.js';
 const PRIORITY = {listener: 90, proxy: 75, download: 45, tmux: 38, screenshot: 35, update: 32};
 const decoder = new TextDecoder();
 
-function readText(path) {
+function readTextAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        try {
+            const file = Gio.File.new_for_path(path);
+            file.load_contents_async(cancellable, (f, res) => {
+                try {
+                    const [ok, bytes] = f.load_contents_finish(res);
+                    resolve(ok ? decoder.decode(bytes) : '');
+                } catch {
+                    resolve('');
+                }
+            });
+        } catch {
+            resolve('');
+        }
+    });
+}
+
+function enumerateFilesAsync(path, attrs, flags, cancellable = null) {
+    return new Promise(resolve => {
+        try {
+            const dir = Gio.File.new_for_path(path);
+            dir.enumerate_children_async(attrs, flags, GLib.PRIORITY_LOW, cancellable, (d, res) => {
+                let enumerator;
+                try {
+                    enumerator = d.enumerate_children_finish(res);
+                } catch {
+                    resolve([]);
+                    return;
+                }
+                const items = [];
+                const nextBatch = () => {
+                    enumerator.next_files_async(64, GLib.PRIORITY_LOW, cancellable, (en, r) => {
+                        let batch;
+                        try {
+                            batch = en.next_files_finish(r);
+                        } catch {
+                            en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                            resolve(items);
+                            return;
+                        }
+                        if (!batch || batch.length === 0) {
+                            en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                            resolve(items);
+                            return;
+                        }
+                        for (const info of batch)
+                            items.push(info);
+                        nextBatch();
+                    });
+                };
+                nextBatch();
+            });
+        } catch {
+            resolve([]);
+        }
+    });
+}
+
+function currentUid() {
     try {
-        const [ok, bytes] = GLib.file_get_contents(path);
-        return ok ? decoder.decode(bytes) : '';
+        return new Gio.Credentials().get_unix_user();
     } catch {
-        return '';
+        return 0;
     }
 }
 
@@ -100,10 +158,14 @@ function parseAddress(hex, v6) {
     return {ip: parts.map(g => g.replace(/^0+(?=.)/, '')).join(':'), port: p};
 }
 
-function tcpSockets() {
+async function tcpSocketsAsync(cancellable) {
     const out = [];
-    for (const [file, v6] of [['/proc/net/tcp', false], ['/proc/net/tcp6', true]]) {
-        for (const line of readText(file).split('\n').slice(1)) {
+    const [tcp4, tcp6] = await Promise.all([
+        readTextAsync('/proc/net/tcp', cancellable),
+        readTextAsync('/proc/net/tcp6', cancellable),
+    ]);
+    for (const [text, v6] of [[tcp4, false], [tcp6, true]]) {
+        for (const line of text.split('\n').slice(1)) {
             const f = line.trim().split(/\s+/);
             if (f.length < 10)
                 continue;
@@ -118,37 +180,39 @@ function tcpSockets() {
 }
 
 // Socket inodes owned by listener programs (only looked up when the set of listening ports changes)
-function listenerInodes() {
+async function listenerInodesAsync(cancellable) {
     const inodes = new Map();
-    let dir;
-    try {
-        dir = Gio.File.new_for_path('/proc').enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
-    } catch {
+    const entries = await enumerateFilesAsync('/proc', 'standard::name', Gio.FileQueryInfoFlags.NONE, cancellable);
+    if (cancellable?.is_cancelled())
         return inodes;
-    }
-    let info;
-    while ((info = dir.next_file(null))) {
-        const pid = info.get_name();
-        if (!/^\d+$/.test(pid))
-            continue;
-        const comm = readText(`/proc/${pid}/comm`).trim();
-        if (!LISTENER_PROGRAMS.has(comm))
-            continue;
-        try {
-            const fds = Gio.File.new_for_path(`/proc/${pid}/fd`).enumerate_children(
-                'standard::name,standard::symlink-target', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
-            let fd;
-            while ((fd = fds.next_file(null))) {
-                const m = fd.get_symlink_target()?.match(/^socket:\[(\d+)\]$/);
-                if (m)
-                    inodes.set(m[1], comm === 'ruby' ? 'msfconsole' : comm);
-            }
-            fds.close(null);
-        } catch {
-            continue; // another user's process, or it exited
+    const pids = entries.map(info => info.get_name()).filter(name => /^\d+$/.test(name));
+    const matches = [];
+    for (let i = 0; i < pids.length; i += 32) {
+        if (cancellable?.is_cancelled())
+            return inodes;
+        const batch = pids.slice(i, i + 32);
+        const comms = await Promise.all(batch.map(pid => readTextAsync(`/proc/${pid}/comm`, cancellable)));
+        for (let j = 0; j < batch.length; j++) {
+            const comm = comms[j].trim();
+            if (LISTENER_PROGRAMS.has(comm))
+                matches.push([batch[j], comm]);
         }
     }
-    dir.close(null);
+    for (const [pid, comm] of matches) {
+        if (cancellable?.is_cancelled())
+            return inodes;
+        const fds = await enumerateFilesAsync(
+            `/proc/${pid}/fd`,
+            'standard::name,standard::symlink-target',
+            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+            cancellable,
+        );
+        for (const fd of fds) {
+            const m = fd.get_symlink_target()?.match(/^socket:\[(\d+)\]$/);
+            if (m)
+                inodes.set(m[1], comm === 'ruby' ? 'msfconsole' : comm);
+        }
+    }
     return inodes;
 }
 
@@ -158,10 +222,13 @@ export class ListenerActivity extends Activity {
         this._conns = [];
         this._listeners = new Map(); // port -> program
         this._listenKey = '';
+        this._busy = false;
+        this._cancel = null;
         this.expanded = () => this._card();
     }
 
     start() {
+        this._cancel = new Gio.Cancellable();
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
             this._poll();
             return GLib.SOURCE_CONTINUE;
@@ -173,17 +240,28 @@ export class ListenerActivity extends Activity {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
+        this._cancel?.cancel();
+        this._cancel = null;
+        this._busy = false;
         this._conns = [];
     }
 
-    _poll() {
+    async _poll() {
+        if (this._busy || !this._cancel)
+            return;
+        const cancel = this._cancel;
+        this._busy = true;
         try {
-            const sockets = tcpSockets();
+            const sockets = await tcpSocketsAsync(cancel);
+            if (cancel.is_cancelled() || !this.enabled || !this.island)
+                return;
             const listening = sockets.filter(s => s.state === TCP_LISTEN);
             const key = listening.map(s => `${s.local.port}/${s.inode}`).sort().join(',');
             if (key !== this._listenKey) {
                 this._listenKey = key;
-                const owned = listening.length ? listenerInodes() : new Map();
+                const owned = listening.length ? await listenerInodesAsync(cancel) : new Map();
+                if (cancel.is_cancelled() || !this.enabled || !this.island)
+                    return;
                 for (const sock of listening) {
                     if (owned.has(sock.inode))
                         this._listeners.set(sock.local.port, owned.get(sock.inode));
@@ -202,7 +280,10 @@ export class ListenerActivity extends Activity {
             if (changed)
                 this.changed();
         } catch (e) {
-            console.warn(`macKali island: listener poll error: ${e.message}`);
+            if (!cancel.is_cancelled())
+                console.warn(`macKali island: listener poll error: ${e.message}`);
+        } finally {
+            this._busy = false;
         }
     }
 
@@ -302,10 +383,21 @@ export class DownloadActivity extends Activity {
             this._active.delete(name);
             // Chrome renames name.crdownload -> name; Firefox deletes name.part after writing name
             const final = event === E.RENAMED && other ? other.get_basename() : d?.final;
-            if (final && this._dir.get_child(final).query_exists(null))
-                this._finished(final);
-            else
+            if (final && this._dir && this._cancellable) {
+                const cancellable = this._cancellable;
+                this._dir.get_child(final).query_info_async('standard::name', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (f, res) => {
+                    if (cancellable.is_cancelled() || !this.enabled || !this.island)
+                        return;
+                    try {
+                        f.query_info_finish(res);
+                        this._finished(final);
+                    } catch {
+                        this.changed();
+                    }
+                });
+            } else {
                 this.changed();
+            }
         }
     }
 
@@ -405,29 +497,62 @@ export class DownloadActivity extends Activity {
 // ---------------------------------------------------------------------------
 // Screenshots: a thumbnail in the pill for a few seconds after one is saved; click for Open.
 // ---------------------------------------------------------------------------
-function screenshotsDir() {
-    const pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ??
+const SCREENSHOT_DIR_NAMES = ['Screenshots', 'Screenshot', 'Capturas de pantalla', 'Captures d’écran', 'Bildschirmfotos'];
+
+function picturesDirPath() {
+    return GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ??
         GLib.build_filenamev([GLib.get_home_dir(), 'Pictures']);
+}
+
+function screenshotsDir() {
+    const pictures = picturesDirPath();
     // GNOME saves into a translated "Screenshots" folder; use the one that exists
-    for (const name of ['Screenshots', 'Screenshot', 'Capturas de pantalla', 'Captures d’écran', 'Bildschirmfotos']) {
+    for (const name of SCREENSHOT_DIR_NAMES) {
         const path = GLib.build_filenamev([pictures, name]);
         if (GLib.file_test(path, GLib.FileTest.IS_DIR))
             return path;
     }
-    return GLib.build_filenamev([pictures, 'Screenshots']);
+    return null;
 }
 
 export class ScreenshotActivity extends Activity {
     constructor() {
         super('island-screenshots', PRIORITY.screenshot);
         this._file = null;
+        this._parentMonitor = null;
+        this._parentMonitorId = 0;
         this.expanded = () => this._card();
     }
 
     start() {
-        const path = screenshotsDir();
-        if (!GLib.file_test(path, GLib.FileTest.IS_DIR))
-            GLib.mkdir_with_parents(path, 0o755);
+        const existing = screenshotsDir();
+        if (existing) {
+            this._watchDir(existing);
+            return;
+        }
+        // Never create directories in the user's home on enable; wait passively until GNOME creates Screenshots
+        const pictures = picturesDirPath();
+        if (!GLib.file_test(pictures, GLib.FileTest.IS_DIR))
+            return;
+        try {
+            this._parentMonitor = Gio.File.new_for_path(pictures).monitor_directory(Gio.FileMonitorFlags.NONE, null);
+            this._parentMonitorId = this._parentMonitor.connect('changed', (_m, file, _other, event) => {
+                if (event !== Gio.FileMonitorEvent.CREATED || !file)
+                    return;
+                const name = file.get_basename();
+                if (SCREENSHOT_DIR_NAMES.includes(name)) {
+                    this._stopParentMonitor();
+                    this._watchDir(file.get_path());
+                }
+            });
+        } catch {
+            this._parentMonitor = null;
+        }
+    }
+
+    _watchDir(path) {
+        if (!path || this._monitor)
+            return;
         this._dir = Gio.File.new_for_path(path);
         try {
             this._monitor = this._dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
@@ -445,10 +570,21 @@ export class ScreenshotActivity extends Activity {
         }
     }
 
+    _stopParentMonitor() {
+        if (this._parentMonitor && this._parentMonitorId)
+            this._parentMonitor.disconnect(this._parentMonitorId);
+        this._parentMonitor?.cancel();
+        this._parentMonitor = null;
+        this._parentMonitorId = 0;
+    }
+
     stop() {
-        this._monitor?.disconnect(this._monitorId);
+        this._stopParentMonitor();
+        if (this._monitor && this._monitorId)
+            this._monitor.disconnect(this._monitorId);
         this._monitor?.cancel();
         this._monitor = null;
+        this._monitorId = 0;
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
@@ -656,46 +792,71 @@ export class DeviceActivity extends Activity {
 // ---------------------------------------------------------------------------
 // Proxy & proxychains: shows when GNOME manual HTTP/HTTPS/SOCKS proxy is active
 // (e.g. Burp Suite / ZAP / SSH SOCKS tunnel) or a proxychains process is running.
+// Uses pure async GIO /proc reads (/proc/<pid>/comm, cmdline, maps — never environ)
+// so no shell subprocess is spawned and secret environment variables are never read.
 // ---------------------------------------------------------------------------
-// Off-thread /proc scan for proxychains processes so Mutter's main loop never takes
-// mm->mmap_lock on /proc/<pid>/environ and secret env vars never enter SpiderMonkey's heap.
-const PROXYCHAINS_SCAN_SH = `
-uid="$1"
-for p in /proc/[0-9]*; do
-  [ -r "$p/comm" ] || continue
-  [ "$(stat -c %u "$p" 2>/dev/null)" = "$uid" ] || continue
-  comm="$(cat "$p/comm" 2>/dev/null || true)"
-  wrapper=0
-  if [ "$comm" = "proxychains" ] || [ "$comm" = "proxychains4" ]; then
-    wrapper=1
-  elif [ -r "$p/environ" ] && tr '\\0' '\\n' < "$p/environ" 2>/dev/null | grep -Fq 'libproxychains'; then
-    wrapper=0
-  else
-    continue
-  fi
-  target="$comm"
-  if [ -r "$p/cmdline" ]; then
-    if [ "$wrapper" = "1" ]; then
-      skip=0; idx=0
-      while IFS= read -r arg; do
-        idx=$((idx + 1))
-        [ "$idx" -eq 1 ] && continue
-        if [ "$skip" = "1" ]; then skip=0; continue; fi
-        [ "$arg" = "-f" ] && { skip=1; continue; }
-        case "$arg" in -*) continue ;; esac
-        target="$(basename "$arg")"
-        break
-      done <<EOF
-$(tr '\\0' '\\n' < "$p/cmdline" 2>/dev/null)
-EOF
-    else
-      first="$(tr '\\0' '\\n' < "$p/cmdline" 2>/dev/null | head -n 1)"
-      [ -n "$first" ] && target="$(basename "$first")"
-    fi
-  fi
-  printf '%s\\t%s\\n' "\${p#/proc/}" "$target"
-done
-`;
+function proxychainsTargetFromCmdline(cmdlineText, comm, isWrapper) {
+    const args = cmdlineText.split('\0').filter(Boolean);
+    if (args.length === 0)
+        return comm;
+    if (!isWrapper)
+        return GLib.path_get_basename(args[0]) || comm;
+    let skip = false;
+    for (let i = 1; i < args.length; i++) {
+        const arg = args[i];
+        if (skip) {
+            skip = false;
+            continue;
+        }
+        if (arg === '-f') {
+            skip = true;
+            continue;
+        }
+        if (arg.startsWith('-'))
+            continue;
+        return GLib.path_get_basename(arg) || comm;
+    }
+    return comm;
+}
+
+async function scanProxychainsAsync(uid, cancellable) {
+    const entries = await enumerateFilesAsync('/proc', 'standard::name,unix::uid', Gio.FileQueryInfoFlags.NONE, cancellable);
+    if (cancellable?.is_cancelled())
+        return [];
+    const pids = [];
+    for (const info of entries) {
+        const name = info.get_name();
+        if (/^\d+$/.test(name) && info.get_attribute_uint32('unix::uid') === uid)
+            pids.push(name);
+    }
+    const byTarget = new Map();
+    for (let i = 0; i < pids.length; i += 24) {
+        if (cancellable?.is_cancelled())
+            return [];
+        const batch = pids.slice(i, i + 24);
+        const results = await Promise.all(batch.map(async pid => {
+            const comm = (await readTextAsync(`/proc/${pid}/comm`, cancellable)).trim();
+            if (!comm)
+                return null;
+            const isWrapper = comm === 'proxychains' || comm === 'proxychains4';
+            if (!isWrapper) {
+                const maps = await readTextAsync(`/proc/${pid}/maps`, cancellable);
+                if (!maps.includes('libproxychains'))
+                    return null;
+            }
+            const cmdline = await readTextAsync(`/proc/${pid}/cmdline`, cancellable);
+            const target = proxychainsTargetFromCmdline(cmdline, comm, isWrapper);
+            return {pid, target};
+        }));
+        for (const item of results) {
+            if (item && item.target && !byTarget.has(item.target))
+                byTarget.set(item.target, item);
+        }
+    }
+    return [...byTarget.values()]
+        .sort((a, b) => a.target.localeCompare(b.target))
+        .slice(0, 4);
+}
 
 export class ProxyActivity extends Activity {
     constructor() {
@@ -712,13 +873,7 @@ export class ProxyActivity extends Activity {
     }
 
     start() {
-        try {
-            const status = readText('/proc/self/status');
-            const m = status.match(/^Uid:\s+(\d+)/m);
-            this._uid = m ? Number(m[1]) : 0;
-        } catch {
-            this._uid = 0;
-        }
+        this._uid = currentUid();
         try {
             const root = new Gio.Settings({schema_id: 'org.gnome.system.proxy'});
             const http = new Gio.Settings({schema_id: 'org.gnome.system.proxy.http'});
@@ -790,7 +945,7 @@ export class ProxyActivity extends Activity {
             this.changed();
     }
 
-    _poll() {
+    async _poll() {
         const manual = this._readManual();
         if (JSON.stringify(manual) !== JSON.stringify(this._manual))
             this._applyState(manual, this._chains);
@@ -801,41 +956,14 @@ export class ProxyActivity extends Activity {
         this._scanBusy = true;
         const cancel = new Gio.Cancellable();
         this._scanCancel = cancel;
-        let killId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 3, () => {
-            killId = 0;
-            cancel.cancel();
-            return GLib.SOURCE_REMOVE;
-        });
         try {
-            const proc = Gio.Subprocess.new(
-                ['sh', '-c', PROXYCHAINS_SCAN_SH, '_', String(this._uid)],
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
-            );
-            proc.communicate_utf8_async(null, cancel, (p, res) => {
-                if (killId) {
-                    GLib.source_remove(killId);
-                    killId = 0;
-                }
-                this._scanBusy = false;
-                if (cancel.is_cancelled() || !this.enabled || !this.island)
-                    return;
-                const byTarget = new Map();
-                try {
-                    const [, stdout] = p.communicate_utf8_finish(res);
-                    for (const line of (stdout || '').split('\n')) {
-                        const [pid, target] = line.split('\t');
-                        if (pid && target && !byTarget.has(target))
-                            byTarget.set(target, {pid, target});
-                    }
-                } catch {}
-                const chains = [...byTarget.values()]
-                    .sort((a, b) => a.target.localeCompare(b.target))
-                    .slice(0, 4);
-                this._applyState(this._readManual(), chains);
-            });
+            const chains = await scanProxychainsAsync(this._uid, cancel);
+            if (cancel.is_cancelled() || !this.enabled || !this.island)
+                return;
+            this._applyState(this._readManual(), chains);
         } catch {
-            if (killId)
-                GLib.source_remove(killId);
+            // ignore transient /proc read races
+        } finally {
             this._scanBusy = false;
         }
     }
@@ -897,21 +1025,11 @@ export class ProxyActivity extends Activity {
 // tmux sessions: detects active user tmux server sockets under /tmp/tmux-<uid>/
 // without spawning subprocesses when tmux is idle, and lets you attach in GNOME Terminal.
 // ---------------------------------------------------------------------------
-function hasTmuxSocket(uid) {
+async function hasTmuxSocketAsync(uid, cancellable) {
     const base = GLib.getenv('TMUX_TMPDIR') || '/tmp';
     const path = `${base}/tmux-${uid}`;
-    let dir;
-    try {
-        dir = Gio.File.new_for_path(path).enumerate_children(
-            'standard::name', Gio.FileQueryInfoFlags.NONE, null);
-    } catch {
-        return false;
-    }
-    const found = dir.next_file(null) !== null;
-    try {
-        dir.close(null);
-    } catch {}
-    return found;
+    const entries = await enumerateFilesAsync(path, 'standard::name', Gio.FileQueryInfoFlags.NONE, cancellable);
+    return entries.length > 0;
 }
 
 export class TmuxActivity extends Activity {
@@ -920,18 +1038,13 @@ export class TmuxActivity extends Activity {
         this._sessions = [];
         this._uid = 0;
         this._timer = 0;
+        this._killId = 0;
         this._busy = false;
         this.expanded = () => this._card();
     }
 
     start() {
-        try {
-            const status = readText('/proc/self/status');
-            const m = status.match(/^Uid:\s+(\d+)/m);
-            this._uid = m ? Number(m[1]) : 0;
-        } catch {
-            this._uid = 0;
-        }
+        this._uid = currentUid();
         this._poll();
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 5, () => {
             this._poll();
@@ -943,27 +1056,38 @@ export class TmuxActivity extends Activity {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
+        if (this._killId)
+            GLib.source_remove(this._killId);
+        this._killId = 0;
         this._tmuxCancel?.cancel();
         this._tmuxCancel = null;
         this._sessions = [];
         this._busy = false;
     }
 
-    _poll() {
+    async _poll() {
         if (this._busy)
             return;
-        if (!hasTmuxSocket(this._uid)) {
+        this._busy = true;
+        const cancel = new Gio.Cancellable();
+        this._tmuxCancel = cancel;
+        const hasSocket = await hasTmuxSocketAsync(this._uid, cancel);
+        if (cancel.is_cancelled() || !this.enabled || !this.island) {
+            this._busy = false;
+            return;
+        }
+        if (!hasSocket) {
+            this._busy = false;
             if (this._sessions.length > 0) {
                 this._sessions = [];
                 this.changed();
             }
             return;
         }
-        this._busy = true;
-        const cancel = new Gio.Cancellable();
-        this._tmuxCancel = cancel;
-        let killId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 4, () => {
-            killId = 0;
+        if (this._killId)
+            GLib.source_remove(this._killId);
+        this._killId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 4, () => {
+            this._killId = 0;
             cancel.cancel();
             return GLib.SOURCE_REMOVE;
         });
@@ -973,9 +1097,9 @@ export class TmuxActivity extends Activity {
                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
             );
             proc.communicate_utf8_async(null, cancel, (p, res) => {
-                if (killId) {
-                    GLib.source_remove(killId);
-                    killId = 0;
+                if (this._killId) {
+                    GLib.source_remove(this._killId);
+                    this._killId = 0;
                 }
                 this._busy = false;
                 if (cancel.is_cancelled() || !this.enabled || !this.island)
@@ -1002,8 +1126,10 @@ export class TmuxActivity extends Activity {
                 }
             });
         } catch {
-            if (killId)
-                GLib.source_remove(killId);
+            if (this._killId) {
+                GLib.source_remove(this._killId);
+                this._killId = 0;
+            }
             this._busy = false;
         }
     }
@@ -1095,25 +1221,33 @@ export class UpdateActivity extends Activity {
     start() {
         const dirPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'macKali']);
         this._confFile = Gio.File.new_for_path(GLib.build_filenamev([dirPath, 'update-check.conf']));
-        try {
-            const dir = Gio.File.new_for_path(dirPath);
-            if (dir.query_exists(null)) {
-                this._monitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
-                this._monitorId = this._monitor.connect('changed', (_m, file, other) => {
-                    const name = file?.get_basename?.() ?? '';
-                    const otherName = other?.get_basename?.() ?? '';
-                    if (name === 'update-check.conf' || otherName === 'update-check.conf')
-                        this._scheduleRead();
-                });
+        const dir = Gio.File.new_for_path(dirPath);
+        const startCancel = new Gio.Cancellable();
+        this._startCancel = startCancel;
+        dir.query_info_async('standard::type', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, startCancel, (d, res) => {
+            if (startCancel.is_cancelled() || !this.enabled || !this.island)
+                return;
+            try {
+                if (d.query_info_finish(res).get_file_type() === Gio.FileType.DIRECTORY) {
+                    this._monitor = d.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+                    this._monitorId = this._monitor.connect('changed', (_m, file, other) => {
+                        const name = file?.get_basename?.() ?? '';
+                        const otherName = other?.get_basename?.() ?? '';
+                        if (name === 'update-check.conf' || otherName === 'update-check.conf')
+                            this._scheduleRead();
+                    });
+                }
+            } catch {
+                // Standalone EGO install without macKali config directory: stay silent
+                this._monitor = null;
             }
-        } catch (e) {
-            console.warn(`macKali island: cannot watch update-check.conf (${e.message})`);
-            this._monitor = null;
-        }
+        });
         this._readAsync();
     }
 
     stop() {
+        this._startCancel?.cancel();
+        this._startCancel = null;
         if (this._debounceId)
             GLib.source_remove(this._debounceId);
         this._debounceId = 0;

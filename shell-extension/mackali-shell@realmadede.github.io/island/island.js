@@ -7,6 +7,7 @@
 import Cairo from 'gi://cairo';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -21,6 +22,29 @@ const EAR_SIZE = 16;
 const HOVER_OPEN_MS = 140;
 const HOVER_POLL_MS = 120;
 const LEAVE_CLOSE_MS = 350;
+
+// Crisp macOS Tahoe icon emphasis (stays upright, no tilt/shake) when the glass pill lands on it
+function pulseActiveIcon(glyph) {
+    if (!glyph?.get_stage())
+        return;
+    glyph.remove_all_transitions();
+    glyph.ease({
+        scale_x: 1.07,
+        scale_y: 1.07,
+        duration: 80,
+        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        onComplete: () => {
+            if (!glyph.get_stage())
+                return;
+            glyph.ease({
+                scale_x: 1.0,
+                scale_y: 1.0,
+                duration: 180,
+                mode: Clutter.AnimationMode.EASE_OUT_BACK,
+            });
+        },
+    });
+}
 
 // Concave MacBook-notch corner fillet joining the expanded island smoothly to the screen top edge
 function makeNotchEar(side) {
@@ -378,7 +402,95 @@ export class Island {
         }
     }
 
-    _showTab(id) {
+    _positionTabThumb(tabId, animate = true) {
+        const thumb = this._tabThumb;
+        const btn = this._tabButtons?.get(tabId);
+        if (!thumb || !btn || !btn.get_stage())
+            return;
+        const alloc = btn.get_allocation_box();
+        const targetW = Math.round(alloc.x2 - alloc.x1);
+        const targetH = Math.round(alloc.y2 - alloc.y1);
+        const targetX = Math.round(alloc.x1);
+        const targetY = Math.round(alloc.y1);
+        if (targetW <= 4 || targetH <= 4)
+            return;
+
+        if (!animate || !this._thumbPlaced) {
+            thumb.remove_all_transitions();
+            thumb.set_position(0, targetY);
+            thumb.set_size(targetW, targetH);
+            thumb.translation_x = targetX;
+            thumb.scale_x = 1.0;
+            thumb.scale_y = 1.0;
+            thumb.opacity = 255;
+            this._thumbPlaced = true;
+            return;
+        }
+
+        const dist = Math.abs(targetX - thumb.translation_x);
+        thumb.remove_all_transitions();
+        thumb.set_position(0, targetY);
+        thumb.set_size(targetW, targetH);
+        if (dist <= 1) {
+            // Re-clicking the active tab: subtle Liquid Glass press rebound, no horizontal shake
+            thumb.translation_x = targetX;
+            thumb.ease({
+                scale_x: 1.05,
+                scale_y: 0.94,
+                duration: 75,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => {
+                    if (!thumb.get_stage())
+                        return;
+                    thumb.ease({
+                        scale_x: 1.0,
+                        scale_y: 1.0,
+                        duration: 210,
+                        mode: Clutter.AnimationMode.EASE_OUT_BACK,
+                    });
+                },
+            });
+            return;
+        }
+
+        // Authentic macOS Tahoe sliding Liquid Glass pill: glides with damped spring + subtle liquid stretch
+        const stretchX = Math.min(1.15, 1.05 + dist / 950);
+        const squashY = Math.max(0.90, 1.0 - (stretchX - 1.0) * 0.65);
+        thumb.ease({
+            translation_x: targetX,
+            duration: 270,
+            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+        });
+        thumb.ease({
+            scale_x: stretchX,
+            scale_y: squashY,
+            duration: 90,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: () => {
+                if (!thumb.get_stage())
+                    return;
+                thumb.ease({
+                    scale_x: 1.0,
+                    scale_y: 1.0,
+                    duration: 220,
+                    mode: Clutter.AnimationMode.EASE_OUT_BACK,
+                });
+            },
+        });
+    }
+
+    _scheduleThumbPlace() {
+        if (this._thumbPlaced || this._thumbSyncId)
+            return;
+        this._thumbSyncId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._thumbSyncId = 0;
+            if (!this._thumbPlaced && this._activeTab)
+                this._positionTabThumb(this._activeTab.id, false);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _showTab(id, animateThumb = false) {
         this.releaseKeyboard();
         const tab = this._tabList.find(t => t.id === id) ?? this._tabList[0];
         if (tab.id === 'now')
@@ -394,8 +506,21 @@ export class Island {
         view.x_expand = true;
         view.x_align = Clutter.ActorAlign.FILL;
         this._tabBody.set_child(view);
+        if (animateThumb) {
+            view.opacity = 0;
+            view.translation_y = -3;
+            view.ease({
+                opacity: 255,
+                translation_y: 0,
+                duration: 150,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        }
         for (const [tid, b] of this._tabButtons)
             b.checked = tid === tab.id;
+        this._positionTabThumb(tab.id, animateThumb);
+        if (animateThumb)
+            pulseActiveIcon(this._tabGlyphs?.get(tab.id));
         if (tab.id !== 'now')
             this._lastTab = tab.id;
     }
@@ -425,26 +550,101 @@ export class Island {
         this._card.set_style(`padding-top: ${Math.max(10, panelHeight + 4)}px;`);
 
         this._tabButtons = new Map();
+        this._tabGlyphs = new Map();
+        this._tabThumb = null;
+        this._thumbPlaced = false;
+        this._thumbSyncId = 0;
         if (this._tabList.length > 1) {
             this._card.add_style_class_name('mackali-island-card-wide');
-            const bar = new St.BoxLayout({
+            const trackWrap = new St.Widget({
                 style_class: 'mackali-island-tabs',
+                layout_manager: new Clutter.BinLayout(),
                 x_expand: true,
                 x_align: Clutter.ActorAlign.FILL,
             });
+            // FixedLayout overlay shares the exact content box as `bar` so (0, 0) matches button coordinates
+            const thumbLayer = new St.Widget({
+                layout_manager: new Clutter.FixedLayout(),
+                reactive: false,
+                x_expand: true,
+                y_expand: true,
+                x_align: Clutter.ActorAlign.FILL,
+                y_align: Clutter.ActorAlign.FILL,
+            });
+            this._tabThumb = new St.Widget({
+                style_class: 'mackali-island-tab-thumb',
+                reactive: false,
+                opacity: 0,
+                pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
+            });
+            thumbLayer.add_child(this._tabThumb);
+            const bar = new St.BoxLayout({
+                style_class: 'mackali-island-tabs-row',
+                x_expand: true,
+                y_expand: true,
+                x_align: Clutter.ActorAlign.FILL,
+                y_align: Clutter.ActorAlign.FILL,
+            });
+            const setThumbPressed = pressed => {
+                const thumb = this._tabThumb;
+                if (!thumb?.get_stage() || !this._thumbPlaced)
+                    return;
+                if (pressed) {
+                    thumb.add_style_class_name('mackali-island-tab-thumb-pressed');
+                    thumb.ease({
+                        scale_x: 1.04,
+                        scale_y: 0.93,
+                        duration: 70,
+                        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    });
+                } else {
+                    thumb.remove_style_class_name('mackali-island-tab-thumb-pressed');
+                    thumb.ease({
+                        scale_x: 1.0,
+                        scale_y: 1.0,
+                        duration: 180,
+                        mode: Clutter.AnimationMode.EASE_OUT_BACK,
+                    });
+                }
+            };
             for (const t of this._tabList) {
+                const glyph = new St.Icon({
+                    icon_name: t.icon,
+                    icon_size: 16,
+                    x_align: Clutter.ActorAlign.CENTER,
+                    pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
+                });
                 const b = new St.Button({
                     style_class: 'mackali-island-tab',
-                    child: new St.Icon({icon_name: t.icon, icon_size: 16, x_align: Clutter.ActorAlign.CENTER}),
+                    child: glyph,
                     accessible_name: t.title,
                     x_expand: true,
                     can_focus: true,
                 });
-                b.connect('clicked', () => this._showTab(t.id));
+                b.connect('notify::allocation', () => this._scheduleThumbPlace());
+                b.connect('button-press-event', () => {
+                    setThumbPressed(true);
+                    return Clutter.EVENT_PROPAGATE;
+                });
+                b.connect('button-release-event', () => {
+                    setThumbPressed(false);
+                    return Clutter.EVENT_PROPAGATE;
+                });
+                b.connect('leave-event', () => {
+                    this._tabThumb?.remove_style_class_name('mackali-island-tab-thumb-pressed');
+                    return Clutter.EVENT_PROPAGATE;
+                });
+                b.connect('clicked', () => {
+                    this._tabThumb?.remove_style_class_name('mackali-island-tab-thumb-pressed');
+                    this._showTab(t.id, true);
+                });
                 this._tabButtons.set(t.id, b);
+                this._tabGlyphs.set(t.id, glyph);
                 bar.add_child(b);
             }
-            this._card.add_child(bar);
+            trackWrap.add_child(thumbLayer);
+            trackWrap.add_child(bar);
+            this._card.add_child(trackWrap);
         }
         this._tabBody = new St.Bin({x_expand: true, x_align: Clutter.ActorAlign.FILL});
         this._card.add_child(this._tabBody);
@@ -565,9 +765,17 @@ export class Island {
             global.stage.disconnect(this._stageId);
             this._stageId = 0;
         }
+        if (this._thumbSyncId) {
+            GLib.source_remove(this._thumbSyncId);
+            this._thumbSyncId = 0;
+        }
         const wrap = this._cardWrap;
         this._cardWrap = null;
         this._card = null;
+        this._tabThumb = null;
+        this._tabButtons = null;
+        this._tabGlyphs = null;
+        this._thumbPlaced = false;
         if (!wrap) {
             if (!this._destroyed) {
                 this.pill.opacity = 255;

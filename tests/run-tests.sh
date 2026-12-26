@@ -1025,10 +1025,11 @@ test_wallpaper_register() {
   local env=(HOME="$home" XDG_DATA_HOME="$home/.local/share" GSETTINGS_MOCK_STORE="$gs")
   local xml="$home/.local/share/gnome-background-properties/mackali-wallpapers.xml" apple="$home/.local/share/backgrounds/macKali/apple"
   env "${env[@]}" gsettings set org.gnome.desktop.background picture-uri "'file:///mine.jpg'"
-  # No Apple wallpapers: only macKali's own pair
+  # No Apple wallpapers: macKali's pair + 4 curated bundled wallpapers (5 total)
   env "${env[@]}" "$p" --register >/dev/null || return 1
-  [ "$(grep -c '<wallpaper ' "$xml")" = "1" ] || return 1
+  [ "$(grep -c '<wallpaper ' "$xml")" = "5" ] || return 1
   [ -f "$home/.local/share/backgrounds/macKali/macOS-macKali-Dark.png" ] || return 1
+  [ -f "$home/.local/share/backgrounds/macKali/alpine-meadow.jpg" ] || return 1
   # Small Tahoe copies only
   mkdir -p "$apple"; : > "$apple/tahoe-claro.jpg"; : > "$apple/tahoe-escuro.jpg"
   env "${env[@]}" "$p" --register >/dev/null || return 1
@@ -1036,7 +1037,7 @@ test_wallpaper_register() {
   # 4K day/night win when present
   : > "$apple/tahoe-day.jpg"; : > "$apple/tahoe-night.jpg"
   env "${env[@]}" "$p" --register >/dev/null || return 1
-  [ "$(grep -c '<wallpaper ' "$xml")" = "2" ] || return 1
+  [ "$(grep -c '<wallpaper ' "$xml")" = "6" ] || return 1
   grep -q "<filename>$apple/tahoe-day.jpg</filename>" "$xml" && grep -q "<filename-dark>$apple/tahoe-night.jpg</filename-dark>" "$xml" || return 1
   if command -v xmllint >/dev/null; then xmllint --noout "$xml" || return 1; fi
   # Registering never changes the wallpaper you have now
@@ -1099,16 +1100,14 @@ run_test "v2: --dry-run (installer and TUI) changes no file and no setting" test
 test_shell_extension_static() {
   local dir="$REPO_ROOT/shell-extension/mackali-shell@realmadede.github.io" f
   [ "$(jq -r .uuid "$dir/metadata.json")" = "mackali-shell@realmadede.github.io" ] || return 1
-  local sv
-  for sv in 47 48 49 50; do
-    jq -e --arg v "$sv" '."shell-version" | index($v)' "$dir/metadata.json" >/dev/null || { echo "missing shell-version $sv"; return 1; }
-  done
+  jq -e '."shell-version" | index("50")' "$dir/metadata.json" >/dev/null || { echo "missing shell-version 50"; return 1; }
   [ "$(jq -r '."gettext-domain"' "$dir/metadata.json")" = "mackali-shell" ] || { echo "missing gettext-domain"; return 1; }
   ! jq -e 'has("version")' "$dir/metadata.json" >/dev/null || { echo "metadata.json must not hardcode integer version"; return 1; }
   [ -f "$dir/stylesheet.css" ] || return 1
   [ -f "$dir/prefs.js" ] || { echo "prefs.js missing"; return 1; }
   [ -f "$dir/po/mackali-shell.pot" ] || { echo "po/mackali-shell.pot missing"; return 1; }
-  ! grep -rnE 'GLib\.spawn_(async|command_line_async)' "$dir" --include='*.js' || { echo "use Gio.Subprocess instead of GLib.spawn_*"; return 1; }
+  ! grep -rnE "GLib\.spawn_(async|command_line_async)|GLib\.file_(get|set)_contents|GLib\.mkdir_with_parents|\.enumerate_children\(|['\"](ba)?sh['\"],\s*['\"]-c['\"]" "$dir" --include='*.js' || { echo "sync I/O, mkdir, sh -c, or GLib.spawn_* forbidden in shell extension"; return 1; }
+  ! grep -nE '^\s*[^/*@ \t].*(\{|,)\s*$' "$dir/stylesheet.css" | grep -v 'mackali' || { echo "stylesheet.css must scope all selectors to mackali classes"; return 1; }
   if command -v glib-compile-schemas >/dev/null; then
     glib-compile-schemas --strict --dry-run "$dir/schemas" || return 1
   fi
@@ -1138,9 +1137,11 @@ test_shell_extension_static() {
              ListenerActivity ProxyActivity TmuxActivity DownloadActivity ScreenshotActivity KeyboardActivity DeviceActivity UpdateActivity; do
     grep -q "new $cls(" "$dir/extension.js" || { echo "$cls not registered"; return 1; }
   done
-  # Global hotkeys, logo picker, world cities, and monitor placement wired
+  # Global hotkeys, logo picker, world cities, monitor placement, and opt-in third-party compatibility wired
   grep -q "'island-toggle-shortcut'" "$dir/extension.js" || return 1
   grep -q "'widgets-toggle-shortcut'" "$dir/extension.js" || return 1
+  grep -q "'blur-theme-sync'" "$dir/extension.js" || return 1
+  grep -q "'panel-glyph-tune'" "$dir/extension.js" || return 1
   grep -q "'logo-icon-style'" "$dir/menubar.js" || return 1
   grep -q "'widgets-world-cities'" "$dir/prefs.js" || return 1
   grep -q "'island-monitor'" "$dir/island/island.js" || return 1
@@ -1541,7 +1542,6 @@ if [ -f "$REPO_ROOT/website/build.sh" ]; then
     [ -s "$REPO_ROOT/website/404.html" ] || return 1
     ls "$REPO_ROOT/website/assets/"index-*.css >/dev/null 2>&1 || return 1
     ls "$REPO_ROOT/website/assets/"index-*.js >/dev/null 2>&1 || return 1
-    [ -s "$REPO_ROOT/website/assets/desktop-dark.png" ] || return 1
     [ -s "$REPO_ROOT/website/assets/macOS-macKali-Light.png" ] || return 1
     [ -s "$REPO_ROOT/website/assets/macOS-macKali-Dark.png" ] || return 1
     return 0
@@ -1699,11 +1699,13 @@ test_archive_contents() {
     "config/control-center/macos-control-center.dconf"
     "themes/wallpapers/macOS-macKali-Light.png"
     "themes/wallpapers/macOS-macKali-Dark.png"
+    "themes/wallpapers/alpine-meadow.jpg"
+    "themes/wallpapers/dolomites-lake.jpg"
+    "themes/wallpapers/faroe-coast.jpg"
+    "themes/wallpapers/obsidian-spheres.jpg"
     "themes/cursors/install.sh"
     "extensions/manifests/dash-to-dock.json"
-    "extensions/presets/balanced.json"
     "config/dock/dash-to-dock.dconf"
-    "assets/desktop-dark.png"
     "config/gnome/traffic-lights-gtk4.css"
     "config/gnome/traffic-lights-gtk3.css"
     "config/gnome/assets/titlebutton-close.svg"

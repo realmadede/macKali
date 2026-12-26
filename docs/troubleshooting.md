@@ -99,6 +99,22 @@ Kali Linux is a rolling distribution. When GNOME Shell updates (e.g., from GNOME
    ```
 3. Never force `disable-extension-version-validation` unless testing in a development environment.
 
+### Problem: Missing Tahoe/Sequoia wallpapers, macOS sounds, extra app icons, or SF Pro / SF Mono fonts
+A normal `./install.sh` installation uses the bundled `macKali` wallpapers, the bundled `macKali` UI sound theme, and the standard `MacTahoe` icon theme. It only installs **SF Pro** / **SF Mono** fonts automatically when `7zip` is installed and you have internet access.
+
+**Resolution:**
+1. **SF Pro / SF Mono fonts missing:** Install `7zip` and re-run the font installer:
+   ```bash
+   sudo apt install -y 7zip
+   ./scripts/providers/apple-assets-provider.sh --install
+   ./scripts/appearance.sh --preset mactahoe-dark --yes
+   ```
+2. **Tahoe/Sequoia wallpapers, macOS sounds/alerts, or extra app icons:** Move your local `apple/` folder to `~/.local/share/macKali/apple` and run the import steps in [Installation Guide — Apple Fonts & Optional Local Assets](installation.md#apple-fonts--optional-local-assets).
+3. **Check what is currently installed:**
+   ```bash
+   ./scripts/providers/apple-assets-provider.sh --check
+   ```
+
 ---
 
 ## 5. Recovery & Rollback

@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.5] - 2026-12-26
+
+### Added
+- **Four curated 4K bundled wallpapers (`themes/wallpapers/`, `wallpaper-provider.sh`, `macKali Settings`)**: Bundled *Obsidian Spheres*, *Dolomites Lake*, *Alpine Meadow*, and *Faroe Coast* (Unsplash License) alongside the default `macKali` Light/Dark pair, automatically registered in GNOME Settings and **macKali Settings → Appearance** on every standard install.
+- **Sliding Liquid Glass Dynamic Island tab pill (`island/island.js`, `stylesheet.css`)**: Replaced static tab boxes with a single translucent Liquid Glass pill that glides smoothly across tabs with damped spring physics (`EASE_OUT_BACK`), subtle horizontal liquid stretch, and tactile press-down rim emphasis.
+- **EGO submission guide & packager checks (`docs/ego-submission.md`, `scripts/pack-extension.sh`)**: Bundled `LICENSE` in the `.shell-extension.zip`, added strict static review guards, and documented all network calls and subprocesses for `extensions.gnome.org` reviewers.
+
+### Improved
+- **`extensions.gnome.org` review hardening (`mackali-shell@realmadede.github.io`)**:
+  - Converted all `/proc` and `/tmp` reads in `ListenerActivity`, `TmuxActivity`, `DownloadActivity`, `UpdateActivity`, and `SystemTab` to pure async GIO I/O with `Gio.Cancellable` cleanup (zero main-thread blocking).
+  - Replaced `ProxyActivity`'s `sh -c` scanner with pure async GIO `/proc/<pid>/comm`, `cmdline`, and `maps` reads (zero shell subprocesses, zero `/proc/<pid>/environ` reads).
+  - Removed `GLib.mkdir_with_parents` from `ScreenshotActivity.start()` (passively monitors `~/Pictures` until GNOME creates `Screenshots`).
+  - Scoped 100% of `stylesheet.css` strictly to `.mackali-*` selectors (moving desktop theme overrides into `config/shell/mactahoe-overrides.css`).
+  - Gated third-party extension compatibility helpers (`blur-theme-sync`, `panel-glyph-tune`) behind opt-in GSettings keys (default `false` for standalone EGO installs; enabled automatically on macKali installs) and narrowed `shell-version` to tested GNOME `50`.
+- **Documentation & fresh screenshots**: Clearly documented what a standard `./install.sh` installation includes vs. optional local assets (`README.md`, `docs/installation.md`, `docs/customization.md`, `docs/troubleshooting.md`) and replaced all README/website screenshots with fresh captures on the bundled wallpapers.
+
+### Removed
+- **Dead v1 legacy files**: Removed unused `extensions/presets/`, `config/gnome/00-interface.dconf`, `config/gnome/01-wm-preferences.dconf`, `config/keybindings/custom-shortcuts.dconf`, unused `themes/*/theme-provider.json` / `icon-provider.json` stubs, and `themes/cursors/preview.png`.
+
+---
+
 ## [2.3.4] - 2026-12-26
 
 ### Fixed

@@ -10,8 +10,9 @@ This document covers the interactive, non-interactive, dry-run, and release-arch
 - **Desktop Environment**: GNOME Shell (tested on GNOME 50 Wayland; universal assets work across GNOME 45+)
 - **Recommended Packages**:
   ```bash
-  sudo apt install -y dconf-cli jq git python3 curl p7zip-full
+  sudo apt install -y dconf-cli jq git python3 curl 7zip
   ```
+  *(Note: `7zip` is required to extract `SF Pro` and `SF Mono` font packages during install; without it, macKali uses its fallback fonts.)*
 - **Optional for Quick Look** (Space-to-preview in Files):
   ```bash
   sudo apt install -y gnome-sushi
@@ -20,6 +21,20 @@ This document covers the interactive, non-interactive, dry-run, and release-arch
   ```bash
   sudo apt install -y cargo rustc pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev
   ```
+
+---
+
+## What a Normal Installation Includes (and What It Doesn't)
+
+Running a standard `./install.sh --all` (or `./install.sh --interactive` with defaults) gives you the full macKali desktop layout, themes, extensions, Dynamic Island, GlideDock, Control Center, and `macKali Settings`. However, a standard install **will lack** certain media assets and opt-in features unless you provide them or enable them:
+
+| Item | Standard `./install.sh` Install | How to Add / Enable |
+| --- | --- | --- |
+| **Wallpapers** | Bundled `macKali` Light/Dark wallpapers only (no Tahoe / Sequoia wallpapers) | Place your local `apple/` folder in `~/.local/share/macKali/apple` and run [Apple Fonts & Optional Local Assets](#apple-fonts--optional-local-assets) |
+| **Sounds & Alert Tones** | Bundled `macKali` UI sound theme only (no `macOS` sound theme or alert tones) | Import from `~/.local/share/macKali/apple` (`apple-assets-provider.sh --install`) |
+| **App Icons** | Standard `MacTahoe` icon theme (no extra 70-icon macOS app overlay) | Import from `~/.local/share/macKali/apple` (`mactahoe-provider.sh --install --overlay`) |
+| **Fonts (`SF Pro` / `SF Mono`)** | Auto-downloaded during install **only if `7zip` is installed and you are online**; otherwise falls back to `Inter` / `Cantarell` / `JetBrains Mono` | Install `sudo apt install -y 7zip` and re-run `./scripts/providers/apple-assets-provider.sh --install` (or include `fonts/` in `~/.local/share/macKali/apple`) |
+| **Opt-in Extras** | Login screen (`gdm`), Super as `⌘` (`cmd-shortcuts`), Wobbly windows (`wobbly`), 3D Cube (`cube`), and Liquid Glass (`liquid-glass`) are **off by default** | Select them in `./install.sh --interactive`, pass `--with <name>`, or toggle them in **macKali Settings** |
 
 ---
 
@@ -51,7 +66,7 @@ Every installer workflow supports read-only inspection and simulation that modif
 Standalone release archives include prebuilt `x86_64` binaries for `mackalid` and `mackali-settings` (no Rust toolchain needed):
 
 ```bash
-VERSION="2.2.1"
+VERSION="2.3.5"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 
@@ -107,7 +122,7 @@ After installation finishes, **log out and log back in once** so GNOME Shell loa
 
 `scripts/providers/apple-assets-provider.sh` installs fonts, sounds, and wallpapers under `$HOME`:
 
-- **SF Pro & SF Mono fonts**: Downloaded automatically from `developer.apple.com/fonts` during install (falls back to Inter / Cantarell when offline).
+- **SF Pro & SF Mono fonts**: Downloaded automatically from `developer.apple.com/fonts` during install when `7zip` is installed (`sudo apt install -y 7zip`) and you are online (falls back to Inter / Cantarell / JetBrains Mono if `7zip` is missing or you are offline).
 - **Local `apple/` folder**: Move any local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`) into `~/.local/share/macKali/apple` so it survives `Downloads` cleanups and updates and is picked up automatically:
   ```bash
   mkdir -p ~/.local/share/macKali

@@ -70,6 +70,16 @@ if has_cmd node; then
   done < <(find "$EXT_DIR" -name '*.js' | sort)
 fi
 
+if grep -rnE "GLib\.(spawn_|file_get_contents|file_set_contents|mkdir_with_parents)|\.enumerate_children\(|['\"](ba)?sh['\"],\s*['\"]-c['\"]" "$EXT_DIR" --include='*.js' >/dev/null; then
+  log_error "EGO review check failed: sync I/O, mkdir, GLib.spawn_*, or sh -c found in extension JS."
+  exit 1
+fi
+
+if grep -nE '^\s*[^/*@ \t].*(\{|,)\s*$' "$EXT_DIR/stylesheet.css" | grep -v 'mackali' >/dev/null; then
+  log_error "EGO review check failed: unscoped non-mackali CSS selector found in stylesheet.css."
+  exit 1
+fi
+
 mkdir -p "$OUT_DIR"
 OUT_ZIP="$OUT_DIR/${UUID}.shell-extension.zip"
 
@@ -80,7 +90,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 cp -a "$EXT_DIR/." "$STAGE_DIR/"
-rm -f "$STAGE_DIR/schemas/gschemas.compiled"
+[ -f "$REPO_ROOT/LICENSE" ] && cp "$REPO_ROOT/LICENSE" "$STAGE_DIR/LICENSE"
+rm -f "$STAGE_DIR/schemas/gschemas.compiled" "$STAGE_DIR/mackali.md"
 find "$STAGE_DIR" -type f \( -name ".DS_Store" -o -name "*~" -o -name "*.swp" -o -name "*.swo" \) -delete
 
 log_step "Packing $UUID with gnome-extensions pack..."
@@ -89,6 +100,7 @@ PACK_ARGS=(
   --force
   "--out-dir=$OUT_DIR"
   "--schema=schemas/org.gnome.shell.extensions.mackali-shell.gschema.xml"
+  "--extra-source=LICENSE"
   "--extra-source=menubar.js"
   "--extra-source=topbar.js"
   "--extra-source=island"
@@ -104,7 +116,7 @@ gnome-extensions pack "${PACK_ARGS[@]}"
 log_step "Verifying archive contents..."
 if has_cmd unzip; then
   ZIP_LIST="$(unzip -Z1 "$OUT_ZIP")"
-  for req in metadata.json extension.js prefs.js stylesheet.css menubar.js topbar.js \
+  for req in LICENSE metadata.json extension.js prefs.js stylesheet.css menubar.js topbar.js \
              schemas/org.gnome.shell.extensions.mackali-shell.gschema.xml \
              island/island.js island/activities.js island/tabs.js island/extras.js \
              widgets/manager.js widgets/cards.js widgets/weather.js; do

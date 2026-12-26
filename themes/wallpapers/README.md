@@ -6,10 +6,14 @@ This directory houses the wallpaper assets, metadata, and provider configuration
 
 ## Bundled Wallpapers
 
-macKali includes two high-resolution 4K UHD (3840x2160) wallpapers:
+macKali includes the Light/Dark `macKali` pair plus 4 curated 4K wallpapers (Unsplash License) installed automatically into GNOME Settings and **macKali Settings → Appearance**:
 
 - **`macOS-macKali-Light.png`**: Warm sunrise abstract gradient for Light mode.
 - **`macOS-macKali-Dark.png`**: Deep midnight nebula gradient for Dark mode.
+- **`obsidian-spheres.jpg`** (*Obsidian Spheres*, photo by Andrew Kliatskyi on Unsplash): Dark 3D obsidian surface.
+- **`dolomites-lake.jpg`** (*Dolomites Lake*, photo by Luca Bravo on Unsplash): Wooden boat on an emerald Dolomites lake.
+- **`alpine-meadow.jpg`** (*Alpine Meadow*, photo by Sabeer Darr on Unsplash): Lush alpine valley and mountain peaks.
+- **`faroe-coast.jpg`** (*Faroe Coast*, photo by Sebastian Boring on Unsplash): Dramatic Faroe Islands sea arch.
 
 These are configured simultaneously in GNOME:
 - `org.gnome.desktop.background picture-uri` (Light mode)

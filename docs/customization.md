@@ -38,7 +38,7 @@ Components are defined in [`profiles/default.json`](../profiles/default.json). O
 
 ## 3. Custom Wallpapers
 
-macKali bundles a 4K light/dark wallpaper pair and registers any locally imported Apple Tahoe pair in GNOME's wallpaper picker. To apply your own image:
+A standard macKali installation includes the bundled `macKali` 4K light/dark wallpaper pair (it does not bundle macOS Tahoe or Sequoia wallpapers unless you import a local `apple/` folder). Any wallpapers imported into `~/.local/share/backgrounds/macKali/apple/` are registered automatically in GNOME and **macKali Settings → Appearance**. To apply your own image:
 
 ```bash
 ./scripts/providers/wallpaper-provider.sh --file ~/Downloads/day.jpg --variant light
@@ -47,13 +47,20 @@ macKali bundles a 4K light/dark wallpaper pair and registers any locally importe
 
 ---
 
-## 4. Importing Local Apple Sounds, Wallpapers & Icons
+## 4. Importing Local Wallpapers, Sounds, App Icons & Fonts
 
-SF Pro and SF Mono are downloaded automatically from Apple during install. If you have your own local folder with `sounds/`, `wallpapers/`, or `icons/goldengate/`, import them into your user directory:
+A standard installation uses the bundled `macKali` wallpapers, `macKali` sound theme, and standard `MacTahoe` icon theme, and automatically downloads **SF Pro** & **SF Mono** fonts only if `7zip` (`sudo apt install -y 7zip`) is installed and you are online (otherwise falling back to `Inter` / `Cantarell` / `JetBrains Mono`).
+
+If you have a local `apple/` folder containing `wallpapers/`, `sounds/`, `icons/`, or `fonts/`, move it to `~/.local/share/macKali/apple` and run:
 
 ```bash
-./scripts/providers/apple-assets-provider.sh --install --from /path/to/your/apple-assets
+./scripts/providers/apple-assets-provider.sh --install
+./scripts/providers/mactahoe-provider.sh --install --overlay
+./scripts/providers/wallpaper-provider.sh --register
+./scripts/appearance.sh --preset mactahoe-dark --yes
 ```
+
+*(Or point to another folder once with `--from /path/to/apple` / `MACKALI_APPLE_ASSETS=/path/to/apple`.)*
 
 ---
 

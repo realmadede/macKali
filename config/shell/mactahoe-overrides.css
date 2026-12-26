@@ -12,4 +12,92 @@
   border-width: 2px !important;
   padding: 0 6px !important;
 }
+
+/* Menu bar spacing (right side) for macOS Control Center + clock */
+#panel #panelRight .cc-panel-button .cc-panel-icon {
+  padding-left: 0;
+  padding-right: 0;
+}
+#panel #panelRight .clock-display .clock {
+  padding-left: 0;
+  padding-right: 0;
+}
+#panel .cc-battery-percent-label {
+  margin-right: 5px;
+}
+
+/* Comfortable notification text sizes for Control Center banners and list */
+.mac-nc-banner-card .mac-nc-notif-app,
+.mac-nc-notif-card .mac-nc-notif-app {
+  font-size: 13px !important;
+}
+.mac-nc-banner-card .mac-nc-notif-time,
+.mac-nc-notif-card .mac-nc-notif-time {
+  font-size: 12px !important;
+}
+.mac-nc-banner-card .mac-nc-notif-title,
+.mac-nc-notif-card .mac-nc-notif-title {
+  font-size: 16px !important;
+}
+.mac-nc-banner-card .mac-nc-notif-body,
+.mac-nc-notif-card .mac-nc-notif-body {
+  font-size: 14.5px !important;
+}
+.mac-nc-empty-card .mac-nc-empty-notif {
+  font-size: 14px !important;
+}
+
+/* App Folders (Blur My Shell dark/light legibility & specular rim) */
+.app-folder-dialog.appfolder-dialogs-dark {
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+.app-folder-dialog.appfolder-dialogs-dark .folder-name-container .folder-name-label,
+.app-folder-dialog.appfolder-dialogs-dark .folder-name-container .folder-name-entry,
+.app-folder-dialog.appfolder-dialogs-dark .overview-tile,
+.app-folder-dialog.appfolder-dialogs-dark .overview-tile StLabel,
+.app-folder-dialog.appfolder-dialogs-dark .app-well-app StLabel {
+  color: rgba(255, 255, 255, 0.96) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+.app-folder-dialog.appfolder-dialogs-light {
+  border: 1px solid rgba(0, 0, 0, 0.10) !important;
+}
+.app-folder-dialog.appfolder-dialogs-light .folder-name-container .folder-name-label,
+.app-folder-dialog.appfolder-dialogs-light .overview-tile,
+.app-folder-dialog.appfolder-dialogs-light .overview-tile StLabel {
+  color: #1d1d1f !important;
+}
+
+/* Overview Search Pill (clean borderless translucent glass, no edge shadow) */
+#overview .search-entry {
+  border-radius: 999px !important;
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(255, 255, 255, 0.16);
+  background-gradient-end: rgba(255, 255, 255, 0.08);
+  border: none !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, 0.94) !important;
+  padding: 2px 16px !important;
+  min-height: 34px;
+}
+#overview .search-entry:hover {
+  background-gradient-start: rgba(255, 255, 255, 0.22);
+  background-gradient-end: rgba(255, 255, 255, 0.12);
+  border: none !important;
+  box-shadow: none !important;
+}
+#overview .search-entry:focus {
+  background-gradient-start: rgba(255, 255, 255, 0.26);
+  background-gradient-end: rgba(255, 255, 255, 0.14);
+  border: none !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+#overview .search-entry StIcon.search-entry-icon {
+  color: rgba(255, 255, 255, 0.90) !important;
+}
+#overview .search-entry .search-entry-hint {
+  color: rgba(255, 255, 255, 0.70) !important;
+}
 /* === END MACKALI SHELL OVERRIDES === */

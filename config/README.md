@@ -1,37 +1,22 @@
 # macKali Configuration Templates
 
-This directory contains modular `dconf` configuration snippets for GNOME desktop settings, dock preferences, animations, and keybindings.
+This directory contains `dconf` templates, CSS overrides, and icon overlay mappings used by **macKali v2**.
 
 ## Structure
 
 ```
 config/
-├── gnome/
-│   ├── 00-interface.dconf       # Cursors, icons, GTK themes, and font rendering
-│   └── 01-wm-preferences.dconf  # Window manager button layout (macOS left traffic lights)
-├── dock/
-│   └── dash-to-dock.dconf       # macOS-styled centered bottom dock configuration
-├── animations/
-│   ├── magic-lamp.dconf         # macOS genie minimize animation timing
-│   ├── compiz-windows.dconf     # Compiz wobbly windows physics parameters
-│   └── desktop-cube.dconf       # 3D workspace cube rotation parameters
-└── keybindings/
-    └── custom-shortcuts.dconf   # macOS-inspired workflow keyboard shortcuts
+├── animations/          # Magic Lamp, Wobbly Windows, and Desktop Cube dconf templates
+├── blur/                # Blur My Shell and opt-in Liquid Glass dconf templates
+├── control-center/      # macOS Control Center dconf template
+├── dock/                # GlideDock (v2) and Dash to Dock (v1 compat) dconf templates
+├── firefox/             # Firefox circular traffic-lights CSS
+├── gnome/               # GTK3/GTK4 traffic-lights CSS, MacTahoe overrides, and SVG assets
+├── icons/               # Apple app icon overlay mapping (golden-gate-map.tsv)
+├── rounded/             # Rounded Window Corners dconf template
+└── shell/               # MacTahoe GNOME Shell CSS overrides
 ```
 
 ## Safety & Application
 
-All configuration templates in this directory are non-destructive when applied via the official `macKali` installer script, which creates an automatic timestamped backup prior to modifying any keys.
-
-To manually inspect or load individual settings:
-
-```bash
-# View current setting before changing
-dconf read /org/gnome/desktop/wm/preferences/button-layout
-
-# Manually load a snippet:
-dconf load / < config/gnome/01-wm-preferences.dconf
-
-# Revert to standard GNOME button layout:
-dconf reset /org/gnome/desktop/wm/preferences/button-layout
-```
+All configuration templates in this directory are applied non-destructively via `./install.sh` (which creates an automatic timestamped backup first) and reverted cleanly via `./scripts/uninstall.sh` or `./scripts/restore.sh`.

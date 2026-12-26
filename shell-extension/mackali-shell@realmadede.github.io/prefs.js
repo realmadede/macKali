@@ -267,6 +267,16 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         logoGroup.add(customIconRow);
         menuPage.add(logoGroup);
 
+        const compatGroup = new Adw.PreferencesGroup({
+            title: _('Optional Extension Compatibility'),
+            description: _('Disabled by default; enable only if you also use these extensions.'),
+        });
+        addSwitch(compatGroup, settings, 'blur-theme-sync', _('Sync Blur My Shell on Light/Dark change'),
+            _('Refreshes Blur My Shell overview and static panel blur when switching themes'));
+        addSwitch(compatGroup, settings, 'panel-glyph-tune', _('Compact Control Center glyph sizing'),
+            _('Adjusts Wi-Fi and battery icon proportions on a compact 24px macOS Control Center bar'));
+        menuPage.add(compatGroup);
+
         window.add(menuPage);
 
         // -----------------------------------------------------------------

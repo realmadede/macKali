@@ -5,7 +5,13 @@
   "license": "GPL-3.0-or-later",
   "bundled_wallpapers": {
     "light": "themes/wallpapers/macOS-macKali-Light.png",
-    "dark": "themes/wallpapers/macOS-macKali-Dark.png"
+    "dark": "themes/wallpapers/macOS-macKali-Dark.png",
+    "extras": [
+      "themes/wallpapers/alpine-meadow.jpg",
+      "themes/wallpapers/dolomites-lake.jpg",
+      "themes/wallpapers/faroe-coast.jpg",
+      "themes/wallpapers/obsidian-spheres.jpg"
+    ]
   },
   "resolution": "3840x2160 (4K UHD)",
   "supported_sources": [

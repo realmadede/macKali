@@ -119,21 +119,19 @@ cp -p "$REPO_ROOT/scripts/lib/"*.sh "$STAGE_DIR/scripts/lib/"
 cp -p "$REPO_ROOT/scripts/providers/"*.sh "$STAGE_DIR/scripts/providers/"
 [ -f "$REPO_ROOT/scripts/README.md" ] && cp -p "$REPO_ROOT/scripts/README.md" "$STAGE_DIR/scripts/"
 
-# Extensions manifests & presets
-mkdir -p "$STAGE_DIR/extensions/manifests" "$STAGE_DIR/extensions/presets"
+# Extension manifests
+mkdir -p "$STAGE_DIR/extensions/manifests"
 cp -p "$REPO_ROOT/extensions/manifest-schema.json" "$STAGE_DIR/extensions/"
 [ -f "$REPO_ROOT/extensions/README.md" ] && cp -p "$REPO_ROOT/extensions/README.md" "$STAGE_DIR/extensions/"
 cp -p "$REPO_ROOT/extensions/manifests/"*.json "$STAGE_DIR/extensions/manifests/"
-cp -p "$REPO_ROOT/extensions/presets/"*.json "$STAGE_DIR/extensions/presets/"
 
 # Configuration templates
-mkdir -p "$STAGE_DIR/config/animations" "$STAGE_DIR/config/dock" "$STAGE_DIR/config/firefox" "$STAGE_DIR/config/gnome" "$STAGE_DIR/config/keybindings" "$STAGE_DIR/config/blur" "$STAGE_DIR/config/control-center" "$STAGE_DIR/config/rounded" "$STAGE_DIR/config/shell" "$STAGE_DIR/config/icons" "$STAGE_DIR/profiles"
+mkdir -p "$STAGE_DIR/config/animations" "$STAGE_DIR/config/dock" "$STAGE_DIR/config/firefox" "$STAGE_DIR/config/gnome" "$STAGE_DIR/config/blur" "$STAGE_DIR/config/control-center" "$STAGE_DIR/config/rounded" "$STAGE_DIR/config/shell" "$STAGE_DIR/config/icons" "$STAGE_DIR/profiles"
 [ -f "$REPO_ROOT/config/README.md" ] && cp -p "$REPO_ROOT/config/README.md" "$STAGE_DIR/config/"
 cp -p "$REPO_ROOT/config/animations/"* "$STAGE_DIR/config/animations/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/dock/"* "$STAGE_DIR/config/dock/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/firefox/"* "$STAGE_DIR/config/firefox/" 2>/dev/null || true
 cp -rp "$REPO_ROOT/config/gnome/"* "$STAGE_DIR/config/gnome/" 2>/dev/null || true
-cp -p "$REPO_ROOT/config/keybindings/"* "$STAGE_DIR/config/keybindings/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/blur/"* "$STAGE_DIR/config/blur/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/control-center/"* "$STAGE_DIR/config/control-center/" 2>/dev/null || true
 cp -p "$REPO_ROOT/config/rounded/"* "$STAGE_DIR/config/rounded/" 2>/dev/null || true
@@ -144,6 +142,7 @@ cp -p "$REPO_ROOT/profiles/"*.json "$STAGE_DIR/profiles/"
 # macKali's own GNOME Shell extension
 mkdir -p "$STAGE_DIR/shell-extension"
 cp -rp "$REPO_ROOT/shell-extension/"* "$STAGE_DIR/shell-extension/"
+rm -f "$STAGE_DIR/shell-extension/mackali-shell@realmadede.github.io/mackali.md"
 
 # Rust helpers: sources always; a prebuilt mackalid when one was built (x86_64 release CI)
 mkdir -p "$STAGE_DIR/rust"
@@ -164,6 +163,7 @@ done
 mkdir -p "$STAGE_DIR/themes/wallpapers" "$STAGE_DIR/themes/cursors" "$STAGE_DIR/themes/gtk" \
   "$STAGE_DIR/themes/icons" "$STAGE_DIR/themes/shell" "$STAGE_DIR/themes/qt" "$STAGE_DIR/themes/sounds"
 cp -p "$REPO_ROOT/themes/wallpapers/"*.png "$STAGE_DIR/themes/wallpapers/"
+compgen -G "$REPO_ROOT/themes/wallpapers/*.jpg" >/dev/null && cp -p "$REPO_ROOT/themes/wallpapers/"*.jpg "$STAGE_DIR/themes/wallpapers/"
 [ -f "$REPO_ROOT/themes/wallpapers/wallpaper-provider.json" ] && cp -p "$REPO_ROOT/themes/wallpapers/wallpaper-provider.json" "$STAGE_DIR/themes/wallpapers/"
 cp -rp "$REPO_ROOT/themes/cursors/"* "$STAGE_DIR/themes/cursors/"
 cp -rp "$REPO_ROOT/themes/gtk/"* "$STAGE_DIR/themes/gtk/" 2>/dev/null || true
@@ -174,7 +174,8 @@ cp -rp "$REPO_ROOT/themes/sounds/"* "$STAGE_DIR/themes/sounds/" 2>/dev/null || t
 
 # Assets & Documentation
 mkdir -p "$STAGE_DIR/assets" "$STAGE_DIR/docs"
-cp -p "$REPO_ROOT/assets/desktop-dark.png" "$STAGE_DIR/assets/"
+compgen -G "$REPO_ROOT/assets/*.png" >/dev/null && cp -p "$REPO_ROOT/assets/"*.png "$STAGE_DIR/assets/"
+[ -f "$REPO_ROOT/assets/README.md" ] && cp -p "$REPO_ROOT/assets/README.md" "$STAGE_DIR/assets/"
 cp -p "$REPO_ROOT/docs/"*.md "$STAGE_DIR/docs/"
 
 # Normalize file and directory permissions for deterministic reproducible archives across any environment/umask
@@ -288,6 +289,10 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "profiles/default.json"
     "themes/wallpapers/macOS-macKali-Light.png"
     "themes/wallpapers/macOS-macKali-Dark.png"
+    "themes/wallpapers/alpine-meadow.jpg"
+    "themes/wallpapers/dolomites-lake.jpg"
+    "themes/wallpapers/faroe-coast.jpg"
+    "themes/wallpapers/obsidian-spheres.jpg"
     "themes/cursors/install.sh"
     "themes/sounds/macKali/index.theme"
     "extensions/manifests/dash-to-dock.json"
@@ -295,7 +300,6 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "extensions/manifests/mackali-shell.json"
     "extensions/manifests/macos-control-center.json"
     "extensions/manifests/rounded-window-corners.json"
-    "extensions/presets/balanced.json"
     "config/dock/dash-to-dock.dconf"
     "config/dock/glidedock.dconf"
     "config/firefox/mackali-traffic-lights.css"
@@ -303,7 +307,6 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "config/blur/blur-my-shell.dconf"
     "config/blur/liquid-glass.dconf"
     "shell-extension/mackali-shell@realmadede.github.io/extension.js"
-    "assets/desktop-dark.png"
     "docs/installation.md"
     "docs/architecture.md"
     "docs/dynamic-island.md"

@@ -14,7 +14,6 @@ STATE_DIR="${MACKALI_STATE_DIR:-$HOME/.config/macKali}"
 STATE_FILE="$STATE_DIR/extensions-state.json"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
 MANIFESTS_DIR="${MACKALI_MANIFESTS_DIR:-$REPO_ROOT/extensions/manifests}"
-PRESETS_DIR="$REPO_ROOT/extensions/presets"
 PROFILES_DIR="${MACKALI_PROFILES_DIR:-$REPO_ROOT/profiles}"
 PROFILE_WITH=()
 PROFILE_WITHOUT=()
@@ -665,6 +664,16 @@ install_from_bundled() {
   mkdir -p "$(dirname "$user_ext_dir")"
   cp -r "$stage" "$user_ext_dir"
   rm -rf "$stage"
+  # Enable macKali's third-party compatibility helpers when installed via macKali itself
+  # (they default to false in the GSettings schema for standalone EGO installs).
+  if [ "$uuid" = "mackali-shell@realmadede.github.io" ] && has_cmd dconf; then
+    local k
+    for k in blur-theme-sync panel-glyph-tune; do
+      if [ -z "$(dconf read "/org/gnome/shell/extensions/mackali-shell/$k" 2>/dev/null || true)" ]; then
+        dconf write "/org/gnome/shell/extensions/mackali-shell/$k" true 2>/dev/null || true
+      fi
+    done
+  fi
   finish_extension_install "$uuid" "$user_ext_dir" "$(jq -r '."version-name" // .version // "bundled"' "$src/metadata.json")"
 }
 

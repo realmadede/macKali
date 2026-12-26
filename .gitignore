@@ -29,3 +29,6 @@ __pycache__/
 
 # Preview screenshots can show local Apple wallpapers: never commit them
 mackali-preview*.png
+
+# Local personal extension roadmap/tracking note (never commit or pack)
+shell-extension/mackali-shell@realmadede.github.io/mackali.md

@@ -18,13 +18,81 @@ import {Activity} from './island.js';
 
 const decoder = new TextDecoder();
 
-function readText(path) {
-    try {
-        const [ok, bytes] = GLib.file_get_contents(path);
-        return ok ? decoder.decode(bytes) : '';
-    } catch {
-        return '';
-    }
+function readTextAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        try {
+            const file = Gio.File.new_for_path(path);
+            file.load_contents_async(cancellable, (f, res) => {
+                try {
+                    const [ok, bytes] = f.load_contents_finish(res);
+                    resolve(ok ? decoder.decode(bytes) : '');
+                } catch {
+                    resolve('');
+                }
+            });
+        } catch {
+            resolve('');
+        }
+    });
+}
+
+function enumerateNamesAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        try {
+            const dir = Gio.File.new_for_path(path);
+            dir.enumerate_children_async('standard::name', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (d, res) => {
+                let enumerator;
+                try {
+                    enumerator = d.enumerate_children_finish(res);
+                } catch {
+                    resolve([]);
+                    return;
+                }
+                const names = [];
+                const nextBatch = () => {
+                    enumerator.next_files_async(64, GLib.PRIORITY_LOW, cancellable, (en, r) => {
+                        let batch;
+                        try {
+                            batch = en.next_files_finish(r);
+                        } catch {
+                            en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                            resolve(names);
+                            return;
+                        }
+                        if (!batch || batch.length === 0) {
+                            en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                            resolve(names);
+                            return;
+                        }
+                        for (const info of batch)
+                            names.push(info.get_name());
+                        nextBatch();
+                    });
+                };
+                nextBatch();
+            });
+        } catch {
+            resolve([]);
+        }
+    });
+}
+
+function pathExistsAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        try {
+            const file = Gio.File.new_for_path(path);
+            file.query_info_async('standard::name', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (f, res) => {
+                try {
+                    f.query_info_finish(res);
+                    resolve(true);
+                } catch {
+                    resolve(false);
+                }
+            });
+        } catch {
+            resolve(false);
+        }
+    });
 }
 
 function box(children, style = 'mackali-island-row', vertical = false) {
@@ -88,36 +156,36 @@ class SystemSampler {
         this._wholeDisks = new Map();
         this.cpuHistory = [];
         this._gpuPath = undefined;
-        this.cores = (readText('/proc/stat').match(/^cpu\d+ /gm) ?? []).length || 1;
+        this.cores = GLib.get_num_processors() || 1;
     }
 
-    _cpuTimes() {
-        const first = (readText('/proc/stat').split('\n')[0] || '').trim().split(/\s+/).slice(1, 9).map(Number);
+    _parseCpuTimes(statText) {
+        const first = (statText.split('\n')[0] || '').trim().split(/\s+/).slice(1, 9).map(Number);
         if (first.length < 5 || first.some(Number.isNaN))
             return {total: 0, idle: 0};
         const idle = first[3] + first[4];
         return {total: first.reduce((a, b) => a + b, 0), idle};
     }
 
-    _isWholeDisk(name) {
+    async _isWholeDiskAsync(name, cancellable) {
         if (!this._wholeDisks.has(name))
-            this._wholeDisks.set(name, GLib.file_test(`/sys/block/${name}/device`, GLib.FileTest.EXISTS));
+            this._wholeDisks.set(name, await pathExistsAsync(`/sys/block/${name}/device`, cancellable));
         return this._wholeDisks.get(name);
     }
 
-    _diskSectors() {
+    async _parseDiskSectorsAsync(diskText, cancellable) {
         let sectors = 0;
-        for (const line of readText('/proc/diskstats').split('\n')) {
+        for (const line of diskText.split('\n')) {
             const f = line.trim().split(/\s+/);
-            if (f.length > 9 && this._isWholeDisk(f[2]))
+            if (f.length > 9 && await this._isWholeDiskAsync(f[2], cancellable))
                 sectors += Number(f[5]) + Number(f[9]);
         }
         return sectors;
     }
 
-    _netBytes() {
+    _parseNetBytes(netText) {
         let rx = 0, tx = 0;
-        for (const line of readText('/proc/net/dev').split('\n').slice(2)) {
+        for (const line of netText.split('\n').slice(2)) {
             const [iface, rest] = line.split(':');
             if (!rest || iface.trim() === 'lo')
                 continue;
@@ -128,12 +196,12 @@ class SystemSampler {
         return {rx, tx};
     }
 
-    _gpuBusy() {
+    async _gpuBusyAsync(cancellable) {
         if (this._gpuPath === undefined) {
             this._gpuPath = null;
             for (let i = 0; i < 4; i++) {
                 const path = `/sys/class/drm/card${i}/device/gpu_busy_percent`;
-                if (GLib.file_test(path, GLib.FileTest.EXISTS)) {
+                if (await pathExistsAsync(path, cancellable)) {
                     this._gpuPath = path;
                     break;
                 }
@@ -141,23 +209,34 @@ class SystemSampler {
         }
         if (!this._gpuPath)
             return null;
-        const v = parseInt(readText(this._gpuPath), 10);
+        const v = parseInt(await readTextAsync(this._gpuPath, cancellable), 10);
         return Number.isNaN(v) ? null : v;
     }
 
-    sample() {
+    async sampleAsync(cancellable) {
         const now = GLib.get_monotonic_time() / 1e6;
-        const cpu = this._cpuTimes();
-        const disk = this._diskSectors();
-        const net = this._netBytes();
+        const [statText, diskText, netText, memText, gpu] = await Promise.all([
+            readTextAsync('/proc/stat', cancellable),
+            readTextAsync('/proc/diskstats', cancellable),
+            readTextAsync('/proc/net/dev', cancellable),
+            readTextAsync('/proc/meminfo', cancellable),
+            this._gpuBusyAsync(cancellable),
+        ]);
+        if (cancellable?.is_cancelled())
+            return null;
+        const cpu = this._parseCpuTimes(statText);
+        const disk = await this._parseDiskSectorsAsync(diskText, cancellable);
+        if (cancellable?.is_cancelled())
+            return null;
+        const net = this._parseNetBytes(netText);
         const mem = {};
-        for (const m of readText('/proc/meminfo').matchAll(/^(MemTotal|MemAvailable):\s+(\d+)/gm))
+        for (const m of memText.matchAll(/^(MemTotal|MemAvailable):\s+(\d+)/gm))
             mem[m[1]] = Number(m[2]) * 1024;
 
         const out = {
             memTotal: mem.MemTotal ?? 0,
             memUsed: (mem.MemTotal ?? 0) - (mem.MemAvailable ?? 0),
-            gpu: this._gpuBusy(),
+            gpu,
             cpu: 0, disk: 0, rx: 0, tx: 0,
         };
         if (this._last) {
@@ -176,7 +255,7 @@ class SystemSampler {
     }
 
     // Busiest programs by CPU since the last call, grouped by name (Chrome's many processes are one)
-    busiest(count = 4) {
+    async busiestAsync(count = 4, cancellable = null) {
         const now = GLib.get_monotonic_time() / 1e6;
         // Too soon after the last reading: the rate would be noise (and the baseline is kept)
         if (this._procTime && now - this._procTime < 0.5)
@@ -185,37 +264,37 @@ class SystemSampler {
         const pageSize = 4096;
         const seen = new Map();
         const groups = new Map();
-        let dir;
-        try {
-            dir = Gio.File.new_for_path('/proc').enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
-        } catch {
+        const names = await enumerateNamesAsync('/proc', cancellable);
+        if (cancellable?.is_cancelled())
             return [];
+        const pids = names.filter(name => /^\d+$/.test(name));
+        for (let i = 0; i < pids.length; i += 32) {
+            if (cancellable?.is_cancelled())
+                return [];
+            const batch = pids.slice(i, i + 32);
+            const stats = await Promise.all(batch.map(pid => readTextAsync(`/proc/${pid}/stat`, cancellable)));
+            for (let j = 0; j < batch.length; j++) {
+                const pid = batch[j];
+                const stat = stats[j];
+                const close = stat.lastIndexOf(')');
+                if (close < 0)
+                    continue;
+                const name = stat.slice(stat.indexOf('(') + 1, close);
+                const f = stat.slice(close + 2).split(' ');
+                if (f.length < 22)
+                    continue;
+                const ticks = Number(f[11]) + Number(f[12]);
+                const rss = Number(f[21]) * pageSize;
+                if (Number.isNaN(ticks) || Number.isNaN(rss))
+                    continue;
+                seen.set(pid, ticks);
+                const prev = this._procs.get(pid);
+                const g = groups.get(name) ?? {name, ticks: 0, rss: 0};
+                g.ticks += prev === undefined ? 0 : Math.max(0, ticks - prev);
+                g.rss += rss;
+                groups.set(name, g);
+            }
         }
-        let info;
-        while ((info = dir.next_file(null))) {
-            const pid = info.get_name();
-            if (!/^\d+$/.test(pid))
-                continue;
-            const stat = readText(`/proc/${pid}/stat`);
-            const close = stat.lastIndexOf(')');
-            if (close < 0)
-                continue;
-            const name = stat.slice(stat.indexOf('(') + 1, close);
-            const f = stat.slice(close + 2).split(' ');
-            if (f.length < 22)
-                continue;
-            const ticks = Number(f[11]) + Number(f[12]);
-            const rss = Number(f[21]) * pageSize;
-            if (Number.isNaN(ticks) || Number.isNaN(rss))
-                continue;
-            seen.set(pid, ticks);
-            const prev = this._procs.get(pid);
-            const g = groups.get(name) ?? {name, ticks: 0, rss: 0};
-            g.ticks += prev === undefined ? 0 : Math.max(0, ticks - prev);
-            g.rss += rss;
-            groups.set(name, g);
-        }
-        dir.close(null);
         this._procs = seen;
         this._procTime = now;
         if (!dt)
@@ -272,45 +351,62 @@ export class SystemTab extends Activity {
         ], 'mackali-island-system', true);
 
         let tick = 0;
-        this._sampler.busiest(); // first reading, so the list can show after one second
-        const update = () => {
-            const s = this._sampler.sample();
-            const hist = this._sampler.cpuHistory;
-            cpu.value.text = `${s.cpu}%`;
-            if (hist.length) {
-                const avg = Math.round(hist.reduce((a, b) => a + b, 0) / hist.length);
-                cpu.sub.text = `Average ${avg}% · peak ${Math.max(...hist)}%`;
-            }
-            graph.queue_repaint();
-            const ratio = s.memTotal ? s.memUsed / s.memTotal : 0;
-            mem.value.text = gb(s.memUsed);
-            mem.sub.text = `${Math.round(ratio * 100)}% of ${gb(s.memTotal)}`;
-            if (bar.mapped && bar.width > 0)
-                fill.width = Math.round(bar.width * ratio);
-            gpu.value.text = s.gpu === null ? '—' : `${s.gpu}%`;
-            gpu.sub.text = s.gpu === null ? 'Not reported' : '';
-            disk.value.text = formatRate(s.disk);
-            disk.sub.text = 'read + write';
-            net.value.text = `↓ ${formatRate(s.rx)}`;
-            net.sub.text = `↑ ${formatRate(s.tx)}`;
-            // Processes are the costly part: every other second
-            if (tick++ % 2 === 1) {
-                const rows = this._sampler.busiest();
-                if (rows.length) {
-                    apps.destroy_all_children();
-                    for (const r of rows) {
-                        apps.add_child(box([
-                            label(r.name, 'mackali-island-text', true), spacer(),
-                            label(`${r.cpu.toFixed(1)}%`, 'mackali-island-subtitle mackali-island-col'),
-                            label(gb(r.rss), 'mackali-island-subtitle mackali-island-col'),
-                        ], 'mackali-island-row'));
+        let busy = false;
+        const cancel = new Gio.Cancellable();
+        this._cancel = cancel;
+        const sampler = this._sampler;
+        sampler.busiestAsync(4, cancel).catch(() => {}); // baseline reading for the first update
+        const update = async () => {
+            if (busy || cancel.is_cancelled())
+                return;
+            busy = true;
+            try {
+                const s = await sampler.sampleAsync(cancel);
+                if (!s || cancel.is_cancelled() || !view.get_stage())
+                    return;
+                const hist = sampler.cpuHistory;
+                cpu.value.text = `${s.cpu}%`;
+                if (hist.length) {
+                    const avg = Math.round(hist.reduce((a, b) => a + b, 0) / hist.length);
+                    cpu.sub.text = `Average ${avg}% · peak ${Math.max(...hist)}%`;
+                }
+                graph.queue_repaint();
+                const ratio = s.memTotal ? s.memUsed / s.memTotal : 0;
+                mem.value.text = gb(s.memUsed);
+                mem.sub.text = `${Math.round(ratio * 100)}% of ${gb(s.memTotal)}`;
+                if (bar.mapped && bar.width > 0)
+                    fill.width = Math.round(bar.width * ratio);
+                gpu.value.text = s.gpu === null ? '—' : `${s.gpu}%`;
+                gpu.sub.text = s.gpu === null ? 'Not reported' : '';
+                disk.value.text = formatRate(s.disk);
+                disk.sub.text = 'read + write';
+                net.value.text = `↓ ${formatRate(s.rx)}`;
+                net.sub.text = `↑ ${formatRate(s.tx)}`;
+                // Processes are the costly part: every other second
+                if (tick++ % 2 === 1) {
+                    const rows = await sampler.busiestAsync(4, cancel);
+                    if (cancel.is_cancelled() || !view.get_stage())
+                        return;
+                    if (rows.length) {
+                        apps.destroy_all_children();
+                        for (const r of rows) {
+                            apps.add_child(box([
+                                label(r.name, 'mackali-island-text', true), spacer(),
+                                label(`${r.cpu.toFixed(1)}%`, 'mackali-island-subtitle mackali-island-col'),
+                                label(gb(r.rss), 'mackali-island-subtitle mackali-island-col'),
+                            ], 'mackali-island-row'));
+                        }
                     }
                 }
+            } finally {
+                busy = false;
             }
-            return GLib.SOURCE_CONTINUE;
         };
         update();
-        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, update);
+        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+            update();
+            return GLib.SOURCE_CONTINUE;
+        });
         return view;
     }
 
@@ -335,6 +431,8 @@ export class SystemTab extends Activity {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
+        this._cancel?.cancel();
+        this._cancel = null;
         this._sampler = null;
     }
 

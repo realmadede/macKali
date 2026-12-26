@@ -37,13 +37,13 @@ REQUIRED_FILES=(
   "assets/macOS-macKali-Light.png"
   "assets/macOS-macKali-Dark.png"
   "assets/desktop-dark.png"
-  "assets/desktop-light.png"
   "assets/dynamic-island.png"
-  "assets/app-overview.png"
-  "assets/app-folder.png"
+  "assets/island-calendar.png"
+  "assets/island-notes.png"
   "assets/control-center.png"
-  "assets/menu-bar.png"
+  "assets/app-folder.png"
   "assets/mackali-settings.png"
+  "assets/battery-menu.png"
 )
 
 for f in "${REQUIRED_FILES[@]}"; do

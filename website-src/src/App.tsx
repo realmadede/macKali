@@ -30,51 +30,51 @@ interface Shot {
 const ALL_SHOTS: Shot[] = [
   {
     src: './assets/desktop-dark.png',
-    title: 'Desktop · Dark',
-    caption: 'Kali Linux GNOME 50 Wayland with MacTahoe Dark, Dynamic Island, Control Center, and GlideDock',
-    alt: 'macKali Dark mode desktop on Kali Linux GNOME',
+    title: 'Desktop & Live Widgets',
+    caption: 'Kali Linux GNOME 50 Wayland with Alpine Meadow wallpaper, World Clocks, live animated Weather, Sunset arc, Analog Clock, Calendar, Dynamic Island, and GlideDock',
+    alt: 'macKali desktop on Kali Linux GNOME with live widgets and GlideDock',
   },
   {
     src: './assets/dynamic-island.png',
-    title: 'Dynamic Island',
-    caption: 'Expanded Dynamic Island with Tunnels, Timer, Focus, Calendar, Clipboard, System, and Files tabs',
-    alt: 'macKali Dynamic Island expanded over macKali Settings',
+    title: 'Dynamic Island · Now Playing',
+    caption: 'Seamless top-bar notch Dynamic Island with live media artwork, playback controls, and glassy tab bar',
+    alt: 'macKali Dynamic Island expanded showing Now Playing with album artwork',
+  },
+  {
+    src: './assets/island-calendar.png',
+    title: 'Dynamic Island · Calendar',
+    caption: 'Built-in monthly calendar grid with holidays and quick local reminders inside the Dynamic Island',
+    alt: 'macKali Dynamic Island Calendar tab',
+  },
+  {
+    src: './assets/island-notes.png',
+    title: 'Dynamic Island · Quick Notes',
+    caption: 'Quick scratchpad for IPs, commands, and snippets with one-click clipboard copy',
+    alt: 'macKali Dynamic Island Quick Notes tab',
   },
   {
     src: './assets/control-center.png',
     title: 'Control Center',
-    caption: 'Control Center and Notification Center pinned to the top-right corner in dark mode',
-    alt: 'macKali Control Center in dark mode',
-  },
-  {
-    src: './assets/desktop-light.png',
-    title: 'Desktop · Light',
-    caption: 'Automatic MacTahoe light switching synced across GTK3, GTK4, Shell, and Blur via mackalid',
-    alt: 'macKali Light mode desktop on Kali Linux GNOME',
-  },
-  {
-    src: './assets/app-overview.png',
-    title: 'App Overview',
-    caption: 'Blurred GNOME App Overview with all Kali pentest tool folders, GlideDock, and frosted notifications',
-    alt: 'macKali App Overview showing Kali security tool folders',
+    caption: 'Liquid Glass Control Center with Wi-Fi, Bluetooth, Focus, media controls, and display/sound/keyboard sliders',
+    alt: 'macKali Control Center panel over desktop with live widgets',
   },
   {
     src: './assets/app-folder.png',
-    title: 'Frosted App Folder',
-    caption: 'Translucent blurred app folder (09 - Discovery) keeping every Kali pentest tool organized',
-    alt: 'macKali frosted glass app folder showing Kali discovery tools',
-  },
-  {
-    src: './assets/menu-bar.png',
-    title: 'Logo menu',
-    caption: 'Top-left Kali logo menu with About, macKali Settings, Force Quit, and session actions',
-    alt: 'macKali top-left logo menu bar',
+    title: 'Kali App Overview & Folder',
+    caption: 'Blurred GNOME App Overview with glassy search pill and translucent Kali pentest tool folders',
+    alt: 'macKali App Overview showing Kali Command and Control folder',
   },
   {
     src: './assets/mackali-settings.png',
-    title: 'macKali Settings',
-    caption: 'Native Rust + GTK4/libadwaita Settings app with live toggles, updates, backups, and uninstall',
+    title: 'macKali Settings (GTK4)',
+    caption: 'Native Rust + GTK4/libadwaita Settings app with circular traffic lights, live toggles, updates, backups, and uninstall',
     alt: 'macKali Settings GTK4 app window',
+  },
+  {
+    src: './assets/battery-menu.png',
+    title: 'Glass Menu Bar Popovers',
+    caption: 'Translucent macOS-style status popovers, power mode selector, and live Dynamic Island pill',
+    alt: 'macKali translucent battery menu popover on desktop',
   },
 ];
 
@@ -136,10 +136,10 @@ const FAQS = [
 
 const BASE_CLONE = 'git clone https://github.com/realmadede/macKali.git && cd macKali && ./install.sh';
 const UPGRADE_CMD = 'cd macKali && git pull origin main && ./install.sh --interactive';
-const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.3.4/macKali-v2.3.4.tar.gz
-curl -sLO https://github.com/realmadede/macKali/releases/download/v2.3.4/SHA256SUMS
+const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.3.5/macKali-v2.3.5.tar.gz
+curl -sLO https://github.com/realmadede/macKali/releases/download/v2.3.5/SHA256SUMS
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.3.4.tar.gz && cd macKali-v2.3.4
+tar -xzf macKali-v2.3.5.tar.gz && cd macKali-v2.3.5
 ./install.sh --interactive`;
 
 const OPEN_EXTERNAL = (url: string) =>
@@ -276,12 +276,12 @@ export function App() {
 
   const navMenuItems: MenuEntry[] = [
     { label: 'Features', onSelect: () => { setActiveNav('features'); location.hash = '#features'; } },
-    { label: 'Screenshots', onSelect: () => { setActiveNav('screenshots'); location.hash = '#screenshots'; } },
+    ...(GALLERY_SHOTS.length > 0 ? [{ label: 'Screenshots', onSelect: () => { setActiveNav('screenshots'); location.hash = '#screenshots'; } }] : []),
     { label: 'Install & Upgrade', onSelect: () => { setActiveNav('install'); location.hash = '#install'; } },
     { label: 'FAQ', onSelect: () => { setActiveNav('faq'); location.hash = '#faq'; } },
     'separator',
     { label: 'Safety & Rollback', onSelect: () => setSafetySheetOpen(true) },
-    { label: 'v2.3.4 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.4') },
+    { label: 'v2.3.5 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.5') },
     { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
     { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
   ];
@@ -328,7 +328,7 @@ export function App() {
               <a key="brand" href="#top" className="brand-link">
                 <Glass variant="regular" interactive className="brand-pill">
                   <img src="./favicon.svg" alt="" width={22} height={22} />
-                  <ToolbarTitle title="macKali" subtitle="v2.3.4 · Kali GNOME" />
+                  <ToolbarTitle title="macKali" subtitle="v2.3.5 · Kali GNOME" />
                 </Glass>
               </a>,
               'spacer',
@@ -340,7 +340,7 @@ export function App() {
                 onValueChange={setActiveNav}
                 items={[
                   { value: 'features', label: 'Features', href: '#features' },
-                  { value: 'screenshots', label: 'Shots', href: '#screenshots' },
+                  ...(GALLERY_SHOTS.length > 0 ? [{ value: 'screenshots', label: 'Shots', href: '#screenshots' }] : []),
                   { value: 'install', label: 'Install', href: '#install' },
                   { value: 'faq', label: 'FAQ', href: '#faq' },
                 ]}
@@ -397,9 +397,9 @@ export function App() {
                 <Button
                   size="md"
                   variant="glass"
-                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.4')}
+                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.5')}
                 >
-                  Download v2.3.4
+                  Download v2.3.5
                 </Button>
                 <Button
                   size="md"
@@ -412,51 +412,53 @@ export function App() {
             </div>
 
             {/* Hero live desktop stage with Glisse ContextMenu + SegmentedControl */}
-            <ContextMenu
-              aria-label="Desktop preview actions"
-              items={[
-                {
-                  label: heroMode === 'dark' ? 'Switch preview to Light' : 'Switch preview to Dark',
-                  onSelect: () => setHeroMode((m) => (m === 'dark' ? 'light' : 'dark')),
-                },
-                {
-                  label: 'Inspect full size',
-                  onSelect: () => openShot(heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/desktop-light.png'),
-                },
-                'separator',
-                {
-                  label: 'Open v2.3.4 on GitHub',
-                  onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.4'),
-                },
-              ]}
-            >
-              <div className="hero-stage">
-                <img
-                  data-glisse-backdrop=""
-                  src={heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/desktop-light.png'}
-                  alt={`macKali v2 ${heroMode} desktop on Kali Linux GNOME`}
-                  className="hero-shot"
-                  width={1920}
-                  height={1080}
-                  onClick={() => openShot(heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/desktop-light.png')}
-                />
-                <div className="stage-overlay-top">
-                  <Glass variant="regular" className="stage-pill">
-                    Kali GNOME 50 · {heroMode === 'dark' ? 'Dark' : 'Light'}
-                  </Glass>
-                  <SegmentedControl
-                    aria-label="Preview desktop appearance"
-                    size="sm"
-                    value={heroMode}
-                    onValueChange={(v) => setHeroMode(v as ThemeMode)}
-                    items={[
-                      { value: 'dark', label: 'Dark' },
-                      { value: 'light', label: 'Light' },
-                    ]}
+            {ALL_SHOTS.length > 0 && (
+              <ContextMenu
+                aria-label="Desktop preview actions"
+                items={[
+                  {
+                    label: heroMode === 'dark' ? 'Preview Dynamic Island' : 'Preview Desktop & Widgets',
+                    onSelect: () => setHeroMode((m) => (m === 'dark' ? 'light' : 'dark')),
+                  },
+                  {
+                    label: 'Inspect full size',
+                    onSelect: () => openShot(heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/dynamic-island.png'),
+                  },
+                  'separator',
+                  {
+                    label: 'Open v2.3.5 on GitHub',
+                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.3.5'),
+                  },
+                ]}
+              >
+                <div className="hero-stage">
+                  <img
+                    data-glisse-backdrop=""
+                    src={heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/dynamic-island.png'}
+                    alt={heroMode === 'dark' ? 'macKali desktop on Kali Linux GNOME with live widgets' : 'macKali Dynamic Island expanded on Kali Linux GNOME'}
+                    className="hero-shot"
+                    width={1920}
+                    height={1080}
+                    onClick={() => openShot(heroMode === 'dark' ? './assets/desktop-dark.png' : './assets/dynamic-island.png')}
                   />
+                  <div className="stage-overlay-top">
+                    <Glass variant="regular" className="stage-pill">
+                      Kali GNOME 50 · {heroMode === 'dark' ? 'Desktop' : 'Dynamic Island'}
+                    </Glass>
+                    <SegmentedControl
+                      aria-label="Preview desktop appearance"
+                      size="sm"
+                      value={heroMode}
+                      onValueChange={(v) => setHeroMode(v as ThemeMode)}
+                      items={[
+                        { value: 'dark', label: 'Desktop' },
+                        { value: 'light', label: 'Island' },
+                      ]}
+                    />
+                  </div>
                 </div>
-              </div>
-            </ContextMenu>
+              </ContextMenu>
+            )}
           </div>
         </section>
 
@@ -485,39 +487,41 @@ export function App() {
         </section>
 
         {/* Screenshots */}
-        <section id="screenshots" className="section">
-          <div className="wrap">
-            <div className="section-head section-head-plain">
-              <h2>Screenshots</h2>
-              <p>Captured directly on Kali Linux GNOME 50 Wayland. Click or right-click any shot to inspect.</p>
-            </div>
+        {GALLERY_SHOTS.length > 0 && (
+          <section id="screenshots" className="section">
+            <div className="wrap">
+              <div className="section-head section-head-plain">
+                <h2>Screenshots</h2>
+                <p>Captured directly on Kali Linux GNOME 50 Wayland. Click or right-click any shot to inspect.</p>
+              </div>
 
-            <div className="shot-grid">
-              {GALLERY_SHOTS.map((shot, idx) => (
-                <ContextMenu
-                  key={shot.title}
-                  className={idx === 0 ? 'shot-featured' : undefined}
-                  aria-label={`${shot.title} actions`}
-                  items={[
-                    { label: 'Inspect full size', onSelect: () => openShot(shot.src) },
-                    { label: 'Open image in new tab', onSelect: () => OPEN_EXTERNAL(shot.src) },
-                  ]}
-                >
-                  <button
-                    type="button"
-                    className="shot-card"
-                    onClick={() => openShot(shot.src)}
+              <div className="shot-grid">
+                {GALLERY_SHOTS.map((shot, idx) => (
+                  <ContextMenu
+                    key={shot.title}
+                    className={idx === 0 ? 'shot-featured' : undefined}
+                    aria-label={`${shot.title} actions`}
+                    items={[
+                      { label: 'Inspect full size', onSelect: () => openShot(shot.src) },
+                      { label: 'Open image in new tab', onSelect: () => OPEN_EXTERNAL(shot.src) },
+                    ]}
                   >
-                    <img data-glisse-backdrop="" src={shot.src} alt={shot.alt} loading="lazy" />
-                    <Glass variant="regular" interactive className="shot-label">
-                      {shot.title}
-                    </Glass>
-                  </button>
-                </ContextMenu>
-              ))}
+                    <button
+                      type="button"
+                      className="shot-card"
+                      onClick={() => openShot(shot.src)}
+                    >
+                      <img data-glisse-backdrop="" src={shot.src} alt={shot.alt} loading="lazy" />
+                      <Glass variant="regular" interactive className="shot-label">
+                        {shot.title}
+                      </Glass>
+                    </button>
+                  </ContextMenu>
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Install & Upgrade with interactive Glisse Command Builder */}
         <section id="install" className="section">

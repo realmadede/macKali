@@ -1122,7 +1122,7 @@ test_shell_extension_static() {
   # No settings key is read that the schema does not define
   local key
   while IFS= read -r key; do
-    case "$key" in show-banners) continue ;; esac  # GNOME's own keys (org.gnome.desktop.notifications)
+    case "$key" in show-banners|show-home|show-trash) continue ;; esac  # GNOME / DING own keys
     grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
   done < <(grep -rhoE "'(show|hide|island|widget|widgets|desktop|cc|menu)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
   # GNOME 50 rejects any chrome parameter other than these two (it took the whole extension down once)

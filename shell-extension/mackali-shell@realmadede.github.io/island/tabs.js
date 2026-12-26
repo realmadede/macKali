@@ -95,6 +95,34 @@ function pathExistsAsync(path, cancellable = null) {
     });
 }
 
+function queryFsAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        try {
+            const file = Gio.File.new_for_path(path);
+            file.query_filesystem_info_async(
+                'filesystem::size,filesystem::free,filesystem::used',
+                GLib.PRIORITY_LOW,
+                cancellable,
+                (f, res) => {
+                    try {
+                        const info = f.query_filesystem_info_finish(res);
+                        const total = info.get_attribute_uint64('filesystem::size');
+                        const free = info.get_attribute_uint64('filesystem::free');
+                        const used = info.has_attribute('filesystem::used')
+                            ? info.get_attribute_uint64('filesystem::used')
+                            : Math.max(0, total - free);
+                        resolve({total, used, free});
+                    } catch {
+                        resolve({total: 0, used: 0, free: 0});
+                    }
+                },
+            );
+        } catch {
+            resolve({total: 0, used: 0, free: 0});
+        }
+    });
+}
+
 function box(children, style = 'mackali-island-row', vertical = false) {
     const b = new St.BoxLayout({
         style_class: style,
@@ -156,6 +184,8 @@ class SystemSampler {
         this._wholeDisks = new Map();
         this.cpuHistory = [];
         this._gpuPath = undefined;
+        this._fsInfo = {total: 0, used: 0, free: 0};
+        this._fsTime = 0;
         this.cores = GLib.get_num_processors() || 1;
     }
 
@@ -215,15 +245,21 @@ class SystemSampler {
 
     async sampleAsync(cancellable) {
         const now = GLib.get_monotonic_time() / 1e6;
-        const [statText, diskText, netText, memText, gpu] = await Promise.all([
+        const needFs = !this._fsTime || (now - this._fsTime >= 5);
+        const [statText, diskText, netText, memText, gpu, fsInfo] = await Promise.all([
             readTextAsync('/proc/stat', cancellable),
             readTextAsync('/proc/diskstats', cancellable),
             readTextAsync('/proc/net/dev', cancellable),
             readTextAsync('/proc/meminfo', cancellable),
             this._gpuBusyAsync(cancellable),
+            needFs ? queryFsAsync('/', cancellable) : Promise.resolve(this._fsInfo),
         ]);
         if (cancellable?.is_cancelled())
             return null;
+        if (needFs && fsInfo && fsInfo.total > 0) {
+            this._fsInfo = fsInfo;
+            this._fsTime = now;
+        }
         const cpu = this._parseCpuTimes(statText);
         const disk = await this._parseDiskSectorsAsync(diskText, cancellable);
         if (cancellable?.is_cancelled())
@@ -236,6 +272,9 @@ class SystemSampler {
         const out = {
             memTotal: mem.MemTotal ?? 0,
             memUsed: (mem.MemTotal ?? 0) - (mem.MemAvailable ?? 0),
+            diskTotal: this._fsInfo.total,
+            diskUsed: this._fsInfo.used,
+            diskFree: this._fsInfo.free,
             gpu,
             cpu: 0, disk: 0, rx: 0, tx: 0,
         };
@@ -307,14 +346,17 @@ class SystemSampler {
 }
 
 function tile(title, style = '') {
+    const titleLabel = label(title, 'mackali-island-tile-title');
     const value = label('…', 'mackali-island-tile-value');
     const sub = label('', 'mackali-island-tile-sub');
-    const t = box([label(title, 'mackali-island-tile-title'), value, sub], `mackali-island-tile ${style}`, true);
+    const t = box([titleLabel, value, sub], `mackali-island-tile ${style}`, true);
     t.x_expand = true;
-    return {actor: t, value, sub};
+    return {actor: t, title: titleLabel, value, sub};
 }
 
 function gb(bytes) {
+    if (bytes >= 1e12)
+        return `${(bytes / 1e12).toFixed(2)} TB`;
     return `${(bytes / 1e9).toFixed(1)} GB`;
 }
 
@@ -338,7 +380,21 @@ export class SystemTab extends Activity {
         mem.actor.add_child(bar);
         const gpu = tile('GPU');
         const disk = tile('Disk');
+        disk.sub.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        const diskBar = new St.Widget({style_class: 'mackali-island-level', x_expand: true});
+        const diskFill = new St.Widget({style_class: 'mackali-island-level-fill'});
+        diskBar.add_child(diskFill);
+        disk.actor.add_child(diskBar);
         const net = tile('Network');
+
+        let memRatio = 0;
+        let diskRatio = 0;
+        const syncBar = (track, fillActor, ratio) => {
+            if (track.mapped && track.width > 0)
+                fillActor.width = Math.round(track.width * Math.max(0, Math.min(1, ratio)));
+        };
+        bar.connect('notify::width', () => syncBar(bar, fill, memRatio));
+        diskBar.connect('notify::width', () => syncBar(diskBar, diskFill, diskRatio));
 
         const apps = box([], 'mackali-island-apps', true);
         const view = box([
@@ -371,15 +427,24 @@ export class SystemTab extends Activity {
                     cpu.sub.text = `Average ${avg}% · peak ${Math.max(...hist)}%`;
                 }
                 graph.queue_repaint();
-                const ratio = s.memTotal ? s.memUsed / s.memTotal : 0;
+                memRatio = s.memTotal ? s.memUsed / s.memTotal : 0;
                 mem.value.text = gb(s.memUsed);
-                mem.sub.text = `${Math.round(ratio * 100)}% of ${gb(s.memTotal)}`;
-                if (bar.mapped && bar.width > 0)
-                    fill.width = Math.round(bar.width * ratio);
+                mem.sub.text = `${Math.round(memRatio * 100)}% of ${gb(s.memTotal)}`;
+                syncBar(bar, fill, memRatio);
                 gpu.value.text = s.gpu === null ? '—' : `${s.gpu}%`;
                 gpu.sub.text = s.gpu === null ? 'Not reported' : '';
-                disk.value.text = formatRate(s.disk);
-                disk.sub.text = 'read + write';
+                if (s.diskTotal > 0) {
+                    diskRatio = Math.max(0, Math.min(1, s.diskUsed / s.diskTotal));
+                    disk.title.text = s.disk >= 1024 ? `Disk · ${formatRate(s.disk)}` : 'Disk';
+                    disk.value.text = gb(s.diskUsed);
+                    disk.sub.text = `${Math.round(diskRatio * 100)}% · ${gb(s.diskFree)} free`;
+                } else {
+                    diskRatio = 0;
+                    disk.title.text = 'Disk';
+                    disk.value.text = formatRate(s.disk);
+                    disk.sub.text = 'read + write';
+                }
+                syncBar(diskBar, diskFill, diskRatio);
                 net.value.text = `↓ ${formatRate(s.rx)}`;
                 net.sub.text = `↑ ${formatRate(s.tx)}`;
                 // Processes are the costly part: every other second

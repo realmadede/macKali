@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.6] - 2026-12-26
+
+### Improved
+- **Dynamic Island System Disk tile (`island/tabs.js`, `docs/dynamic-island.md`)**: Upgraded the Disk tile to show used storage, remaining free space, and the same glassy progress bar as Memory via pure async GIO (`query_filesystem_info_async`), while keeping live read+write I/O throughput in the tile header (`Disk · X MB/s`) and rendering both Memory and Disk bars immediately on allocation.
+
+### Fixed
+- **Desktop Widgets vs. Desktop Icons NG (DING) overlap (`widgets/manager.js`)**: Added read-only DING awareness (`ding@rastersoft.com` / `gtk4-ding`) with async `~/Desktop` monitoring so default widget layouts and 90°/270° gravity walls automatically clear occupied desktop icon columns without modifying DING settings or overriding custom dragged positions.
+- **Clutter stage-views allocation warnings (`widgets/manager.js`)**: Bound the `mackali-desktop-widgets` layer size to `global.stage` via `Clutter.BindConstraint` to eliminate repeated `needs an allocation` warnings in GNOME Shell logs.
+
+---
+
 ## [2.3.5] - 2026-12-26
 
 ### Added

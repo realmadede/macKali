@@ -31,7 +31,7 @@ When two things happen at once, the second one shows as a small bubble beside th
 - **Now**: what the pill shows, or VPN tunnels, timer quick starts and the Focus switch.
 - **Calendar**: today's and tomorrow's events (from GNOME Calendar / Online Accounts).
 - **Clipboard**: your last copies (10 by default). **Super+Shift+V** opens it.
-- **System**: CPU with a graph, memory, GPU, disk, network and the busiest apps.
+- **System**: CPU with a graph, memory, GPU, disk (used, free, progress bar & live I/O), network and the busiest apps.
 - **Files**: recent files and the newest downloads.
 
 ## Privacy

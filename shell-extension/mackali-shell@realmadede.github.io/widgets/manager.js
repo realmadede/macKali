@@ -31,6 +31,11 @@ const AIR_DRAG = 0.22;
 const MAX_SPEED = 1800;
 const DOCK_RESERVE = 86;
 
+const DING_UUIDS = ['ding@rastersoft.com', 'gtk4-ding@smedius.gitlab.com'];
+const DING_SCHEMAS = ['org.gnome.shell.extensions.ding', 'org.gnome.shell.extensions.gtk4-ding'];
+const DING_CELL_WIDTH = {tiny: 84, small: 108, standard: 128, large: 156};
+const DING_CELL_HEIGHT = {tiny: 84, small: 104, standard: 122, large: 148};
+
 export class DesktopWidgets {
     constructor(settings) {
         this._settings = settings;
@@ -42,12 +47,25 @@ export class DesktopWidgets {
         this._stillSec = 0;
         this._wpTimer = 0;
         this._savingPos = false;
+        this._dingSettings = null;
+        this._dingSigIds = [];
+        this._extMgrId = 0;
+        this._desktopPath = null;
+        this._desktopMonitor = null;
+        this._desktopMonitorId = 0;
+        this._desktopCountCancel = null;
+        this._desktopRefreshTimer = 0;
+        this._desktopIconCount = 0;
 
         this._layer = new Clutter.Actor({
             name: 'mackali-desktop-widgets',
             reactive: false,
             layout_manager: new Clutter.FixedLayout(),
         });
+        this._layer.add_constraint(new Clutter.BindConstraint({
+            source: global.stage,
+            coordinate: Clutter.BindCoordinate.SIZE,
+        }));
         Main.layoutManager._backgroundGroup.add_child(this._layer);
 
         this._weatherService = new WeatherService(settings);
@@ -95,6 +113,7 @@ export class DesktopWidgets {
         this._sensorSigId = 0;
         this._sensorAngle = null;
         this._setupSensorProxy();
+        this._setupDingWatcher();
 
         this._rebuild();
 
@@ -208,11 +227,205 @@ export class DesktopWidgets {
         });
     }
 
+    // Read-only awareness of Desktop Icons NG (DING) so default widget layouts
+    // leave room for occupied desktop icon columns without mutating DING settings.
+    _isDingActive() {
+        const mgr = Main.extensionManager;
+        if (!mgr?.lookup)
+            return false;
+        for (const uuid of DING_UUIDS) {
+            const ext = mgr.lookup(uuid);
+            // ExtensionState: ACTIVE/ENABLED = 1, ACTIVATING = 7
+            if (ext && (ext.state === 1 || ext.state === 7))
+                return true;
+        }
+        return false;
+    }
+
+    _dingString(key, fallback) {
+        try {
+            const schema = this._dingSettings?.settings_schema;
+            if (schema?.has_key(key))
+                return this._dingSettings.get_string(key) || fallback;
+        } catch {}
+        return fallback;
+    }
+
+    _dingExtraIcons() {
+        let extra = 0;
+        const schema = this._dingSettings?.settings_schema;
+        if (!schema)
+            return extra;
+        for (const key of ['show-home', 'show-trash']) {
+            try {
+                if (schema.has_key(key) && this._dingSettings.get_boolean(key))
+                    extra++;
+            } catch {}
+        }
+        return extra;
+    }
+
+    _setupDingWatcher() {
+        try {
+            const src = Gio.SettingsSchemaSource.get_default();
+            if (src) {
+                for (const id of DING_SCHEMAS) {
+                    const schema = src.lookup(id, true);
+                    if (schema) {
+                        this._dingSettings = new Gio.Settings({settings_schema: schema});
+                        for (const key of ['start-corner', 'icon-size', 'show-home', 'show-trash']) {
+                            if (schema.has_key(key)) {
+                                this._dingSigIds.push(this._dingSettings.connect(`changed::${key}`, () => {
+                                    this._scheduleDesktopIconRefresh(true);
+                                }));
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        } catch {}
+
+        try {
+            if (Main.extensionManager?.connect) {
+                this._extMgrId = Main.extensionManager.connect('extension-state-changed', (_mgr, ext) => {
+                    if (ext?.uuid && DING_UUIDS.includes(ext.uuid))
+                        this._scheduleDesktopIconRefresh(true);
+                });
+            }
+        } catch {}
+
+        const desktopPath = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP);
+        if (desktopPath && desktopPath !== GLib.get_home_dir()) {
+            this._desktopPath = desktopPath;
+            try {
+                const dir = Gio.File.new_for_path(desktopPath);
+                this._desktopMonitor = dir.monitor_directory(Gio.FileMonitorFlags.NONE, null);
+                this._desktopMonitorId = this._desktopMonitor.connect('changed', (_m, _f, _o, ev) => {
+                    if (ev === Gio.FileMonitorEvent.CREATED ||
+                        ev === Gio.FileMonitorEvent.DELETED ||
+                        ev === Gio.FileMonitorEvent.MOVED_IN ||
+                        ev === Gio.FileMonitorEvent.MOVED_OUT ||
+                        ev === Gio.FileMonitorEvent.RENAMED) {
+                        this._scheduleDesktopIconRefresh(false);
+                    }
+                });
+            } catch {}
+        }
+
+        this._refreshDesktopIconCount(false);
+    }
+
+    _scheduleDesktopIconRefresh(forceRelayout = false) {
+        if (this._desktopRefreshTimer)
+            GLib.source_remove(this._desktopRefreshTimer);
+        this._desktopRefreshTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 180, () => {
+            this._desktopRefreshTimer = 0;
+            this._refreshDesktopIconCount(forceRelayout);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _applyDesktopIconCount(count, forceRelayout = false) {
+        const changed = count !== this._desktopIconCount;
+        this._desktopIconCount = count;
+        if ((!changed && !forceRelayout) || !this._layer)
+            return;
+        if (this._isGravity())
+            this._wakePhysics();
+        else
+            this._layoutAll(true);
+    }
+
+    _refreshDesktopIconCount(forceRelayout = false) {
+        this._desktopCountCancel?.cancel();
+        this._desktopCountCancel = new Gio.Cancellable();
+        const cancel = this._desktopCountCancel;
+        const extras = this._dingExtraIcons();
+
+        if (!this._desktopPath || !this._isDingActive()) {
+            this._applyDesktopIconCount(0, forceRelayout);
+            return;
+        }
+        try {
+            const dir = Gio.File.new_for_path(this._desktopPath);
+            dir.enumerate_children_async(
+                'standard::name,standard::is-hidden',
+                Gio.FileQueryInfoFlags.NONE,
+                GLib.PRIORITY_LOW,
+                cancel,
+                (d, res) => {
+                    let enumerator;
+                    try {
+                        enumerator = d.enumerate_children_finish(res);
+                    } catch {
+                        if (!cancel.is_cancelled())
+                            this._applyDesktopIconCount(extras, forceRelayout);
+                        return;
+                    }
+                    let count = 0;
+                    const nextBatch = () => {
+                        if (cancel.is_cancelled()) {
+                            enumerator.close_async(GLib.PRIORITY_LOW, null, () => {});
+                            return;
+                        }
+                        enumerator.next_files_async(64, GLib.PRIORITY_LOW, cancel, (en, r) => {
+                            let batch;
+                            try {
+                                batch = en.next_files_finish(r);
+                            } catch {
+                                en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                                if (!cancel.is_cancelled())
+                                    this._applyDesktopIconCount(extras + count, forceRelayout);
+                                return;
+                            }
+                            if (!batch || batch.length === 0) {
+                                en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                                if (!cancel.is_cancelled())
+                                    this._applyDesktopIconCount(extras + count, forceRelayout);
+                                return;
+                            }
+                            for (const info of batch) {
+                                const name = info.get_name();
+                                if (!info.get_is_hidden() && name && !name.startsWith('.') && !name.endsWith('~'))
+                                    count++;
+                            }
+                            nextBatch();
+                        });
+                    };
+                    nextBatch();
+                },
+            );
+        } catch {
+            this._applyDesktopIconCount(extras, forceRelayout);
+        }
+    }
+
+    _desktopIconInsets(m, isPrimary) {
+        if (!isPrimary || !this._isDingActive() || this._desktopIconCount <= 0)
+            return {left: 0, right: 0};
+        const corner = this._dingString('start-corner', 'top-left');
+        const sizeKey = this._dingString('icon-size', 'small');
+        const cellW = DING_CELL_WIDTH[sizeKey] ?? 108;
+        const cellH = DING_CELL_HEIGHT[sizeKey] ?? 104;
+        const usableH = Math.max(cellH, m.height - (Main.panel.height || 24) - DOCK_RESERVE - 16);
+        const rows = Math.max(1, Math.floor(usableH / cellH));
+        const cols = Math.ceil(this._desktopIconCount / rows);
+        const maxInset = Math.max(0, Math.round(m.width - (WIDE_W * 2 + WIDGET_GAP) - 48));
+        const inset = Math.min(maxInset, cols * cellW + 12);
+        if (corner.endsWith('left'))
+            return {left: inset, right: 0};
+        if (corner.endsWith('right'))
+            return {left: 0, right: inset};
+        return {left: 0, right: 0};
+    }
+
     _defaultPositions(monitor = null) {
         const m = monitor ?? Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
         const isPrimary = !monitor || monitor === Main.layoutManager.primaryMonitor;
         const topY = m.y + (isPrimary ? (Main.panel.height || 24) : 0) + 28;
         const margin = Math.min(40, Math.max(20, Math.round(m.width * 0.025)));
+        const insets = this._desktopIconInsets(m, isPrimary);
         const row2Y = topY + WIDE_H + WIDGET_GAP;
         const align = this._settings.get_string('widgets-alignment') || 'right';
 
@@ -221,9 +434,10 @@ export class DesktopWidgets {
 
         let worldX, weatherX, sunX, clockX, calX;
         if (align === 'left') {
-            worldX = m.x + margin;
+            const leftEdge = m.x + Math.max(margin, insets.left);
+            worldX = leftEdge;
             weatherX = worldX + WIDE_W + WIDGET_GAP;
-            sunX = m.x + margin;
+            sunX = leftEdge;
             clockX = sunX + SQ_W + WIDGET_GAP;
             calX = clockX + SQ_W + WIDGET_GAP;
         } else if (align === 'center') {
@@ -234,7 +448,7 @@ export class DesktopWidgets {
             calX = clockX + SQ_W + WIDGET_GAP;
         } else {
             // Default macOS right-aligned 2-row grid
-            const rightEdge = m.x + m.width - margin;
+            const rightEdge = m.x + m.width - Math.max(margin, insets.right);
             weatherX = rightEdge - WIDE_W;
             worldX = weatherX - WIDGET_GAP - WIDE_W;
             calX = rightEdge - SQ_W;
@@ -242,7 +456,9 @@ export class DesktopWidgets {
             sunX = clockX - WIDGET_GAP - SQ_W;
         }
 
-        const clampX = (x, w) => Math.max(m.x + 8, Math.min(m.x + m.width - w - 8, x));
+        const minX = m.x + Math.max(8, insets.left);
+        const maxRight = m.x + m.width - Math.max(8, insets.right);
+        const clampX = (x, w) => Math.max(minX, Math.min(maxRight - w, x));
         return {
             'world-clocks': [clampX(worldX, WIDE_W), topY],
             'weather': [clampX(weatherX, WIDE_W), topY],
@@ -616,8 +832,9 @@ export class DesktopWidgets {
                 if (b.dragging)
                     continue;
                 const bm = this._monitorForCard(b.card);
-                const bMinX = bm.x + 8;
-                const bMaxX = bm.x + bm.width - 8;
+                const insets = this._desktopIconInsets(bm, b.card._monitorIdx === primaryIdx);
+                const bMinX = bm.x + Math.max(8, insets.left);
+                const bMaxX = bm.x + bm.width - Math.max(8, insets.right);
                 const bMinY = bm.y + (b.card._monitorIdx === primaryIdx ? (Main.panel.height || 24) : 0) + 8;
                 const bFloorY = bm.y + bm.height - (b.card._monitorIdx === primaryIdx ? DOCK_RESERVE : 16);
                 if (b.x < bMinX) {
@@ -712,7 +929,34 @@ export class DesktopWidgets {
             GLib.source_remove(this._tickId);
         if (this._wpTimer)
             GLib.source_remove(this._wpTimer);
-        this._tickId = this._wpTimer = 0;
+        if (this._desktopRefreshTimer)
+            GLib.source_remove(this._desktopRefreshTimer);
+        this._tickId = this._wpTimer = this._desktopRefreshTimer = 0;
+
+        this._desktopCountCancel?.cancel();
+        this._desktopCountCancel = null;
+        if (this._desktopMonitor) {
+            if (this._desktopMonitorId)
+                this._desktopMonitor.disconnect(this._desktopMonitorId);
+            this._desktopMonitor.cancel();
+            this._desktopMonitor = null;
+            this._desktopMonitorId = 0;
+        }
+        if (this._dingSettings) {
+            for (const id of this._dingSigIds) {
+                try {
+                    this._dingSettings.disconnect(id);
+                } catch {}
+            }
+            this._dingSettings = null;
+        }
+        this._dingSigIds = [];
+        if (this._extMgrId && Main.extensionManager) {
+            try {
+                Main.extensionManager.disconnect(this._extMgrId);
+            } catch {}
+        }
+        this._extMgrId = 0;
 
         for (const id of this._sigIds)
             this._settings.disconnect(id);

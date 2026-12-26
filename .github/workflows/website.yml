@@ -26,10 +26,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: 'npm'
@@ -59,13 +59,13 @@ jobs:
               'assets/macOS-macKali-Light.png',
               'assets/macOS-macKali-Dark.png',
               'assets/desktop-dark.png',
-              'assets/desktop-light.png',
               'assets/dynamic-island.png',
-              'assets/app-overview.png',
-              'assets/app-folder.png',
+              'assets/island-calendar.png',
+              'assets/island-notes.png',
               'assets/control-center.png',
-              'assets/menu-bar.png',
+              'assets/app-folder.png',
               'assets/mackali-settings.png',
+              'assets/battery-menu.png',
           ]
           for rf in required:
               p = os.path.join(out_dir, rf)

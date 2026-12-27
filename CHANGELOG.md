@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.5] - 2026-12-27
+
+### Fixed
+- **Non-blocking Login Screen wallpaper sync (`rust/mackali-settings/src/desktop.rs`, `pages.rs`, `rust/mackalid/src/main.rs`)**:
+  - Moved direct Login Screen wallpaper syncing onto a background worker thread (`sync_gdm_wallpaper_direct_async`) so clicking **Sync** or changing wallpapers in `macKali Settings` never freezes the GTK main UI thread.
+  - Added a ~2 ms fast direct copy path when the source wallpaper is already a PNG (`\x89PNG\r\n\x1a\n`), and used fast `compress_level=1` PNG conversion for JPG/WebP wallpapers.
+
+---
+
 ## [2.4.4] - 2026-12-27
 
 ### Added

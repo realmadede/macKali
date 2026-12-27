@@ -7,11 +7,11 @@
 **Your Linux GNOME, with the macOS Tahoe experience.**  
 Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your system tools.
 
-[![Release](https://img.shields.io/badge/RELEASE-v2.4.4-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.4.4)
+[![Release](https://img.shields.io/badge/RELEASE-v2.4.5-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.4.5)
 [![Build](https://img.shields.io/github/actions/workflow/status/realmadede/macKali/ci.yml?style=for-the-badge&label=CI)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/WEBSITE-LIVE-0066eb?style=for-the-badge&logo=cloudflare&logoColor=white)](https://mackali.madede.workers.dev/)
 
-![Linux GNOME](https://img.shields.io/badge/Linux-GNOME_45--50-367bf0?style=flat-square)
+![Linux GNOME](https://img.shields.io/badge/Linux-GNOME_46--51-367bf0?style=flat-square)
 ![Stack](https://img.shields.io/badge/built_with-Rust_%C2%B7_GJS_%C2%B7_Bash-e05d44?style=flat-square)
 ![Rootless](https://img.shields.io/badge/install-rootless_%C2%B7_reversible-2ea44f?style=flat-square)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
@@ -30,7 +30,7 @@ Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifyin
 > - **Wallpapers:** Bundled `macKali` Light/Dark pair plus 4 curated 4K wallpapers (*Obsidian Spheres*, *Dolomites Lake*, *Alpine Meadow*, *Faroe Coast*). macOS Tahoe/Sequoia wallpapers are **not** bundled unless you import your own local `apple/` folder.
 > - **Sounds & Icons:** Uses the bundled open-licensed `macKali` UI sound theme and the `MacTahoe` icon theme. macOS system sounds/alerts and the extra Apple app icon overlay are **not** bundled unless imported locally.
 > - **Fonts (`SF Pro` / `SF Mono`):** Downloaded automatically from Apple’s CDN during install **only when `7zip` is installed (`sudo apt install 7zip`) and you are online**; otherwise macKali falls back cleanly to `Inter` / `Cantarell` / `JetBrains Mono`.
-> - **Opt-in extras:** Login screen (`--with gdm`), Super as `⌘` shortcuts (`--with cmd-shortcuts`), Wobbly windows (`--with wobbly`), 3D Desktop Cube (`--with cube`), and Liquid Glass (`--with liquid-glass`) stay off by default unless chosen in `--interactive` or **macKali Settings**.
+> - **Opt-in extras:** Login screen (`--with gdm`), Super as `⌘` shortcuts (`--with cmd-shortcuts`), and Liquid Glass (`--with liquid-glass`) stay off by default unless chosen in `--interactive` or **macKali Settings** (all user-level extensions including Wobbly windows and 3D Desktop Cube install by default).
 
 <details>
 <summary><b>Table of contents</b></summary>
@@ -55,35 +55,35 @@ Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifyin
 
 > **Why *macKali*?** Originally built and tested on Kali Linux; works on any GNOME distribution (Debian, Ubuntu, Fedora, Arch).
 
-<p align="center"><b>Rootless by default · Auto Light/Dark daemon · 90+ sandbox tests · Zero Kali tools modified</b></p>
+<p align="center"><b>Rootless by default · GNOME 46–51 · Auto Light/Dark &amp; login wallpaper sync · Pause/Resume without uninstalling</b></p>
 
 <table>
   <tr>
     <td width="33%" valign="top">
-      <b>MacTahoe & Auto Light/Dark</b><br />
-      MacTahoe GTK3, GTK4/libadwaita, icons, cursors, and GNOME Shell theme synced live by the Rust <code>mackalid</code> user service (WhiteSur stays switchable).
+      <b>MacTahoe &amp; Auto Light/Dark</b><br />
+      MacTahoe GTK3, GTK4/libadwaita, icons, cursors, and GNOME Shell theme (with rootless User Themes install on Ubuntu/Fedora) synced live by <code>mackalid</code> alongside live login-screen wallpaper sync.
     </td>
     <td width="33%" valign="top">
       <b>Dynamic Island</b><br />
-      Centered notch pill for VPN/<code>tun0</code>, reverse-shell listeners, live mic/calls, downloads, screenshots, media, timers, system monitor, and memory-only clipboard history.
+      Full-color GNOME + Apple logo (or native Kali/Fedora/Ubuntu distro logo) and centered notch pill for VPN/<code>tun0</code>, reverse-shell listeners, live mic/calls, downloads, screenshots, media, timers, CPU/RAM/disk monitor, and memory-only clipboard history.
     </td>
     <td width="33%" valign="top">
       <b>Live Desktop Widgets</b><br />
-      Translucent frosted-glass World Clocks, live animated Weather, Sunset/Sunrise arc, Analog Clock, and Calendar with optional 360° gravity and DING icon avoidance.
+      Curved-bevel Liquid Glass World Clocks, live animated Weather, Sunset/Sunrise arc, Analog Clock, and Calendar with optional 360° gravity and DING icon avoidance.
     </td>
   </tr>
   <tr>
     <td width="33%" valign="top">
-      <b>Native GTK4 Settings App</b><br />
-      Dedicated Rust + GTK4/libadwaita <code>macKali Settings</code> app to tune appearance, Liquid Glass, menu bar, island, widgets, dock, fonts, sounds, updates, and backups live.
+      <b>Searchable GTK4 Settings App</b><br />
+      Native Rust + GTK4/libadwaita <code>macKali Settings</code> with a Trie + typo-tolerant search bar (<code>Ctrl+F</code>), native Dock &amp; Control Center controls (including Glass notifications), updates, backups, and one-click Pause/Resume.
     </td>
     <td width="33%" valign="top">
       <b>Circular Traffic Lights</b><br />
-      14px red/yellow/green circles with hover glow and no glyphs across GTK3 (GNOME Terminal), GTK4/libadwaita, and Firefox, paired with GlideDock & Control Center.
+      14px red/yellow/green circles with hover glow across GTK3 (GNOME Terminal), GTK4/libadwaita, Firefox (native, Snap, and Flatpak), and Flatpak apps (Extension Manager, Flatseal) out of the box.
     </td>
     <td width="33%" valign="top">
-      <b>Reversible & Safe</b><br />
-      Installs strictly under <code>~/.local</code> and <code>~/.config</code>, snapshots your GNOME setup before changing anything, and preserves pinned Kali dock apps.
+      <b>Reversible &amp; Cross-Distro</b><br />
+      Installs strictly under <code>~/.local</code> and <code>~/.config</code> with prebuilt <code>x86_64</code> &amp; <code>arm64</code> binaries, snapshots your GNOME setup first, and lets you turn macKali off and back on without uninstalling.
     </td>
   </tr>
 </table>
@@ -137,24 +137,26 @@ cd macKali
 ./install.sh --interactive
 ```
 
-Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (includes prebuilt `x86_64` Rust binaries—no Rust toolchain needed):
+Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (includes prebuilt `x86_64` and `arm64` Rust binaries—no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.4/macKali-v2.4.4.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.4/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.5/macKali-v2.4.5.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.5/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.4.4.tar.gz && cd macKali-v2.4.4
+tar -xzf macKali-v2.4.5.tar.gz && cd macKali-v2.4.5
 ./install.sh --interactive
 ```
 
-### 2. Non-Interactive & Upgrade Commands
+### 2. Non-Interactive, Pause/Resume & Upgrade Commands
 
 ```bash
 ./install.sh --dry-run                             # Preview every change with zero edits
 ./install.sh --all                                 # Default v2 profile (auto-backups first)
+./install.sh --pause                               # Turn macKali off temporarily without uninstalling
+./install.sh --resume                              # Turn macKali back on with saved setup
 ./install.sh --with liquid-glass --mode light      # Add opt-in extras or pick Light mode
 ./install.sh --without blur --without rounded-corners
-./install.sh --check                               # Check Kali/GNOME & extension compatibility
+./install.sh --check                               # Check GNOME & extension compatibility
 ./install.sh --update                              # Verify SHA-256 and update automatically
 ```
 

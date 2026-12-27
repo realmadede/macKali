@@ -690,10 +690,15 @@ pub fn gdm_wallpaper_user_writable() -> bool {
     }
 }
 
-/// Sync the active desktop wallpaper directly into /usr/share/backgrounds/mackali/login-wallpaper.png
-/// when owned by this user (zero password prompt).
-pub fn sync_gdm_wallpaper_direct() -> Result<String, String> {
-    let src = current_active_wallpaper_path().ok_or_else(|| "No active desktop wallpaper found.".to_string())?;
+fn is_png_file(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let mut header = [0u8; 8];
+    f.read_exact(&mut header).is_ok() && header == *b"\x89PNG\r\n\x1a\n"
+}
+
+/// Write/convert `src` into /usr/share/backgrounds/mackali/login-wallpaper.png (safe to run on a worker thread).
+fn write_gdm_wallpaper_file(src: &Path) -> Result<String, String> {
     if !src.is_file() {
         return Err(format!("Wallpaper file not found: {}", src.display()));
     }
@@ -705,19 +710,23 @@ pub fn sync_gdm_wallpaper_direct() -> Result<String, String> {
     let bg_dst = Path::new(GDM_BG_PNG);
     let dir = bg_dst.parent().ok_or_else(|| "Invalid login wallpaper path.".to_string())?;
     let tmp = dir.join(format!("login-wallpaper.{}.tmp", std::process::id()));
-    let converted = Command::new("python3")
-        .args([
-            "-I",
-            "-c",
-            "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], format='PNG')",
-        ])
-        .arg(&src)
-        .arg(&tmp)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if !converted {
-        std::fs::copy(&src, &tmp).map_err(|e| format!("Failed to copy wallpaper: {e}"))?;
+    if is_png_file(src) {
+        std::fs::copy(src, &tmp).map_err(|e| format!("Failed to copy wallpaper: {e}"))?;
+    } else {
+        let converted = Command::new("python3")
+            .args([
+                "-I",
+                "-c",
+                "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], format='PNG', compress_level=1)",
+            ])
+            .arg(src)
+            .arg(&tmp)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !converted {
+            std::fs::copy(src, &tmp).map_err(|e| format!("Failed to copy wallpaper: {e}"))?;
+        }
     }
     #[cfg(unix)]
     {
@@ -735,6 +744,37 @@ pub fn sync_gdm_wallpaper_direct() -> Result<String, String> {
         let _ = std::fs::set_permissions(GDM_BG_NAME, std::fs::Permissions::from_mode(0o644));
     }
     Ok(fname)
+}
+
+/// Sync the active desktop wallpaper asynchronously on a background thread so the GTK UI never freezes.
+pub fn sync_gdm_wallpaper_direct_async<F>(on_done: F)
+where
+    F: FnOnce(Result<String, String>) + 'static,
+{
+    let Some(src) = current_active_wallpaper_path() else {
+        on_done(Err("No active desktop wallpaper found.".to_string()));
+        return;
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(write_gdm_wallpaper_file(&src));
+    });
+    let mut cb = Some(on_done);
+    glib::timeout_add_local(std::time::Duration::from_millis(40), move || match rx.try_recv() {
+        Ok(res) => {
+            if let Some(f) = cb.take() {
+                f(res);
+            }
+            glib::ControlFlow::Break
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            if let Some(f) = cb.take() {
+                f(Err("Wallpaper sync worker exited unexpectedly.".to_string()));
+            }
+            glib::ControlFlow::Break
+        }
+    });
 }
 
 /// True when the GDM login wallpaper PNG, dconf override, and Kali's hardcoded login background symlink are installed.

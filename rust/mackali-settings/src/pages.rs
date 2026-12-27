@@ -1551,9 +1551,14 @@ fn login_screen() -> Page {
                     && desktop::gdm_dconf_wallpaper_installed()
                     && desktop::gdm_wallpaper_user_writable()
                 {
-                    let _ = desktop::sync_gdm_wallpaper_direct();
+                    let sr = sync_row_c.clone();
+                    let sb = sync_btn_c.clone();
+                    desktop::sync_gdm_wallpaper_direct_async(move |_| {
+                        update_gdm_sync_row(&sr, &sb, desktop::gdm_theme_installed(), can_run);
+                    });
+                } else {
+                    update_gdm_sync_row(&sync_row_c, &sync_btn_c, desktop::gdm_theme_installed(), can_run);
                 }
-                update_gdm_sync_row(&sync_row_c, &sync_btn_c, desktop::gdm_theme_installed(), can_run);
             }
         };
         let f1 = on_wall_change.clone();
@@ -1630,18 +1635,22 @@ fn login_screen() -> Page {
             if busy.get() {
                 return;
             }
-            // Instant passwordless sync when the login wallpaper folder is user-owned
+            // Instant async passwordless sync when the login wallpaper folder is user-owned
             if desktop::gdm_dconf_wallpaper_installed() && desktop::gdm_wallpaper_user_writable() {
-                match desktop::sync_gdm_wallpaper_direct() {
-                    Ok(_) => {
-                        update_gdm_sync_row(&sync_row_c, btn, desktop::gdm_theme_installed(), can_run);
-                        return;
+                busy.set(true);
+                btn.set_sensitive(false);
+                btn.set_label("Syncing…");
+                let btn_c = btn.clone();
+                let sync_row_d = sync_row_c.clone();
+                let busy_c = busy.clone();
+                desktop::sync_gdm_wallpaper_direct_async(move |res| {
+                    busy_c.set(false);
+                    update_gdm_sync_row(&sync_row_d, &btn_c, desktop::gdm_theme_installed(), can_run);
+                    if let Err(err) = res {
+                        show_result(&btn_c, "Sync Failed", "Could not sync the login screen wallpaper.", &err);
                     }
-                    Err(err) => {
-                        show_result(btn, "Sync Failed", "Could not sync the login screen wallpaper.", &err);
-                        return;
-                    }
-                }
+                });
+                return;
             }
             busy.set(true);
             btn.set_sensitive(false);

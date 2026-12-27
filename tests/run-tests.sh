@@ -1082,15 +1082,17 @@ test_dry_run_writes_nothing() {
 
   local before after
   before="$(dry_run_snapshot "$home" "$gs" "$dc" "$ext")"
-  for cmd in "$REPO_ROOT/install.sh --dry-run --no-update-check --with liquid-glass" \
-             "$REPO_ROOT/scripts/install.sh --dry-run --no-update-check" \
-             "$REPO_ROOT/scripts/install.sh --dry-run --no-update-check --with liquid-glass --with wobbly --mode light" \
-             "$REPO_ROOT/scripts/tui-installer.sh --plain --non-interactive --dry-run --no-update-check"; do
-    # shellcheck disable=SC2086
-    env "${env[@]}" $cmd > "$SANDBOX/dry_run.log" 2>&1 || { echo "failed: $cmd"; tail -5 "$SANDBOX/dry_run.log"; return 1; }
+  local -a cmd1=("$REPO_ROOT/install.sh" --dry-run --no-update-check --with liquid-glass)
+  local -a cmd2=("$REPO_ROOT/scripts/install.sh" --dry-run --no-update-check)
+  local -a cmd3=("$REPO_ROOT/scripts/install.sh" --dry-run --no-update-check --with liquid-glass --with wobbly --mode light)
+  local -a cmd4=("$REPO_ROOT/scripts/tui-installer.sh" --plain --non-interactive --dry-run --no-update-check)
+  local name
+  for name in cmd1 cmd2 cmd3 cmd4; do
+    local -n argv="$name"
+    env "${env[@]}" "${argv[@]}" > "$SANDBOX/dry_run.log" 2>&1 || { echo "failed: ${argv[*]}"; tail -5 "$SANDBOX/dry_run.log"; return 1; }
     after="$(dry_run_snapshot "$home" "$gs" "$dc" "$ext")"
     if [ "$before" != "$after" ]; then
-      echo "dry run changed something: $cmd"
+      echo "dry run changed something: ${argv[*]}"
       diff <(echo "$before") <(echo "$after") | head -20
       return 1
     fi

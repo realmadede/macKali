@@ -238,37 +238,57 @@ impl Helper {
             println!("gdm login wallpaper: sync -> {fname}");
             return;
         }
-        let tmp_png = bg_dir.join(format!("login-wallpaper.{}.tmp", std::process::id()));
-        let converted = Command::new("python3")
-            .args([
-                "-I",
-                "-c",
-                "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], format='PNG')",
-            ])
-            .arg(&src_path)
-            .arg(&tmp_png)
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !converted && std::fs::copy(&src_path, &tmp_png).is_err() {
-            let _ = std::fs::remove_file(&tmp_png);
-            return;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&tmp_png, std::fs::Permissions::from_mode(0o644));
-        }
-        if std::fs::rename(&tmp_png, bg_dst).is_ok() {
-            let _ = write_atomic_pid(Path::new(GDM_BG_NAME), &format!("{fname}\n"));
+        let bg_dir_owned = bg_dir.to_path_buf();
+        let bg_dst_owned = bg_dst.to_path_buf();
+        let fname_owned = fname.to_string();
+        std::thread::spawn(move || {
+            let tmp_png = bg_dir_owned.join(format!("login-wallpaper.{}.tmp", std::process::id()));
+            let is_png = {
+                use std::io::Read;
+                std::fs::File::open(&src_path)
+                    .ok()
+                    .and_then(|mut f| {
+                        let mut h = [0u8; 8];
+                        f.read_exact(&mut h).ok().map(|_| h == *b"\x89PNG\r\n\x1a\n")
+                    })
+                    .unwrap_or(false)
+            };
+            let ok = if is_png {
+                std::fs::copy(&src_path, &tmp_png).is_ok()
+            } else {
+                Command::new("python3")
+                    .args([
+                        "-I",
+                        "-c",
+                        "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], format='PNG', compress_level=1)",
+                    ])
+                    .arg(&src_path)
+                    .arg(&tmp_png)
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false)
+                    || std::fs::copy(&src_path, &tmp_png).is_ok()
+            };
+            if !ok {
+                let _ = std::fs::remove_file(&tmp_png);
+                return;
+            }
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(GDM_BG_NAME, std::fs::Permissions::from_mode(0o644));
+                let _ = std::fs::set_permissions(&tmp_png, std::fs::Permissions::from_mode(0o644));
             }
-        } else {
-            let _ = std::fs::remove_file(&tmp_png);
-        }
+            if std::fs::rename(&tmp_png, &bg_dst_owned).is_ok() {
+                let _ = write_atomic_pid(Path::new(GDM_BG_NAME), &format!("{fname_owned}\n"));
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(GDM_BG_NAME, std::fs::Permissions::from_mode(0o644));
+                }
+            } else {
+                let _ = std::fs::remove_file(&tmp_png);
+            }
+        });
     }
 
     fn apply(&self) {

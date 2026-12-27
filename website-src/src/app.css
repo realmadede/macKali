@@ -9,6 +9,10 @@ html[data-theme="dark"] {
   --hairline: rgba(255, 255, 255, 0.12);
   --code-bg: rgba(8, 10, 16, 0.52);
   --inline-code-bg: rgba(255, 255, 255, 0.1);
+  --feature-card-bg: rgba(255, 255, 255, 0.04);
+  --feature-card-hover: rgba(255, 255, 255, 0.22);
+  --tag-bg: rgba(255, 255, 255, 0.07);
+  --kicker: #60a5fa;
   --scrim: radial-gradient(circle at 50% 0%, rgba(12, 16, 28, 0.28), rgba(8, 10, 16, 0.78) 70%);
   --lg-fill: #2563eb;
 }
@@ -21,6 +25,10 @@ html[data-theme="light"] {
   --hairline: rgba(15, 23, 42, 0.12);
   --code-bg: rgba(255, 255, 255, 0.62);
   --inline-code-bg: rgba(15, 23, 42, 0.08);
+  --feature-card-bg: rgba(255, 255, 255, 0.52);
+  --feature-card-hover: rgba(15, 23, 42, 0.22);
+  --tag-bg: rgba(15, 23, 42, 0.07);
+  --kicker: #0066eb;
   --scrim: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.22), rgba(236, 241, 248, 0.72) 72%);
   --lg-fill: #007aff;
 }
@@ -289,24 +297,62 @@ main,
 .feature-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 26px 40px;
+  gap: 18px;
 }
 
 .feature-item {
-  padding-top: 16px;
-  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 24px;
+  border-radius: 18px;
+  border: 1px solid var(--hairline);
+  background: var(--feature-card-bg);
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.feature-item:hover {
+  border-color: var(--feature-card-hover);
+  transform: translateY(-2px);
+}
+
+.feature-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--kicker);
 }
 
 .feature-item h3 {
-  font-size: 0.99rem;
-  font-weight: 650;
-  margin-bottom: 6px;
+  font-size: 1.04rem;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
 }
 
 .feature-item p {
   font-size: 0.9rem;
   color: var(--muted);
-  line-height: 1.6;
+  line-height: 1.62;
+  flex: 1;
+}
+
+.feature-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.feature-tag {
+  font-size: 0.74rem;
+  font-weight: 550;
+  color: var(--text);
+  background: var(--tag-bg);
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  padding: 3px 10px;
 }
 
 /* Screenshot gallery */

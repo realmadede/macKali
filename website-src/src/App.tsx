@@ -82,28 +82,40 @@ const GALLERY_SHOTS = ALL_SHOTS.slice(1);
 
 const FEATURES = [
   {
+    kicker: 'Top Bar',
     title: 'Menu bar & Dynamic Island',
-    body: 'Full-color GNOME + Apple brand logo (or native Kali, Fedora, and Ubuntu distro logos), focused app menu, and a centered Dynamic Island for VPN/tun0, reverse-shell listeners, live calls & mic, media, CPU/RAM/disk monitor, downloads, screenshots, timer, and memory-only clipboard history (Super+Shift+V).',
+    body: 'Full-color GNOME + Apple or distro logo, focused app menu, and a live notch pill for VPN, calls, media, timers, system stats, and clipboard history.',
+    tags: ['VPN & Listeners', 'System Stats', 'Super+Shift+V'],
   },
   {
-    title: 'Liquid Glass Widgets & Auto Light/Dark',
-    body: 'Curved-bevel Liquid Glass desktop widgets (World Clocks, Weather, Sunset, Analog Clock, Calendar) that automatically dodge desktop icons, paired with MacTahoe GTK3/GTK4/Shell themes synced by mackalid and rootless GNOME User Themes setup on Ubuntu and Fedora.',
+    kicker: 'Desktop & Theme',
+    title: 'Liquid Glass Widgets & Sync',
+    body: 'Curved-bevel widgets (Clocks, Weather, Sunset, Calendar) that dodge desktop icons, paired with live Light/Dark and login-screen wallpaper sync.',
+    tags: ['Liquid Glass', 'MacTahoe', 'mackalid'],
   },
   {
-    title: 'Circular traffic lights everywhere',
-    body: '14px red, yellow, and green circles with a soft hover glow across GTK3 (including GNOME Terminal), GTK4/libadwaita, Firefox (native, Snap, and Flatpak), and Flatpak apps like Extension Manager and Flatseal out of the box.',
+    kicker: 'Window Chrome',
+    title: 'Circular traffic lights',
+    body: '14px red, yellow, and green controls with hover glow across GTK3, GTK4/libadwaita, GNOME Terminal, Firefox, and Flatpak apps out of the box.',
+    tags: ['GTK3 & GTK4', 'Firefox', 'Flatpak & Snap'],
   },
   {
-    title: 'GlideDock, Control Center & Animations',
-    body: 'Magnifying GlideDock with Stacks, Control Center & Glass notifications, Spotlight on Alt+Space, Rounded Window Corners, Magic Lamp, Wobbly Windows, and 3D Desktop Cube — all installed and configurable natively from macKali Settings.',
+    kicker: 'Workspace',
+    title: 'Dock, Control Center & Motion',
+    body: 'Magnifying GlideDock with Stacks, macOS Control Center with Glass notifications, Spotlight search, rounded corners, Magic Lamp, and 3D Cube.',
+    tags: ['GlideDock', 'Alt+Space', 'Animations'],
   },
   {
-    title: 'Native macKali Settings with Search',
-    body: 'Rust + GTK4/libadwaita Settings app featuring a fast Trie + typo-tolerant search bar (Ctrl+F), native Dock and Control Center controls, one-click Pause/Resume without uninstalling, updates, backups, and self-contained runtime scripts that keep working even if you delete the clone folder.',
+    kicker: 'GTK4 App',
+    title: 'Searchable macKali Settings',
+    body: 'Native Rust + libadwaita control panel with typo-tolerant Ctrl+F search, native Dock & Control Center tabs, updates, backups, and Pause/Resume.',
+    tags: ['Ctrl+F Search', 'Pause / Resume', 'Backups'],
   },
   {
-    title: 'Cross-distro, Rootless & Instant Rollback',
-    body: 'Works across Kali, Ubuntu 24.04+, Fedora 41+, Debian, and Arch on GNOME 46–51 with verified x86_64 and ARM64 prebuilt binaries, automatic pre-install snapshots, --dry-run previews, and instant Pause/Resume back to stock GNOME.',
+    kicker: 'Safety',
+    title: 'Cross-distro & Reversible',
+    body: 'Runs rootless on GNOME 46–51 (Kali, Ubuntu, Fedora, Debian, Arch) with verified x86_64 & ARM64 binaries, snapshots, and instant rollback.',
+    tags: ['GNOME 46–51', 'x86_64 & ARM64', '--dry-run'],
   },
 ];
 
@@ -480,10 +492,16 @@ export function App() {
 
               <div className="feature-grid">
                 {FEATURES.map((f) => (
-                  <div key={f.title} className="feature-item">
+                  <article key={f.title} className="feature-item">
+                    <span className="feature-kicker">{f.kicker}</span>
                     <h3>{f.title}</h3>
                     <p>{f.body}</p>
-                  </div>
+                    <div className="feature-tags">
+                      {f.tags.map((tag) => (
+                        <span key={tag} className="feature-tag">{tag}</span>
+                      ))}
+                    </div>
+                  </article>
                 ))}
               </div>
             </Glass>
@@ -618,8 +636,8 @@ export function App() {
                   </div>
                   <p className="note">
                     No need to uninstall v1.0.0 first. v2 backs up your current desktop, migrates Dash to
-                    Dock → GlideDock while preserving pinned Kali apps, and keeps WhiteSur switchable in
-                    Settings. Tarball users can download v2.0.0 or run <code>./install.sh --update</code>.
+                    Dock → GlideDock while preserving pinned dock apps, and keeps WhiteSur switchable in
+                    Settings. Tarball users can download v2.4.5 or run <code>./install.sh --update</code>.
                   </p>
                 </div>
               )}

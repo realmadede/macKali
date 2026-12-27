@@ -10,11 +10,12 @@ name: macKali Website CI
       - '.github/workflows/website.yml'
   pull_request:
     branches: [ website ]
-    paths:
-      - 'website-src/**'
-      - 'website/**'
-      - 'wrangler.jsonc'
-      - '.github/workflows/website.yml'
+    types: [ opened, synchronize, reopened, ready_for_review ]
+  workflow_dispatch:
+
+concurrency:
+  group: website-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

@@ -1,6 +1,6 @@
 # macKali Installation Guide
 
-This document covers the interactive, non-interactive, dry-run, and release-archive workflows for deploying **macKali v2** on Kali Linux GNOME.
+This document covers the interactive, non-interactive, dry-run, and release-archive workflows for deploying **macKali v2** on Linux GNOME.
 
 ---
 

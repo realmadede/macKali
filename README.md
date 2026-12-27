@@ -4,14 +4,14 @@
 
 # macKali
 
-**Your Kali GNOME, with the macOS Tahoe experience.**  
-Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your Kali tools.
+**Your Linux GNOME, with the macOS Tahoe experience.**  
+Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your system tools.
 
 [![Release](https://img.shields.io/badge/RELEASE-v2.3.7-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.3.7)
 [![Build](https://img.shields.io/github/actions/workflow/status/realmadede/macKali/ci.yml?style=for-the-badge&label=CI)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/WEBSITE-LIVE-0066eb?style=for-the-badge&logo=cloudflare&logoColor=white)](https://mackali.madede.workers.dev/)
 
-![Kali GNOME](https://img.shields.io/badge/Kali_Linux-GNOME_45--50-367bf0?style=flat-square)
+![Linux GNOME](https://img.shields.io/badge/Linux-GNOME_45--50-367bf0?style=flat-square)
 ![Stack](https://img.shields.io/badge/built_with-Rust_%C2%B7_GJS_%C2%B7_Bash-e05d44?style=flat-square)
 ![Rootless](https://img.shields.io/badge/install-rootless_%C2%B7_reversible-2ea44f?style=flat-square)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
@@ -53,8 +53,7 @@ Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifyin
 
 ## Why macKali
 
-> **Why is it called *macKali*?**  
-> The project was originally developed, tuned, and tested on **Kali Linux (GNOME)**—preserving Kali’s pentesting tools, pinned dock apps, and rolling GNOME stack while bringing a native macOS Tahoe look and feel. Because it relies on standard FreeDesktop paths (`~/.local`, `~/.config`) and GNOME Shell APIs, it also works on other GNOME distributions (Debian, Ubuntu, Fedora, Arch).
+> **Why *macKali*?** Originally built and tested on Kali Linux; works on any GNOME distribution (Debian, Ubuntu, Fedora, Arch).
 
 <p align="center"><b>Rootless by default · Auto Light/Dark daemon · 90+ sandbox tests · Zero Kali tools modified</b></p>
 
@@ -321,6 +320,6 @@ flowchart LR
 
 <br />
 
-Made for Kali GNOME · [Website](https://mackali.madede.workers.dev/) · [Report a bug](https://github.com/realmadede/macKali/issues) · Star the repo on [GitHub](https://github.com/realmadede/macKali) if macKali helps you
+Made for Linux GNOME · [Website](https://mackali.madede.workers.dev/) · [Report a bug](https://github.com/realmadede/macKali/issues) · Star the repo on [GitHub](https://github.com/realmadede/macKali) if macKali helps you
 
 </div>

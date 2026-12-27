@@ -2,7 +2,7 @@
 
 ## Overview
 
-**macKali v2** transforms Kali Linux GNOME into a macOS Tahoe desktop using three clean, purpose-built layers:
+**macKali v2** transforms Linux GNOME into a macOS Tahoe desktop using three clean, purpose-built layers:
 
 1. **Bash Engine (`install.sh`, `scripts/`)**: Rootless installation, TUI wizard, backups, scoped uninstall, compatibility checks, and asset providers — zero Rust toolchain needed for release-archive users.
 2. **GNOME Shell Extension (`shell-extension/`)**: Written in GJS (ES modules, required by GNOME Shell) for the top menu bar, logo menu, focused app menu, Dynamic Island, Control Center far-right placement, menu bar auto-hide, and standalone menu bar clipboard fallback.

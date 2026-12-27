@@ -328,7 +328,7 @@ export function App() {
               <a key="brand" href="#top" className="brand-link">
                 <Glass variant="regular" interactive className="brand-pill">
                   <img src="./favicon.svg" alt="" width={22} height={22} />
-                  <ToolbarTitle title="macKali" subtitle="v2.3.7 · Kali GNOME" />
+                  <ToolbarTitle title="macKali" subtitle="v2.3.7 · Linux GNOME" />
                 </Glass>
               </a>,
               'spacer',
@@ -380,7 +380,7 @@ export function App() {
         <section className="hero">
           <div className="wrap">
             <div className="hero-header">
-              <h1>macOS look and feel for Kali GNOME.</h1>
+              <h1>macOS look and feel for Linux GNOME.</h1>
               <p className="hero-lead">
                 Menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native GTK4 Settings app. Rootless by default, backed up before every change, and never touches your Kali tools.
               </p>

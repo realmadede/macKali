@@ -488,23 +488,32 @@
 
 /* ---- macOS Desktop Widgets (Liquid Glass frosted refraction behind windows) -------------------- */
 .mackali-widget-card {
-  border-radius: 22px;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .mackali-widget-surface {
-  border-radius: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 10px 28px rgba(0, 0, 0, 0.24);
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
 }
 
-.mackali-widget-surface.mackali-widget-glass {
+/* Fallback CSS glass styling only when Shell.GLSLEffect is unavailable */
+.mackali-widget-surface.mackali-widget-fallback {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.mackali-widget-surface.mackali-widget-fallback.mackali-widget-glass {
   background-color: rgba(28, 32, 42, 0.34);
   background-gradient-direction: vertical;
   background-gradient-start: rgba(255, 255, 255, 0.14);
   background-gradient-end: rgba(20, 24, 34, 0.28);
 }
 
-.mackali-widget-surface.mackali-widget-dark {
+.mackali-widget-surface.mackali-widget-fallback.mackali-widget-dark {
   background-color: rgba(20, 22, 30, 0.46);
   background-gradient-direction: vertical;
   background-gradient-start: rgba(255, 255, 255, 0.08);

@@ -1009,6 +1009,16 @@ export class WeatherBackdrop {
         cr.rectangle(0, 0, w, h * 0.38);
         cr.fill();
 
+        // 9. Crisp 1px inner specular rim aligned to the exact same rounded corner path
+        roundedRectPath(cr, 0.5, 0.5, w - 1, h - 1, this._r - 0.5);
+        const rimGrad = new cairo.LinearGradient(0, 0, w, h);
+        rimGrad.addColorStopRGBA(0, 1, 1, 1, 0.34);
+        rimGrad.addColorStopRGBA(0.5, 1, 1, 1, 0.14);
+        rimGrad.addColorStopRGBA(1, 1, 1, 1, 0.28);
+        cr.setSource(rimGrad);
+        cr.setLineWidth(1.0);
+        cr.stroke();
+
         cr.restore();
         cr.$dispose();
     }

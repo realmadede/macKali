@@ -25,18 +25,23 @@ export const SQ_H = 176;
 export const WIDGET_GAP = 16;
 
 // macOS Tahoe Liquid Glass fragment shader: rounded-corner SDF clip + curved bevel
-// Snell refraction + subtle RGB chromatic dispersion + directional Fresnel specular rim.
+// Snell refraction + subtle RGB chromatic dispersion + frosted tint + directional Fresnel rim.
+// Rendering the frosted tint and rim inside the same SDF as the rounded-corner clip
+// guarantees zero mismatched outer corners at every display scale (100%-200%).
 const LIQUID_GLASS_DECL = `
 uniform sampler2D tex;
 uniform vec2 mackali_w_size;
 uniform float mackali_w_radius;
+uniform vec4 mackali_w_tint;
 
 vec4 mackali_liquid_glass(vec2 uv) {
     vec2 half_size = mackali_w_size * 0.5;
     vec2 p = uv * mackali_w_size - half_size;
     vec2 q = abs(p) - (half_size - mackali_w_radius);
     float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - mackali_w_radius;
-    float cov = clamp(0.5 - dist, 0.0, 1.0);
+    float cov = 1.0 - smoothstep(-0.6, 0.6, dist);
+    if (cov <= 0.001)
+        return vec4(0.0);
 
     vec2 sp = vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
     vec2 grad = (q.x > 0.0 && q.y > 0.0)
@@ -44,7 +49,7 @@ vec4 mackali_liquid_glass(vec2 uv) {
         : (q.x > q.y ? vec2(sp.x, 0.0) : vec2(0.0, sp.y));
 
     float depthPx = max(-dist, 0.0);
-    float thickness = 18.0;
+    float thickness = 16.0;
     float inBand = (depthPx > 0.0 && depthPx < thickness) ? 1.0 : 0.0;
     float t = clamp(depthPx / thickness, 0.0, 1.0);
     float sinI = (1.0 - t) * (1.0 - t);
@@ -52,8 +57,8 @@ vec4 mackali_liquid_glass(vec2 uv) {
     float thetaT = asin(clamp(sinI / 1.48, 0.0, 0.99));
     float edgeMag = tan(thetaI - thetaT) * inBand;
 
-    vec2 dispUV = -grad * edgeMag * 24.0 / mackali_w_size;
-    vec2 chromaUV = -grad * (1.0 - t) * inBand * 1.4 / mackali_w_size;
+    vec2 dispUV = -grad * edgeMag * 20.0 / mackali_w_size;
+    vec2 chromaUV = -grad * (1.0 - t) * inBand * 1.2 / mackali_w_size;
     vec2 inset = 0.5 / mackali_w_size;
     vec2 maxUV = vec2(1.0) - inset;
 
@@ -62,12 +67,19 @@ vec4 mackali_liquid_glass(vec2 uv) {
     col.g = texture2D(tex, clamp(uv + dispUV, inset, maxUV)).g;
     col.b = texture2D(tex, clamp(uv + dispUV - chromaUV, inset, maxUV)).b;
 
-    // Directional Fresnel specular rim + subtle inner bevel sheen matching Control Center
-    float rim = 1.0 - smoothstep(0.0, 3.6, depthPx);
+    // Frosted glass tint + subtle vertical top sheen inside the exact SDF
+    if (mackali_w_tint.a > 0.001) {
+        col = mix(col, mackali_w_tint.rgb, mackali_w_tint.a);
+        float topSheen = (1.0 - smoothstep(0.0, 0.45, uv.y)) * 0.09;
+        col = clamp(col + vec3(topSheen), 0.0, 1.0);
+    }
+
+    // Crisp 1.5px directional Fresnel specular rim strictly inside the rounded border
+    float rim = 1.0 - smoothstep(0.0, 2.2, depthPx);
     rim = rim * rim;
     float diag = abs(dot(grad, normalize(vec2(-0.60, -0.80))));
-    float spec = rim * (0.45 + 0.55 * diag) * 0.30;
-    float bevelGlow = (1.0 - smoothstep(0.0, 12.0, depthPx)) * 0.06;
+    float spec = rim * (0.48 + 0.52 * diag) * 0.34;
+    float bevelGlow = (1.0 - smoothstep(0.0, 10.0, depthPx)) * 0.05;
     col = clamp(col + vec3(spec + bevelGlow), 0.0, 1.0);
 
     return vec4(col * cov, cov);
@@ -83,15 +95,24 @@ const LiquidGlassEffect = Shell.GLSLEffect
                 this.add_glsl_snippet(hook, LIQUID_GLASS_DECL, LIQUID_GLASS_CODE, true);
             }
 
-            setShape(w, h, r) {
+            setShape(w, h, r, tint = [0.0, 0.0, 0.0, 0.0]) {
                 this.set_uniform_float(this.get_uniform_location('mackali_w_size'), 2, [w, h]);
                 this.set_uniform_float(
                     this.get_uniform_location('mackali_w_radius'), 1,
                     [Math.min(r, w / 2, h / 2)]);
+                this.set_uniform_float(this.get_uniform_location('mackali_w_tint'), 4, tint);
                 this.queue_repaint();
             }
         })
     : null;
+
+function widgetTintForClass(styleClass) {
+    if (styleClass.includes('mackali-widget-glass'))
+        return [0.11, 0.13, 0.18, 0.28];
+    if (styleClass.includes('mackali-widget-dark'))
+        return [0.08, 0.09, 0.13, 0.42];
+    return [0.0, 0.0, 0.0, 0.0];
+}
 
 function formatHHMM(totalMinutes) {
     const mins = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
@@ -225,6 +246,7 @@ export class GlassWidgetCard {
         this.id = id;
         this.width = width;
         this.height = height;
+        this._styleClass = styleClass;
         this._isLocked = isLocked;
         this._isGravity = isGravity;
         this._onDragStart = onDragStart;
@@ -243,7 +265,7 @@ export class GlassWidgetCard {
             width,
             height,
             reactive: true,
-            clip_to_allocation: true,
+            clip_to_allocation: false,
             layout_manager: new Clutter.BinLayout(),
         });
 
@@ -260,12 +282,13 @@ export class GlassWidgetCard {
         this._setupBlurBackdrop();
         this.actor.add_child(this._blurHost);
 
-        // Foreground surface (glass tint + border + widget content)
+        // Foreground surface (transparent when GLSL shader handles glass tint & rim)
+        const surfaceFallback = this._clipEffect ? '' : ' mackali-widget-fallback';
         this.surface = new St.Widget({
-            style_class: `mackali-widget-surface ${styleClass}`,
+            style_class: `mackali-widget-surface ${styleClass}${surfaceFallback}`,
             width,
             height,
-            clip_to_allocation: true,
+            clip_to_allocation: false,
             layout_manager: new Clutter.BinLayout(),
         });
         this.actor.add_child(this.surface);
@@ -305,7 +328,9 @@ export class GlassWidgetCard {
 
             if (LiquidGlassEffect) {
                 this._clipEffect = new LiquidGlassEffect();
-                this._clipEffect.setShape(this.width, this.height, WIDGET_RADIUS);
+                this._clipEffect.setShape(
+                    this.width, this.height, WIDGET_RADIUS,
+                    widgetTintForClass(this._styleClass));
                 this._blurHost.add_effect(this._clipEffect);
             }
             this.syncBackdrop();
@@ -927,6 +952,16 @@ export class SunWidget extends GlassWidgetCard {
         cr.setSourceRGBA(1, 1, 1, 0.90);
         cr.moveTo(16, h - 16);
         cr.showText(footer);
+
+        // Crisp 1px inner specular rim aligned to the exact same rounded corner path
+        roundedRectPath(cr, 0.5, 0.5, w - 1, h - 1, WIDGET_RADIUS - 0.5);
+        const rimGrad = new cairo.LinearGradient(0, 0, w, h);
+        rimGrad.addColorStopRGBA(0, 1, 1, 1, 0.34);
+        rimGrad.addColorStopRGBA(0.5, 1, 1, 1, 0.14);
+        rimGrad.addColorStopRGBA(1, 1, 1, 1, 0.28);
+        cr.setSource(rimGrad);
+        cr.setLineWidth(1.0);
+        cr.stroke();
 
         cr.restore();
         cr.$dispose();

@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.6] - 2026-12-27
+
+### Fixed
+- **Desktop widget rounded corners under fractional scaling (`shell-extension/.../widgets/cards.js`, `weather.js`, `stylesheet.css`)**:
+  - Moved widget frosted tint (`mackali_w_tint`) and directional Fresnel specular rim inside the single rounded-rect GLSL SDF shader (`cov <= 0.001` discards all pixels outside the corner curve) and stripped the competing CSS `border-radius`/`border`/`box-shadow` from `.mackali-widget-surface` so no second outer corner layer protrudes at 125%–200% display scaling.
+  - Added a matching 1px inner specular rim along the exact Cairo `roundedRectPath` on `SunWidget` and `WeatherBackdrop`.
+- **Pop-up notification font sizes (`scripts/extensions-manager.sh`, `config/shell/mactahoe-overrides.css`)**:
+  - Applied a reversible marked CSS override block directly inside `macos-control-center@keyunge.dev/stylesheet.css` (and updated `mactahoe-overrides.css` for native GNOME banners) so popup and drawer notifications render at crisp, readable sizes (`16px` title, `14px` body, `13px` app header, `12px` timestamp, `18px` app icon) instead of `12px`/`11px`.
+
+### Changed
+- **Automated PR CI on every pull request (`.github/workflows/ci.yml`, `website` `.github/workflows/website.yml`)**:
+  - Enabled unrestricted `pull_request` triggers (`opened`, `synchronize`, `reopened`, `ready_for_review`), `workflow_dispatch`, and PR `concurrency` cancellation on both branches.
+  - Expanded Ubuntu 24.04 CI to test the full Rust workspace (`mackalid` + `mackali-settings`), validate all JSON profiles/manifests and extension CSS scoping, and publish a GitHub Actions PR summary.
+
+---
+
 ## [2.4.5] - 2026-12-27
 
 ### Fixed

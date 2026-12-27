@@ -853,9 +853,68 @@ apply_extension_config() {
     dconf dump "$dpath" > "$backup_file" 2>/dev/null || true
   fi
   dconf load / < "$tpl"
+  if [ "$uuid" = "macos-control-center@keyunge.dev" ]; then
+    apply_cc_notif_css_override
+  fi
   update_state "$uuid" "config_applied" "true"
   [ -n "$dpath" ] && update_state "$uuid" "config_backup_file" "$(jq -n --arg f "$backup_file" '$f')"
   log_success "Applied macKali settings for $uuid ($template)"
+}
+
+# Increase macOS Control Center popup & drawer notification font sizes inside its own
+# extension stylesheet (in GNOME Shell's StTheme, extension stylesheets outrank the user
+# shell theme, so the override must live here to take effect on live banners).
+apply_cc_notif_css_override() {
+  local css="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/macos-control-center@keyunge.dev/stylesheet.css"
+  [ -f "$css" ] || return 0
+  remove_cc_notif_css_override
+  cat >> "$css" << 'EOF'
+
+/* === BEGIN MACKALI NOTIF OVERRIDES === */
+.mac-nc-notif-card .mac-nc-notif-box,
+.mac-nc-banner-card .mac-nc-notif-box {
+    spacing: 4px;
+}
+.mac-nc-notif-card .mac-nc-notif-icon,
+.mac-nc-banner-card .mac-nc-notif-icon {
+    icon-size: 18px;
+    width: 18px;
+    height: 18px;
+}
+.mac-nc-notif-card .mac-nc-notif-app,
+.mac-nc-banner-card .mac-nc-notif-app {
+    font-size: 13px;
+}
+.mac-nc-notif-card .mac-nc-notif-time,
+.mac-nc-banner-card .mac-nc-notif-time {
+    font-size: 12px;
+}
+.mac-nc-notif-card .mac-nc-notif-title,
+.mac-nc-banner-card .mac-nc-notif-title {
+    font-size: 16px;
+}
+.mac-nc-notif-card .mac-nc-notif-body,
+.mac-nc-banner-card .mac-nc-notif-body {
+    font-size: 14px;
+}
+.mac-nc-empty-card .mac-nc-empty-notif {
+    font-size: 14px;
+}
+/* === END MACKALI NOTIF OVERRIDES === */
+EOF
+}
+
+remove_cc_notif_css_override() {
+  local css="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/macos-control-center@keyunge.dev/stylesheet.css"
+  [ -f "$css" ] || return 0
+  grep -q "BEGIN MACKALI NOTIF OVERRIDES" "$css" 2>/dev/null || return 0
+  local tmp
+  tmp="$(mktemp)"
+  awk '
+    /\/\* === BEGIN MACKALI NOTIF OVERRIDES === \*\// { skip = 1; next }
+    /\/\* === END MACKALI NOTIF OVERRIDES === \*\//   { skip = 0; next }
+    !skip { print }
+  ' "$css" > "$tmp" && mv "$tmp" "$css" || rm -f "$tmp"
 }
 
 # Put an extension's settings back the way they were before macKali
@@ -863,6 +922,9 @@ revert_extension_config() {
   local uuid="$1" mf dpath backup_file
   [ -f "$STATE_FILE" ] || return 0
   [ "$(jq -r --arg u "$uuid" '.[$u].config_applied // false' "$STATE_FILE")" = true ] || return 0
+  if [ "$uuid" = "macos-control-center@keyunge.dev" ]; then
+    remove_cc_notif_css_override
+  fi
   mf="$(get_manifest_path "$uuid")"
   dpath="$(jq -r '.dconf_path // empty' "$mf" 2>/dev/null)"
   backup_file="$(jq -r --arg u "$uuid" '.[$u].config_backup_file // empty' "$STATE_FILE")"

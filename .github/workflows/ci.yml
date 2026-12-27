@@ -4,7 +4,12 @@ name: macKali CI
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -48,21 +53,25 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y dconf-cli libglib2.0-bin jq dbus-x11 gsettings-desktop-schemas \
-            libglib2.0-dev pkg-config desktop-file-utils
+            libglib2.0-dev libgtk-4-dev libadwaita-1-dev pkg-config desktop-file-utils
 
-      - name: Build and unit-test the Rust tools (v2)
+      - name: Build and unit-test the Rust workspace (Ubuntu 24.04)
         if: hashFiles('rust/Cargo.toml') != ''
         run: |
-          # mackalid needs only GLib; macKali Settings needs libadwaita 1.6, newer than this runner's
-          cd rust && cargo test --quiet -p mackalid
+          cd rust && cargo test --quiet
 
-      - name: Check GNOME Shell extension JavaScript syntax (v2)
+      - name: Validate JSON profiles & extension manifests
+        run: |
+          jq empty profiles/*.json extensions/manifests/*.json shell-extension/*/metadata.json
+
+      - name: Check GNOME Shell extension JavaScript, schemas & CSS scoping
         if: hashFiles('shell-extension/**/extension.js') != ''
         run: |
           find shell-extension -name '*.js' -print0 | while IFS= read -r -d '' f; do
             node --input-type=module --check < "$f" || { echo "::error file=$f::syntax error"; exit 1; }
           done
           glib-compile-schemas --strict --dry-run shell-extension/*/schemas
+          ! (grep -nE '^\s*[^/*@ \t].*(\{|,)\s*$' shell-extension/*/stylesheet.css | grep -v 'mackali')
 
       - name: Verify shell script permissions & syntax
         run: |
@@ -78,3 +87,13 @@ jobs:
           ./install.sh --help
           ./install.sh --check
           dbus-run-session -- ./install.sh --dry-run --no-update-check
+
+      - name: Write PR/CI summary
+        if: always()
+        run: |
+          {
+            echo "### macKali CI Summary"
+            echo "- **Event:** \`${GITHUB_EVENT_NAME}\`"
+            echo "- **Ref:** \`${GITHUB_REF_NAME}\`"
+            echo "- **Checks:** Rust workspace unit tests (Ubuntu 24.04 + Kali Rolling), JSON/ESM/GSettings/CSS validation, shell syntax, 95 sandbox integration tests, and \`--dry-run\` verification."
+          } >> "$GITHUB_STEP_SUMMARY"

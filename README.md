@@ -7,16 +7,16 @@
 **Your Linux GNOME, with the macOS Tahoe experience.**  
 Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your system tools.
 
-[![Release](https://img.shields.io/badge/RELEASE-v2.4.7-2ea44f?style=for-the-badge&logo=github&logoColor=white)](https://github.com/realmadede/macKali/releases/tag/v2.4.7)
-[![Website](https://img.shields.io/badge/WEBSITE-LIVE-0066eb?style=for-the-badge&logo=cloudflare&logoColor=white)](https://mackali.madede.workers.dev/)
-[![Docs](https://img.shields.io/badge/DOCS-GUIDES-24292f?style=for-the-badge&logo=bookstack&logoColor=white)](#documentation)
+[![Release](https://flat.badgen.net/github/tag/realmadede/macKali?icon=github&color=2ea44f&label=RELEASE&scale=1.3)](https://github.com/realmadede/macKali/releases/latest)
+[![Website](https://flat.badgen.net/badge/WEBSITE/LIVE/0066eb?icon=chrome&scale=1.3)](https://mackali.madede.workers.dev/)
+[![Docs](https://flat.badgen.net/badge/DOCS/GUIDES/24292f?icon=book&scale=1.3)](#documentation)
 
 [![macKali CI](https://github.com/realmadede/macKali/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
-![Linux GNOME](https://img.shields.io/badge/Linux-GNOME_46--51-367bf0?style=flat-square)
-![Stack](https://img.shields.io/badge/built_with-Rust_%C2%B7_GJS_%C2%B7_Bash-e05d44?style=flat-square)
-![Rootless](https://img.shields.io/badge/install-rootless_%C2%B7_reversible-2ea44f?style=flat-square)
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/realmadede/macKali?style=flat-square)](https://github.com/realmadede/macKali/stargazers)
+![Linux GNOME](https://flat.badgen.net/badge/Linux/GNOME%2046-51/367bf0)
+![Stack](https://flat.badgen.net/badge/built%20with/Rust%20%C2%B7%20GJS%20%C2%B7%20Bash/e05d44)
+![Rootless](https://flat.badgen.net/badge/install/rootless%20%C2%B7%20reversible/2ea44f)
+[![License: GPL v3](https://flat.badgen.net/badge/license/GPL-3.0/0066eb)](LICENSE)
+[![GitHub stars](https://flat.badgen.net/github/stars/realmadede/macKali?color=blue&label=stars)](https://github.com/realmadede/macKali/stargazers)
 
 [Install](#install) · [Compatibility](#compatibility--requirements) · [See it](#see-it) · [Shortcuts](#keyboard-shortcuts) · [Dynamic Island](docs/dynamic-island.md) · [Docs](#documentation) · [Website](https://mackali.madede.workers.dev/)
 

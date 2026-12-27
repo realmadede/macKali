@@ -83,34 +83,38 @@ const GALLERY_SHOTS = ALL_SHOTS.slice(1);
 const FEATURES = [
   {
     title: 'Menu bar & Dynamic Island',
-    body: 'Top-left logo menu, focused app name, and a centered Dynamic Island for VPN/tun0, reverse-shell listeners (nc, socat, pwncat, Metasploit), media, downloads, screenshots, timer, system monitor, and memory-only clipboard history. Turn the island off and clipboard history moves to a menu bar icon (Super+Shift+V).',
+    body: 'Full-color GNOME + Apple brand logo (or native Kali, Fedora, and Ubuntu distro logos), focused app menu, and a centered Dynamic Island for VPN/tun0, reverse-shell listeners, live calls & mic, media, CPU/RAM/disk monitor, downloads, screenshots, timer, and memory-only clipboard history (Super+Shift+V).',
   },
   {
-    title: 'MacTahoe look & auto Light/Dark',
-    body: 'Pinned MacTahoe GTK3, GTK4/libadwaita, icons, cursors, and GNOME Shell themes synced automatically by mackalid. WhiteSur stays switchable in Settings. SF Pro and SF Mono download straight from Apple on your machine and are never redistributed.',
+    title: 'Liquid Glass Widgets & Auto Light/Dark',
+    body: 'Curved-bevel Liquid Glass desktop widgets (World Clocks, Weather, Sunset, Analog Clock, Calendar) that automatically dodge desktop icons, paired with MacTahoe GTK3/GTK4/Shell themes synced by mackalid and rootless GNOME User Themes setup on Ubuntu and Fedora.',
   },
   {
     title: 'Circular traffic lights everywhere',
-    body: '14px red, yellow, and green circles with a soft hover glow and no glyphs inside across GTK3 (including GNOME Terminal and maximized windows), GTK4/libadwaita, and Firefox. Flip left or right anytime in Settings.',
+    body: '14px red, yellow, and green circles with a soft hover glow across GTK3 (including GNOME Terminal), GTK4/libadwaita, Firefox (native, Snap, and Flatpak), and Flatpak apps like Extension Manager and Flatseal out of the box.',
   },
   {
-    title: 'GlideDock & Control Center',
-    body: 'Magnifying bottom dock via GlideDock while keeping all pinned Kali apps intact, paired with Control Center pinned to the top-right corner, Notification Center, and Spotlight on Alt+Space.',
+    title: 'GlideDock, Control Center & Animations',
+    body: 'Magnifying GlideDock with Stacks, Control Center & Glass notifications, Spotlight on Alt+Space, Rounded Window Corners, Magic Lamp, Wobbly Windows, and 3D Desktop Cube — all installed and configurable natively from macKali Settings.',
   },
   {
-    title: 'Native macKali Settings app',
-    body: 'Rust + GTK4/libadwaita window to toggle Light/Dark, theme family, GTK4 theming, Liquid Glass, menu bar auto-hide, every island activity, animations, fonts & sounds, opt-in GDM login screen, ⌘ shortcuts, updates, backups, and uninstall.',
+    title: 'Native macKali Settings with Search',
+    body: 'Rust + GTK4/libadwaita Settings app featuring a fast Trie + typo-tolerant search bar (Ctrl+F), native Dock and Control Center controls, one-click Pause/Resume without uninstalling, updates, backups, and self-contained runtime scripts that keep working even if you delete the clone folder.',
   },
   {
-    title: 'Rootless safety & instant rollback',
-    body: 'Installs under ~/.local, ~/.config, and user dconf with an automatic timestamped backup first. --dry-run touches zero files. Opt-in extras (Liquid Glass, GDM login screen, keyd ⌘ shortcuts, Wobbly, Cube) stay off until you choose them.',
+    title: 'Cross-distro, Rootless & Instant Rollback',
+    body: 'Works across Kali, Ubuntu 24.04+, Fedora 41+, Debian, and Arch on GNOME 46–51 with verified x86_64 and ARM64 prebuilt binaries, automatic pre-install snapshots, --dry-run previews, and instant Pause/Resume back to stock GNOME.',
   },
 ];
 
 const FAQS = [
   {
-    q: 'Will this break Kali tools, APT, or GNOME upgrades?',
-    a: 'No. macKali never touches APT repositories, system packages, network settings, or pentest tools. Extensions are checked dynamically against your running GNOME version and never forced if incompatible.',
+    q: 'Can I turn macKali off without uninstalling it?',
+    a: 'Yes. Flip the macKali switch off in macKali Settings → General (or run ./install.sh --pause) to return cleanly to your stock GNOME desktop without deleting any themes, extensions, or customizations. Flip it back on anytime to restore your exact macKali setup.',
+  },
+  {
+    q: 'Will this break system tools, APT/DNF, or GNOME upgrades?',
+    a: 'No. macKali never touches system repositories, system packages, network settings, or pentest tools. Extensions are resolved dynamically for GNOME 46–51 and never forced if incompatible.',
   },
   {
     q: 'What can the Dynamic Island detect, and what are its limits?',
@@ -122,15 +126,15 @@ const FAQS = [
   },
   {
     q: 'Does it need sudo?',
-    a: 'Not by default. Only two opt-in extras ask for elevation once: the MacTahoe GDM login screen (--with gdm) and system-wide ⌘ shortcuts (--with cmd-shortcuts). Both revert cleanly.',
+    a: 'Not by default. Only two opt-in extras ask for elevation once: the MacTahoe GDM login screen (--with gdm) and system-wide ⌘ shortcuts (--with cmd-shortcuts, supporting apt, dnf, and pacman). Both revert cleanly.',
   },
   {
     q: 'How are Apple fonts and UI sounds handled?',
-    a: 'During install, apple-assets-provider.sh fetches SF Pro and SF Mono directly onto your machine and installs macKali’s UI sound theme. If you have a local apple/ folder, place it in ~/.local/share/macKali/apple to import extra fonts, sounds, wallpapers, and icons automatically.',
+    a: 'During install, apple-assets-provider.sh fetches SF Pro and SF Mono directly onto your machine when 7zip is installed and installs macKali’s UI sound theme. If you have your own local apple/ folder, place it in ~/.local/share/macKali/apple to import extra assets automatically.',
   },
   {
     q: 'Does it work on distros other than Kali?',
-    a: 'Yes — Debian, Ubuntu, Fedora, and Arch on GNOME Shell (47–50) work the same way since macKali relies on standard XDG directories, GSettings, and dconf.',
+    a: 'Yes — Ubuntu (24.04 LTS+), Fedora (41+), Debian, and Arch on GNOME Shell 46–51 are first-class targets, with automatic Flatpak/Snap support, rootless User Themes install, and prebuilt x86_64 & ARM64 binaries.',
   },
 ];
 
@@ -382,7 +386,7 @@ export function App() {
             <div className="hero-header">
               <h1>macOS look and feel for Linux GNOME.</h1>
               <p className="hero-lead">
-                Menu bar, Dynamic Island, Control Center, magnifying GlideDock, circular traffic lights, and a native GTK4 Settings app. Rootless by default, backed up before every change, and never touches your Kali tools.
+                Menu bar, Dynamic Island, Liquid Glass widgets, Control Center, magnifying GlideDock, circular traffic lights, and a searchable GTK4 Settings app with one-click Pause/Resume. Built for Linux GNOME 46–51 (Kali, Ubuntu, Fedora, Arch), rootless by default.
               </p>
 
               <Glass variant="regular" className="hero-cmd">
@@ -443,7 +447,7 @@ export function App() {
                   />
                   <div className="stage-overlay-top">
                     <Glass variant="regular" className="stage-pill">
-                      Kali GNOME 50 · {heroMode === 'dark' ? 'Desktop' : 'Dynamic Island'}
+                      Linux GNOME 46–51 · {heroMode === 'dark' ? 'Desktop' : 'Dynamic Island'}
                     </Glass>
                     <SegmentedControl
                       aria-label="Preview desktop appearance"
@@ -470,7 +474,7 @@ export function App() {
                 <h2>What macKali changes</h2>
                 <p>
                   Everything installs in <code>~/.local</code>, <code>~/.config</code>, and user{' '}
-                  <code>dconf</code>. Your pentest tools, APT packages, and pinned dock apps stay untouched.
+                  <code>dconf</code>. Your system packages, tools, and pinned dock apps stay untouched.
                 </p>
               </div>
 
@@ -600,7 +604,7 @@ export function App() {
                     <CopyButton text={RELEASE_CMD} id="release tarball" />
                   </div>
                   <p className="note">
-                    Release archives bundle prebuilt <code>x86_64</code> binaries for{' '}
+                    Release archives bundle prebuilt <code>x86_64</code> and <code>arm64</code> binaries for{' '}
                     <code>mackalid</code> and <code>mackali-settings</code> — no Rust toolchain needed.
                   </p>
                 </div>
@@ -623,8 +627,8 @@ export function App() {
               <div className="quick-grid">
                 {[
                   { label: 'Preview without changing anything', cmd: './install.sh --dry-run' },
+                  { label: 'Turn off / on without uninstalling', cmd: './install.sh --pause' },
                   { label: 'Scoped uninstall', cmd: './scripts/uninstall.sh' },
-                  { label: 'Restore backup snapshot', cmd: './scripts/restore.sh' },
                 ].map((item) => (
                   <div key={item.cmd} className="quick-card">
                     <span className="quick-label">{item.label}</span>
@@ -737,8 +741,9 @@ export function App() {
           <div className="sheet-cmds">
             {[
               { label: '1. Dry-run (touches zero files)', cmd: './install.sh --dry-run' },
-              { label: '2. Restore pre-install snapshot', cmd: './scripts/restore.sh' },
-              { label: '3. Full scoped uninstall', cmd: './scripts/uninstall.sh' },
+              { label: '2. Pause / resume without uninstalling', cmd: './install.sh --pause && ./install.sh --resume' },
+              { label: '3. Restore pre-install snapshot', cmd: './scripts/restore.sh' },
+              { label: '4. Full scoped uninstall', cmd: './scripts/uninstall.sh' },
             ].map((row) => (
               <div key={row.cmd} className="quick-card">
                 <span className="quick-label">{row.label}</span>

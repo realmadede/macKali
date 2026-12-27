@@ -157,6 +157,10 @@ for tool in mackalid mackali-settings; do
     mkdir -p "$STAGE_DIR/bin"
     cp -p "$REPO_ROOT/rust/target/release/$tool" "$STAGE_DIR/bin/$tool"
   fi
+  if [ -x "$REPO_ROOT/rust/target/aarch64-release/$tool" ]; then
+    mkdir -p "$STAGE_DIR/bin/aarch64"
+    cp -p "$REPO_ROOT/rust/target/aarch64-release/$tool" "$STAGE_DIR/bin/aarch64/$tool"
+  fi
 done
 
 # Themes (Wallpapers, Cursors, GTK, Icons, Shell, Qt, Sounds)

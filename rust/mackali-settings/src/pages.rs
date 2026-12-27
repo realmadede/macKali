@@ -1732,7 +1732,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
             .application_name("macKali")
             .application_icon("mackali-logo-symbolic")
             .version(env!("CARGO_PKG_VERSION"))
-            .comments("macOS look and feel for Kali Linux GNOME")
+            .comments("macOS look and feel for Linux GNOME")
             .website("https://github.com/realmadede/macKali")
             .issue_url("https://github.com/realmadede/macKali/issues")
             .license_type(gtk::License::Gpl30)

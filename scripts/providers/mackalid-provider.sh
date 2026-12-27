@@ -80,11 +80,15 @@ manifest_remove() {
   fi
 }
 
-# Fetch prebuilt x86_64 binaries from the matching GitHub Release tarball (verified via SHA256SUMS).
+# Fetch prebuilt x86_64 or aarch64 binaries from the matching GitHub Release tarball (verified via SHA256SUMS).
 fetch_release_binaries() {
   local arch ver tag base_url archive_name tmp
   arch="${MACKALI_ARCH:-$(uname -m)}"
-  [ "$arch" = "x86_64" ] || return 1
+  case "$arch" in
+    x86_64|aarch64|arm64) ;;
+    *) return 1 ;;
+  esac
+  [ "$arch" = "arm64" ] && arch="aarch64"
   [ "${MACKALI_NO_RELEASE_FETCH:-0}" = "1" ] && return 1
   has_cmd curl && has_cmd tar && has_cmd sha256sum || return 1
 
@@ -121,7 +125,11 @@ fetch_release_binaries() {
   fi
   rm -f "$tmp/${archive_name}" "$tmp/SHA256SUMS"
   RELEASE_TMP_DIR="$tmp"
-  RELEASE_BIN_CACHE="$tmp/out/bin"
+  if [ "$arch" = "aarch64" ]; then
+    RELEASE_BIN_CACHE="$tmp/out/bin/aarch64"
+  else
+    RELEASE_BIN_CACHE="$tmp/out/bin"
+  fi
   [ -d "$RELEASE_BIN_CACHE" ]
 }
 
@@ -136,8 +144,12 @@ find_binary() {
     return 1
   fi
   local arch="${MACKALI_ARCH:-$(uname -m)}"
+  [ "$arch" = "arm64" ] && arch="aarch64"
   if [ "$arch" = "x86_64" ] && [ -x "$REPO_ROOT/bin/$name" ]; then
     FOUND_BINARY="$REPO_ROOT/bin/$name"
+    return 0
+  elif [ "$arch" = "aarch64" ] && [ -x "$REPO_ROOT/bin/aarch64/$name" ]; then
+    FOUND_BINARY="$REPO_ROOT/bin/aarch64/$name"
     return 0
   fi
   if [ -n "$RELEASE_BIN_CACHE" ] && [ -x "$RELEASE_BIN_CACHE/$name" ]; then

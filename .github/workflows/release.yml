@@ -52,9 +52,40 @@ jobs:
             rust/target/release/mackali-settings
           retention-days: 1
 
+  build-rust-arm64:
+    name: Build arm64 Rust Tools (mackalid & mackali-settings)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install GTK4 & libadwaita build dependencies (Ubuntu 24.04 LTS arm64 baseline)
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev ca-certificates
+          rustc --version
+          cargo --version
+
+      - name: Test and build arm64 release binaries
+        run: |
+          cd rust
+          cargo test --quiet
+          cargo build --release -p mackalid -p mackali-settings
+          ls -lh target/release/mackalid target/release/mackali-settings
+
+      - name: Upload built arm64 Rust binaries
+        uses: actions/upload-artifact@v6
+        with:
+          name: mackali-rust-aarch64
+          path: |
+            rust/target/release/mackalid
+            rust/target/release/mackali-settings
+          retention-days: 1
+
   build-verify-release:
     name: Build, Verify & Package Release
-    needs: build-rust
+    needs: [build-rust, build-rust-arm64]
     runs-on: ubuntu-latest
     env:
       RELEASE_VERSION: ""
@@ -84,8 +115,16 @@ jobs:
           name: mackali-rust-x86_64
           path: rust/target/release
 
+      - name: Download built arm64 Rust binaries
+        uses: actions/download-artifact@v7
+        with:
+          name: mackali-rust-aarch64
+          path: rust/target/aarch64-release
+
       - name: Restore executable permissions on Rust binaries
-        run: chmod +x rust/target/release/mackalid rust/target/release/mackali-settings
+        run: |
+          chmod +x rust/target/release/mackalid rust/target/release/mackali-settings
+          chmod +x rust/target/aarch64-release/mackalid rust/target/aarch64-release/mackali-settings
 
       - name: Build and unit-test mackalid on test runner (warms offline crate cache)
         if: hashFiles('rust/Cargo.toml') != ''

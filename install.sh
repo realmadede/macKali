@@ -33,7 +33,7 @@ case "$1" in
   --reset-defaults|--purge|--restore-backup)
     exec "$SCRIPT_DIR/scripts/uninstall.sh" "$@"
     ;;
-  --all)
+  --all|--full)
     shift
     exec "$SCRIPT_DIR/scripts/install.sh" "$@"
     ;;

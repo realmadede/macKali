@@ -27,7 +27,14 @@ pub fn settings(uuid: &str, schema_id: &str) -> Option<gio::Settings> {
     for dir in extension_dirs(uuid) {
         let schemas = dir.join("schemas");
         if !schemas.join("gschemas.compiled").is_file() {
-            continue;
+            if schemas.is_dir() {
+                if let Some(compiler) = glib::find_program_in_path("glib-compile-schemas") {
+                    let _ = std::process::Command::new(compiler).arg(&schemas).status();
+                }
+            }
+            if !schemas.join("gschemas.compiled").is_file() {
+                continue;
+            }
         }
         if let Ok(source) = gio::SettingsSchemaSource::from_directory(&schemas, default.as_ref(), false) {
             if let Some(schema) = source.lookup(schema_id, false) {

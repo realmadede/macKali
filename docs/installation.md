@@ -66,7 +66,7 @@ Every installer workflow supports read-only inspection and simulation that modif
 Standalone release archives include prebuilt `x86_64` binaries for `mackalid` and `mackali-settings` (no Rust toolchain needed):
 
 ```bash
-VERSION="2.3.9"
+VERSION="2.4.0"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 
@@ -133,11 +133,11 @@ After installation finishes, **log out and log back in once** so GNOME Shell loa
 
 Once `~/.local/share/macKali/apple` is in place, run the normal installer:
 ```bash
-./install.sh --full --yes
+./install.sh --all --yes
 ```
 This automatically imports SF fonts, macOS sounds, and Tahoe day/night wallpapers, builds the `macKali-Dark` / `macKali-Light` Apple app icon overlay, registers the wallpapers in GNOME & macKali Settings, and applies the full MacTahoe preset.
 
-*(If you prefer to keep the folder somewhere else, prefix the command with `MACKALI_APPLE_ASSETS="<YOUR_APPLE_FOLDER>" ./install.sh --full --yes` or place it at `local-assets/apple/` inside the repo.)*
+*(If you prefer to keep the folder somewhere else, prefix the command with `MACKALI_APPLE_ASSETS="<YOUR_APPLE_FOLDER>" ./install.sh --all --yes` or place it at `local-assets/apple/` inside the repo.)*
 
 ### Applying your local `apple/` folder to an existing macKali install
 

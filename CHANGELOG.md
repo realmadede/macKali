@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.0] - 2026-12-27
+
+### Added
+- **True-color GNOME + Apple terminal installer banner (`scripts/install.sh`)**:
+  - Replaced the broken `MacB` ASCII banner with a 24-bit true-color Unicode half-block render generated directly from `assets/logo.svg`, and silenced the Kali-only emblem warning in `scripts/providers/logo-provider.sh` on Ubuntu/Fedora.
+- **Full user-extension default profile (`profiles/default.json`)**:
+  - Enabled `wobbly` (`compiz-windows-effect`) and `cube` (`desktop-cube`) by default so every user-level animation and feature toggle in `macKali Settings` works immediately out of the box.
+- **Shipped compiled `mackali-shell` GSettings schema (`schemas/gschemas.compiled`, `rust/mackali-settings/`)**:
+  - Tracked and shipped `gschemas.compiled` inside `shell-extension/mackali-shell@realmadede.github.io/schemas/` so `mackali-shell` works even on minimal distros missing `glib-compile-schemas`.
+  - Updated `macKali Settings` (`ext.rs`, `pages.rs`) to auto-compile schemas on demand if missing and clearly distinguish `"Schema not compiled"` from `"Not installed"`.
+
+### Fixed
+- **Root installer `--full` flag (`install.sh`, `scripts/install.sh`, docs)**:
+  - Fixed `./install.sh --full` falling through to the legacy cursor installer; `--full` and `--all` now both invoke `scripts/install.sh` cleanly, and documentation uses `./install.sh --all --yes`.
+
+---
+
 ## [2.3.9] - 2026-12-27
 
 ### Fixed

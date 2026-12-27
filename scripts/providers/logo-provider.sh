@@ -48,7 +48,7 @@ case "$ACTION" in
     ;;
   install)
     if [ ! -f "$SOURCE_SVG" ]; then
-      log_warn "Kali emblem not found at $SOURCE_SVG; the menu bar uses a generic logo."
+      log_info "Using bundled macKali brand logo for the menu bar."
       exit 0
     fi
     if [ "$DRY_RUN" = true ]; then

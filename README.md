@@ -7,7 +7,7 @@
 **Your Linux GNOME, with the macOS Tahoe experience.**  
 Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your system tools.
 
-[![Release](https://img.shields.io/badge/RELEASE-v2.3.9-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.3.9)
+[![Release](https://img.shields.io/badge/RELEASE-v2.4.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.4.0)
 [![Build](https://img.shields.io/github/actions/workflow/status/realmadede/macKali/ci.yml?style=for-the-badge&label=CI)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/WEBSITE-LIVE-0066eb?style=for-the-badge&logo=cloudflare&logoColor=white)](https://mackali.madede.workers.dev/)
 
@@ -140,10 +140,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (includes prebuilt `x86_64` Rust binaries—no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.9/macKali-v2.3.9.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.9/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.0/macKali-v2.4.0.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.0/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.3.9.tar.gz && cd macKali-v2.3.9
+tar -xzf macKali-v2.4.0.tar.gz && cd macKali-v2.4.0
 ./install.sh --interactive
 ```
 
@@ -228,7 +228,7 @@ If you already have your own local `apple/` folder (`fonts/`, `icons/`, `sounds/
 ```bash
 mkdir -p ~/.local/share/macKali
 mv "<YOUR_APPLE_FOLDER>" ~/.local/share/macKali/apple
-./install.sh --full --yes
+./install.sh --all --yes
 ```
 
 Already installed macKali? Import and apply your local folder in 4 steps:

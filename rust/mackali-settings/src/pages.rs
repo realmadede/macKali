@@ -505,7 +505,10 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
             s.bind("desktop-app-name", &name, "text").build();
             bar.add(&name);
         }
-        None => bar.add(&info_row("macKali Shell", "Not installed")),
+        None => {
+            let status = if ext::installed(SHELL_UUID) { "Schema not compiled" } else { "Not installed" };
+            bar.add(&info_row("macKali Shell", status));
+        }
     }
 
     let cc = group("Control Center");
@@ -520,7 +523,8 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
 fn island(mackali: Option<&gio::Settings>) -> Page {
     let Some(s) = mackali else {
         let g = group("Dynamic Island");
-        g.add(&info_row("macKali Shell", "Not installed"));
+        let status = if ext::installed(SHELL_UUID) { "Schema not compiled" } else { "Not installed" };
+        g.add(&info_row("macKali Shell", status));
         return page("Dynamic Island", "media-record-symbolic", &[g]);
     };
 
@@ -630,7 +634,8 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
 fn widgets(mackali: Option<&gio::Settings>) -> Page {
     let Some(s) = mackali else {
         let g = group("Desktop Widgets");
-        g.add(&info_row("macKali Shell", "Not installed"));
+        let status = if ext::installed(SHELL_UUID) { "Schema not compiled" } else { "Not installed" };
+        g.add(&info_row("macKali Shell", status));
         return page("Widgets", "view-grid-symbolic", &[g]);
     };
 

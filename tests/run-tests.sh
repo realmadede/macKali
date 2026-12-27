@@ -837,12 +837,14 @@ test_v2_profile_selection() {
   out="$(HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --dry-run 2>&1)" || return 1
   echo "$out" | grep -q "\[x\] dock:" || return 1
   echo "$out" | grep -q "\[ \] liquid-glass:" || return 1
-  echo "$out" | grep -q "\[ \] cube:" || return 1
+  echo "$out" | grep -q "\[x\] cube:" || return 1
+  echo "$out" | grep -q "\[x\] wobbly:" || return 1
   echo "$out" | grep -q "Installing GlideDock" || return 1
-  echo "$out" | grep -q "Installing Desktop Cube" && return 1
-  out="$(HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --with liquid-glass --without dock --dry-run 2>&1)" || return 1
+  echo "$out" | grep -q "Installing Desktop Cube" || return 1
+  out="$(HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --with liquid-glass --without dock --without cube --dry-run 2>&1)" || return 1
   echo "$out" | grep -q "\[x\] liquid-glass:" || return 1
   echo "$out" | grep -q "Installing GlideDock" && return 1
+  echo "$out" | grep -q "Installing Desktop Cube" && return 1
   echo "$out" | grep -q "Would apply option liquid-glass" || return 1
   # Unknown components are rejected by both the manager and the installer
   HOME="$home" PATH="$V2_BIN:$PATH" "$REPO_ROOT/scripts/extensions-manager.sh" --profile default --with nope --dry-run >/dev/null 2>&1 && return 1

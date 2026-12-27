@@ -33,6 +33,14 @@ case "$1" in
   --reset-defaults|--purge|--restore-backup)
     exec "$SCRIPT_DIR/scripts/uninstall.sh" "$@"
     ;;
+  --pause|--off)
+    shift
+    exec "$SCRIPT_DIR/scripts/toggle.sh" --off "$@"
+    ;;
+  --resume|--on)
+    shift
+    exec "$SCRIPT_DIR/scripts/toggle.sh" --on "$@"
+    ;;
   --all|--full)
     shift
     exec "$SCRIPT_DIR/scripts/install.sh" "$@"
@@ -58,6 +66,8 @@ case "$1" in
     echo "  $0 --no-update-check     Skip online release update check"
     echo "  $0 --backup              Create desktop backup before installing (default)"
     echo "  $0 --no-backup           Skip automatic desktop backup before installing"
+    echo "  $0 --pause               Turn macKali off temporarily without uninstalling"
+    echo "  $0 --resume              Turn macKali back on and restore saved setup"
     echo "  $0 --uninstall           Uninstall macKali and restore desktop settings"
     echo "  $0 --dry-run             Simulate installation without making changes"
     echo ""

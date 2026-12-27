@@ -136,7 +136,12 @@ fn install_css() {
 
 fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
     install_css();
-    let pages = pages::all();
+    let paused_banner = adw::Banner::builder()
+        .title("macKali is turned off")
+        .button_label("Turn On")
+        .revealed(desktop::mackali_is_paused())
+        .build();
+    let pages = pages::all(&paused_banner);
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
     let sidebar = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
 
@@ -165,6 +170,7 @@ fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
 
     let content_view = adw::ToolbarView::new();
     content_view.add_top_bar(&adw::HeaderBar::new());
+    content_view.add_top_bar(&paused_banner);
     content_view.set_content(Some(&stack));
     let content_page = adw::NavigationPage::new(&content_view, pages[0].title);
 

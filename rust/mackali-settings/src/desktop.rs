@@ -675,6 +675,10 @@ pub fn apt_available() -> bool {
     glib::find_program_in_path("apt-get").is_some()
 }
 
+pub fn mackali_is_paused() -> bool {
+    glib::user_config_dir().join("macKali/paused").is_file()
+}
+
 pub fn pkg_manager_available() -> bool {
     apt_available()
         || glib::find_program_in_path("dnf").is_some()

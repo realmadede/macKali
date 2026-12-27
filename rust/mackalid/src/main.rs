@@ -182,6 +182,12 @@ impl Helper {
     }
 
     fn apply(&self) {
+        if is_paused() {
+            if self.dry_run {
+                println!("macKali is paused; skipping theme sync");
+            }
+            return;
+        }
         let variant = self.variant();
         self.switch_css(variant);
         self.switch_settings_ini(variant);
@@ -195,6 +201,14 @@ impl Helper {
             gio::Settings::sync();
         }
     }
+}
+
+fn paused_flag_path() -> PathBuf {
+    glib::user_config_dir().join("macKali").join("paused")
+}
+
+fn is_paused() -> bool {
+    paused_flag_path().is_file()
 }
 
 fn gtk3_css_path() -> PathBuf {

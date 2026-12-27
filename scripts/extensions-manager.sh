@@ -638,10 +638,10 @@ install_from_ego() {
   local uuid="$1" ego_tag="$2" ego_ver="$3" user_ext_dir="$4"
   local dl_url="https://extensions.gnome.org/download-extension/${uuid}.shell-extension.zip?version_tag=${ego_tag}"
 
-  # On GNOME 46-49 (e.g. Fedora 41-43, Ubuntu 24.04-25.10), resolve the official EGO build
+  # On GNOME 46-49 and 51+ (e.g. Fedora, Ubuntu), resolve the official EGO build
   # matching the installed GNOME Shell major version instead of forcing the GNOME 50 tag.
   if [ "$DRY_RUN" != true ] && [ -n "${GNOME_MAJOR_VERSION:-}" ] && \
-     [[ "$GNOME_MAJOR_VERSION" =~ ^[0-9]+$ ]] && [ "$GNOME_MAJOR_VERSION" -lt 50 ] && \
+     [[ "$GNOME_MAJOR_VERSION" =~ ^[0-9]+$ ]] && [ "$GNOME_MAJOR_VERSION" -ne 50 ] && \
      [ "$GNOME_MAJOR_VERSION" -ge 45 ] && has_cmd curl && has_cmd jq; then
     local info_json dyn_path dyn_ver
     info_json="$(curl -fsSL --connect-timeout 10 --max-time 20 \

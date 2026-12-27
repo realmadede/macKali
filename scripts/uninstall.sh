@@ -341,6 +341,9 @@ elif [ "$SCOPED_REVERT" = true ]; then
   log_success "Scoped macKali settings reversed while preserving unrelated user configurations."
 fi
 
+# Clear any paused-toggle state so a future install starts active
+rm -rf "$HOME/.config/macKali/paused" "$HOME/.config/macKali/paused-state"
+
 # 4. Purge backup cache if requested
 if [ "$PURGE_ALL" = true ]; then
   BACKUP_DIR="$HOME/.config/macKali"

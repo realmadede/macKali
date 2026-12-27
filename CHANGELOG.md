@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.1] - 2026-12-27
+
+### Added
+- **Pause / Resume macKali without uninstalling (`scripts/toggle.sh`, `install.sh --pause/--resume`, `mackalid`, `macKali Settings`)**:
+  - Turn macKali off temporarily from **macKali Settings → General** (or `./install.sh --pause`) to return to stock GNOME without deleting any themes, extensions, wallpapers, or settings — and flip it right back on with every customization preserved.
+  - Added a live **`macKali is turned off`** banner with a one-click **`Turn On`** button in `macKali Settings` and a pause guard in `mackalid` so theme sync stays quiet across reboots while paused.
+- **Clean Settings result dialogs with collapsible `Details` (`rust/mackali-settings/src/pages.rs`)**:
+  - Replaced raw script stdout dumps across Check for updates, Update, Backup, Restore, Uninstall, Terminal Profile, Keyboard `⌘` shortcuts, and Login Screen with clean 1-sentence summaries and an expandable monospace `Details` view.
+
+### Fixed
+- **GNOME 51 support for `mackali-shell` & EGO extensions (`metadata.json`, `extensions/manifests/mackali-shell.json`, `scripts/extensions-manager.sh`)**:
+  - Added GNOME `51` to `mackali-shell`'s `shell-version` and `supported_gnome_versions` so GNOME 51 systems install and load `macKali Shell` alongside all other extensions.
+  - Extended dynamic `extensions.gnome.org` version resolution in `install_from_ego()` to GNOME `51+` (`-ne 50`) in addition to GNOME `46`–`49`.
+
+---
+
 ## [2.4.0] - 2026-12-27
 
 ### Added

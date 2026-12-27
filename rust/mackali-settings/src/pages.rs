@@ -13,7 +13,7 @@ pub struct Page {
     pub widget: adw::PreferencesPage,
 }
 
-pub fn all() -> Vec<Page> {
+pub fn all(paused_banner: &adw::Banner) -> Vec<Page> {
     let shell = ext::shell_settings();
     let mackali = ext::settings(SHELL_UUID, "org.gnome.shell.extensions.mackali-shell");
     vec![
@@ -26,7 +26,7 @@ pub fn all() -> Vec<Page> {
         fonts_and_sounds(),
         keyboard(),
         login_screen(),
-        general(),
+        general(paused_banner),
     ]
 }
 
@@ -71,11 +71,38 @@ fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
         .build()
 }
 
-fn show_message(anchor: &impl IsA<gtk::Widget>, heading: &str, body: &str) {
+fn show_result(anchor: &impl IsA<gtk::Widget>, heading: &str, summary: &str, details: &str) {
     if anchor.root().is_none() {
         return;
     }
-    let dialog = adw::AlertDialog::builder().heading(heading).body(body).build();
+    let dialog = adw::AlertDialog::builder().heading(heading).body(summary).build();
+    let trimmed = details.trim();
+    if !trimmed.is_empty() {
+        let view = gtk::TextView::builder()
+            .editable(false)
+            .cursor_visible(false)
+            .monospace(true)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .top_margin(8)
+            .bottom_margin(8)
+            .left_margin(8)
+            .right_margin(8)
+            .build();
+        view.buffer().set_text(trimmed);
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&view)
+            .min_content_height(140)
+            .max_content_height(260)
+            .min_content_width(360)
+            .has_frame(true)
+            .build();
+        let expander = gtk::Expander::builder()
+            .label("Details")
+            .child(&scroll)
+            .expanded(false)
+            .build();
+        dialog.set_extra_child(Some(&expander));
+    }
     dialog.add_response("ok", "OK");
     dialog.set_default_response(Some("ok"));
     dialog.set_close_response("ok");
@@ -281,7 +308,12 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                 row_c.set_sensitive(true);
                 busy_c.set(false);
                 if !res.success {
-                    show_message(&row_c, "Terminal Profile Failed", &res.text);
+                    show_result(
+                        &row_c,
+                        "Terminal Profile Failed",
+                        "Could not update the GNOME Terminal profile.",
+                        &res.text,
+                    );
                 }
             });
         });
@@ -1173,7 +1205,12 @@ fn keyboard() -> Page {
                     row_c.set_sensitive(true);
                     busy_c.set(false);
                     if !res.success {
-                        show_message(&row_c, "⌘ Shortcuts Change Failed", &res.text);
+                        show_result(
+                            &row_c,
+                            "⌘ Shortcuts Change Failed",
+                            "Could not update macKali ⌘ shortcuts.",
+                            &res.text,
+                        );
                     }
                 },
             );
@@ -1317,9 +1354,14 @@ fn login_screen() -> Page {
                         update_gdm_sync_row(&sync_row_d, &sync_btn_d, now_on, can_run);
                         busy_c.set(false);
                         if !res.success {
-                            show_message(
+                            show_result(
                                 &row_c,
                                 if want_on { "Login Screen Not Installed" } else { "Restore Failed" },
+                                if want_on {
+                                    "Could not apply the macKali login screen."
+                                } else {
+                                    "Could not restore the original login screen."
+                                },
                                 &res.text,
                             );
                         }
@@ -1353,7 +1395,12 @@ fn login_screen() -> Page {
                     update_gdm_sync_row(&sync_row_d, &btn_c, now_on, can_run);
                     busy_c.set(false);
                     if !res.success {
-                        show_message(&btn_c, "Sync Failed", &res.text);
+                        show_result(
+                            &btn_c,
+                            "Sync Failed",
+                            "Could not sync the login screen wallpaper.",
+                            &res.text,
+                        );
                     }
                 },
             );
@@ -1367,8 +1414,65 @@ fn login_screen() -> Page {
 
 // ---------------------------------------------------------------------------- General & About
 
-fn general() -> Page {
+fn general(paused_banner: &adw::Banner) -> Page {
     let status_group = group("macKali");
+
+    let active_toggle = adw::SwitchRow::builder()
+        .title("macKali")
+        .subtitle("Turn off to use stock GNOME without uninstalling")
+        .active(!desktop::mackali_is_paused())
+        .build();
+    if let Some(toggle_script) = desktop::find_script("scripts/toggle.sh") {
+        let busy = std::rc::Rc::new(std::cell::Cell::new(false));
+        {
+            let script = toggle_script.clone();
+            let banner_c = paused_banner.clone();
+            let busy_c = busy.clone();
+            active_toggle.connect_active_notify(move |row| {
+                if busy_c.get() {
+                    return;
+                }
+                let want_on = row.is_active();
+                let currently_on = !desktop::mackali_is_paused();
+                if want_on == currently_on {
+                    return;
+                }
+                busy_c.set(true);
+                row.set_sensitive(false);
+                banner_c.set_sensitive(false);
+                let flag = if want_on { "--on" } else { "--off" };
+                let row_c = row.clone();
+                let banner_d = banner_c.clone();
+                let busy_d = busy_c.clone();
+                desktop::run_script_async(script.clone(), vec![flag.to_string()], vec![], move |res| {
+                    let now_paused = desktop::mackali_is_paused();
+                    row_c.set_active(!now_paused);
+                    row_c.set_sensitive(true);
+                    banner_d.set_revealed(now_paused);
+                    banner_d.set_sensitive(true);
+                    busy_d.set(false);
+                    if !res.success {
+                        show_result(
+                            &row_c,
+                            if want_on { "Could Not Turn On macKali" } else { "Could Not Turn Off macKali" },
+                            "Failed to switch macKali state.",
+                            &res.text,
+                        );
+                    }
+                });
+            });
+        }
+        {
+            let toggle_c = active_toggle.clone();
+            paused_banner.connect_button_clicked(move |_| {
+                toggle_c.set_active(true);
+            });
+        }
+    } else {
+        active_toggle.set_sensitive(false);
+    }
+    status_group.add(&active_toggle);
+
     status_group.add(&info_row("Version", env!("CARGO_PKG_VERSION")));
     let mackalid = if glib_home_bin("mackalid").is_file() {
         "Installed"
@@ -1425,10 +1529,16 @@ fn general() -> Page {
             let self_upd_d = self_upd_c.clone();
             desktop::run_script_async(script.clone(), vec!["--check-update".to_string()], vec![], move |res| {
                 btn.set_sensitive(true);
-                if let Some(latest) = desktop::pending_update_version() {
+                let summary = if let Some(latest) = desktop::pending_update_version() {
                     self_upd_d.set_subtitle(&format!("{latest} available — click Update to install"));
-                }
-                show_message(&btn, "Update Check", &res.text);
+                    format!("macKali {latest} is available. Click Update to install.")
+                } else if res.success {
+                    self_upd_d.set_subtitle("Up to date");
+                    "macKali is up to date.".to_string()
+                } else {
+                    "Could not check for updates. Check your internet connection.".to_string()
+                };
+                show_result(&btn, "Update Check", &summary, &res.text);
             });
         });
     } else {
@@ -1460,9 +1570,14 @@ fn general() -> Page {
                     desktop::clear_pending_update_version();
                     self_upd_d.set_subtitle("Up to date");
                 }
-                show_message(
+                show_result(
                     &btn,
                     if res.success { "Update Complete" } else { "Update Failed" },
+                    if res.success {
+                        "macKali has been updated. Log out and back in if extensions changed."
+                    } else {
+                        "Could not complete the update."
+                    },
                     &res.text,
                 );
             });
@@ -1481,9 +1596,14 @@ fn general() -> Page {
             let btn = btn.clone();
             desktop::run_script_async(script.clone(), vec![], vec![], move |res| {
                 btn.set_sensitive(true);
-                show_message(
+                show_result(
                     &btn,
                     if res.success { "Backup Created" } else { "Backup Failed" },
+                    if res.success {
+                        "Your desktop settings have been backed up."
+                    } else {
+                        "Could not create a desktop backup."
+                    },
                     &res.text,
                 );
             });
@@ -1515,9 +1635,14 @@ fn general() -> Page {
                     let btn_d = btn_c.clone();
                     desktop::run_script_async(script.clone(), vec![], vec![], move |res| {
                         btn_d.set_sensitive(true);
-                        show_message(
+                        show_result(
                             &btn_d,
                             if res.success { "Backup Restored" } else { "Restore Failed" },
+                            if res.success {
+                                "Your desktop settings have been restored from the latest backup."
+                            } else {
+                                "Could not restore the latest backup."
+                            },
                             &res.text,
                         );
                     });
@@ -1541,7 +1666,7 @@ fn general() -> Page {
         uninstall_btn.connect_clicked(move |btn| {
             let dialog = adw::AlertDialog::builder()
                 .heading("Uninstall macKali?")
-                .body("macKali themes, extensions, Dynamic Island and mackalid will be removed, and Kali's original desktop settings will be restored. Your personal files and security tools are never touched.")
+                .body("macKali themes, extensions, Dynamic Island and mackalid will be removed, and your original desktop settings will be restored. Your personal files are never touched.")
                 .build();
             dialog.add_response("cancel", "Cancel");
             dialog.add_response("uninstall", "Uninstall macKali");
@@ -1560,9 +1685,14 @@ fn general() -> Page {
                         vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
                         move |res| {
                             btn_d.set_sensitive(true);
-                            show_message(
+                            show_result(
                                 &btn_d,
                                 if res.success { "macKali Uninstalled" } else { "Uninstall Finished with Warnings" },
+                                if res.success {
+                                    "macKali has been removed and your desktop settings were restored."
+                                } else {
+                                    "Uninstall finished with warnings."
+                                },
                                 &res.text,
                             );
                         },

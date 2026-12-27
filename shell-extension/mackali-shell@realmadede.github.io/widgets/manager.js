@@ -88,7 +88,8 @@ export class DesktopWidgets {
         ];
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
-            if (this._settings.get_string('widgets-monitor') === 'all') {
+            const nextPrimary = Main.layoutManager.primaryIndex ?? 0;
+            if (this._settings.get_string('widgets-monitor') === 'all' || nextPrimary !== this._primaryIdx) {
                 this._rebuild();
                 this._scheduleWallpaperRefresh();
                 return;
@@ -267,20 +268,40 @@ export class DesktopWidgets {
 
     _setupDingWatcher() {
         try {
-            const src = Gio.SettingsSchemaSource.get_default();
-            if (src) {
-                for (const id of DING_SCHEMAS) {
-                    const schema = src.lookup(id, true);
-                    if (schema) {
-                        this._dingSettings = new Gio.Settings({settings_schema: schema});
-                        for (const key of ['start-corner', 'icon-size', 'show-home', 'show-trash']) {
-                            if (schema.has_key(key)) {
-                                this._dingSigIds.push(this._dingSettings.connect(`changed::${key}`, () => {
-                                    this._scheduleDesktopIconRefresh(true);
-                                }));
-                            }
-                        }
+            const defaultSrc = Gio.SettingsSchemaSource.get_default();
+            let foundSchema = null;
+            for (const id of DING_SCHEMAS) {
+                if (defaultSrc) {
+                    foundSchema = defaultSrc.lookup(id, true);
+                    if (foundSchema)
                         break;
+                }
+            }
+            // Fallback for EGO-installed DING / gtk4-ding whose schema lives inside the extension dir
+            if (!foundSchema && Main.extensionManager?.lookup) {
+                for (const uuid of DING_UUIDS) {
+                    const ext = Main.extensionManager.lookup(uuid);
+                    const schemasDir = ext?.dir?.get_child('schemas');
+                    if (schemasDir?.query_exists(null)) {
+                        const extSrc = Gio.SettingsSchemaSource.new_from_directory(
+                            schemasDir.get_path(), defaultSrc, false);
+                        for (const id of DING_SCHEMAS) {
+                            foundSchema = extSrc.lookup(id, false);
+                            if (foundSchema)
+                                break;
+                        }
+                        if (foundSchema)
+                            break;
+                    }
+                }
+            }
+            if (foundSchema) {
+                this._dingSettings = new Gio.Settings({settings_schema: foundSchema});
+                for (const key of ['start-corner', 'icon-size', 'show-home', 'show-trash']) {
+                    if (foundSchema.has_key(key)) {
+                        this._dingSigIds.push(this._dingSettings.connect(`changed::${key}`, () => {
+                            this._scheduleDesktopIconRefresh(true);
+                        }));
                     }
                 }
             }
@@ -433,6 +454,9 @@ export class DesktopWidgets {
         const row2Total = SQ_W * 3 + WIDGET_GAP * 2;
 
         let worldX, weatherX, sunX, clockX, calX;
+        const minX = m.x + Math.max(8, insets.left);
+        const maxRight = m.x + m.width - Math.max(8, insets.right);
+        const availW = Math.max(WIDE_W, maxRight - minX);
         if (align === 'left') {
             const leftEdge = m.x + Math.max(margin, insets.left);
             worldX = leftEdge;
@@ -441,9 +465,11 @@ export class DesktopWidgets {
             clockX = sunX + SQ_W + WIDGET_GAP;
             calX = clockX + SQ_W + WIDGET_GAP;
         } else if (align === 'center') {
-            worldX = m.x + Math.round((m.width - row1Total) / 2);
+            const row1Left = Math.max(minX, Math.min(maxRight - row1Total, minX + Math.round((availW - row1Total) / 2)));
+            const row2Left = Math.max(minX, Math.min(maxRight - row2Total, minX + Math.round((availW - row2Total) / 2)));
+            worldX = row1Left;
             weatherX = worldX + WIDE_W + WIDGET_GAP;
-            sunX = m.x + Math.round((m.width - row2Total) / 2);
+            sunX = row2Left;
             clockX = sunX + SQ_W + WIDGET_GAP;
             calX = clockX + SQ_W + WIDGET_GAP;
         } else {
@@ -456,9 +482,7 @@ export class DesktopWidgets {
             sunX = clockX - WIDGET_GAP - SQ_W;
         }
 
-        const minX = m.x + Math.max(8, insets.left);
-        const maxRight = m.x + m.width - Math.max(8, insets.right);
-        const clampX = (x, w) => Math.max(minX, Math.min(maxRight - w, x));
+        const clampX = (x, w) => Math.max(minX, Math.min(Math.max(minX, maxRight - w), x));
         return {
             'world-clocks': [clampX(worldX, WIDE_W), topY],
             'weather': [clampX(weatherX, WIDE_W), topY],
@@ -571,6 +595,7 @@ export class DesktopWidgets {
         this._layer.destroy_all_children();
 
         const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
+        this._primaryIdx = primaryIdx;
         const indices = this._targetMonitorIndices();
 
         for (const monIdx of indices) {
@@ -582,6 +607,7 @@ export class DesktopWidgets {
                 onDragStart: keyId => this._onCardDragStart(keyId),
                 onMoved: (keyId, x, y, vx, vy) => this._onCardMoved(keyId, x, y, vx, vy),
                 getBackgroundActor: () => this._getBackgroundActor(monIdx),
+                getMonitor: () => Main.layoutManager.monitors?.[monIdx] ?? Main.layoutManager.primaryMonitor,
             };
 
             const spec = [
@@ -833,8 +859,12 @@ export class DesktopWidgets {
                     continue;
                 const bm = this._monitorForCard(b.card);
                 const insets = this._desktopIconInsets(bm, b.card._monitorIdx === primaryIdx);
-                const bMinX = bm.x + Math.max(8, insets.left);
-                const bMaxX = bm.x + bm.width - Math.max(8, insets.right);
+                let bMinX = bm.x + Math.max(8, insets.left);
+                let bMaxX = bm.x + bm.width - Math.max(8, insets.right);
+                if (bMaxX - bMinX < b.w) {
+                    bMinX = bm.x + 8;
+                    bMaxX = bm.x + bm.width - 8;
+                }
                 const bMinY = bm.y + (b.card._monitorIdx === primaryIdx ? (Main.panel.height || 24) : 0) + 8;
                 const bFloorY = bm.y + bm.height - (b.card._monitorIdx === primaryIdx ? DOCK_RESERVE : 16);
                 if (b.x < bMinX) {

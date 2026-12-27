@@ -71,7 +71,7 @@ export default class MacKaliShell extends Extension {
             this._setActivitiesVisible(false);
 
         if (s.get_boolean('show-logo-menu')) {
-            this._logo = new LogoMenu(s, () => this.openPreferences());
+            this._logo = new LogoMenu(s, () => this.openPreferences(), this.dir);
             Main.panel.addToStatusArea('mackali-logo', this._logo, 0, 'left');
         }
         if (s.get_boolean('show-app-menu')) {

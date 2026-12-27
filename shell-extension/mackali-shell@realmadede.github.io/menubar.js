@@ -39,11 +39,12 @@ function appWindows(app) {
 
 export const LogoMenu = GObject.registerClass(
 class MacKaliLogoMenu extends PanelMenu.Button {
-    _init(settings = null, openPrefs = null) {
+    _init(settings = null, openPrefs = null, extDir = null) {
         super._init(0.0, 'macKali Logo Menu', false);
         this.add_style_class_name('mackali-logo-button');
         this._settings = settings;
         this._openPrefs = openPrefs;
+        this._extDir = extDir;
         this._iconSigIds = [];
 
         this._icon = new St.Icon({
@@ -79,17 +80,16 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         if (style === 'distro') {
             this._icon.icon_name = 'distributor-logo-symbolic';
             this._icon.fallback_icon_name = 'start-here-symbolic';
-        } else if (style === 'terminal') {
-            this._icon.icon_name = 'utilities-terminal-symbolic';
-            this._icon.fallback_icon_name = 'start-here-symbolic';
-        } else if (style === 'kali') {
-            this._icon.icon_name = 'mackali-logo-symbolic';
-            this._icon.fallback_icon_name = 'start-here-symbolic';
-        } else {
-            // 'auto': Kali emblem if present, else distro logo / start-here
-            this._icon.icon_name = 'mackali-logo-symbolic';
-            this._icon.fallback_icon_name = 'distributor-logo-symbolic';
+            return;
         }
+        // Default ('auto', macKali brand logo): bundled symbolic GNOME + unbitten Apple split emblem
+        const brandFile = this._extDir?.get_child('icons')?.get_child('mackali-brand-symbolic.svg');
+        if (brandFile?.query_exists(null)) {
+            this._icon.gicon = new Gio.FileIcon({file: brandFile});
+            return;
+        }
+        this._icon.icon_name = 'mackali-logo-symbolic';
+        this._icon.fallback_icon_name = 'distributor-logo-symbolic';
     }
 
     _item(label, callback) {
@@ -162,6 +162,7 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         this._iconSigIds = [];
         this._settings = null;
         this._openPrefs = null;
+        this._extDir = null;
         this._actions = null;
         super.destroy();
     }

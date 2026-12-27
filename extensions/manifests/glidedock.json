@@ -22,7 +22,9 @@
   "known_conflicts": [
     "dash-to-dock@micxgx.gmail.com",
     "ubuntu-dock@ubuntu.com",
-    "dash-to-panel@jderose9.github.com"
+    "dash-to-panel@jderose9.github.com",
+    "dock-from-dash@fthx",
+    "floating-dock@nandoferreira_prof@hotmail.com"
   ],
   "installation_status": "installed",
   "license": "GPL-2.0-or-later",

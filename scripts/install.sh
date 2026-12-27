@@ -66,21 +66,45 @@ while [[ $# -gt 0 ]]; do
       CHECK_UPDATES=false
       shift
       ;;
+    --yes|-y)
+      # Accepted for compatibility with top-level install.sh (non-interactive by default here)
+      shift
+      ;;
     --profile)
+      [ $# -ge 2 ] || { log_error "Option $1 requires an argument"; exit 1; }
       PROFILE="$2"
       shift 2
       ;;
+    --profile=*)
+      PROFILE="${1#*=}"
+      shift
+      ;;
     --preset)
+      [ $# -ge 2 ] || { log_error "Option $1 requires an argument"; exit 1; }
       PRESET="$2"
       shift 2
       ;;
+    --preset=*)
+      PRESET="${1#*=}"
+      shift
+      ;;
     --with)
+      [ $# -ge 2 ] || { log_error "Option $1 requires an argument"; exit 1; }
       WITH_IDS+=("$2")
       shift 2
       ;;
+    --with=*)
+      WITH_IDS+=("${1#*=}")
+      shift
+      ;;
     --without)
+      [ $# -ge 2 ] || { log_error "Option $1 requires an argument"; exit 1; }
       WITHOUT_IDS+=("$2")
       shift 2
+      ;;
+    --without=*)
+      WITHOUT_IDS+=("${1#*=}")
+      shift
       ;;
     --with-liquid-glass)
       WITH_IDS+=("liquid-glass")
@@ -106,9 +130,15 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --mode)
+      [ $# -ge 2 ] || { log_error "Option $1 requires an argument"; exit 1; }
       APPEARANCE_MODE="$2"
       MODE_EXPLICIT=true
       shift 2
+      ;;
+    --mode=*)
+      APPEARANCE_MODE="${1#*=}"
+      MODE_EXPLICIT=true
+      shift
       ;;
     --wallpaper)
       APPLY_WALLPAPER=true

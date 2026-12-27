@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="16" height="16">
+  <defs>
+    <clipPath id="left-half">
+      <rect x="0" y="0" width="61.5" height="128"/>
+    </clipPath>
+    <clipPath id="right-half">
+      <rect x="66.5" y="0" width="61.5" height="128"/>
+    </clipPath>
+  </defs>
+
+  <!-- LEFT HALF: Minimalist GNOME footprint (symbolic monochrome) -->
+  <g clip-path="url(#left-half)" fill="#bebebe">
+    <ellipse cx="17.5" cy="54" rx="5.4" ry="8.2" transform="rotate(-24 17.5 54)"/>
+    <ellipse cx="27.5" cy="39.5" rx="6.2" ry="9.8" transform="rotate(-14 27.5 39.5)"/>
+    <ellipse cx="41" cy="29.5" rx="7.2" ry="11.4" transform="rotate(-4 41 29.5)"/>
+    <ellipse cx="56.5" cy="24.5" rx="9.2" ry="14.2" transform="rotate(6 56.5 24.5)"/>
+    <path d="M 61.5 47.5
+             C 47.5 45.5, 31 53.5, 25.5 67.5
+             C 20.5 80, 26.5 94.5, 37.5 103.5
+             C 46.5 111, 55.5 113.5, 61.5 111.5
+             L 61.5 96.5
+             C 56 97, 50.5 93.5, 48.5 87
+             C 46 79, 52 72.5, 61.5 72.5
+             Z"/>
+  </g>
+
+  <!-- RIGHT HALF: Smooth, unbitten Apple silhouette + leaf (symbolic monochrome) -->
+  <g clip-path="url(#right-half)" fill="#bebebe">
+    <path d="M 67.5 34.5
+             C 68 23, 76.5 14, 88 13
+             C 88.5 24.5, 80 34, 67.5 34.5 Z"/>
+    <path d="M 66.5 42
+             C 75 42, 82 36.5, 92.5 37
+             C 106.5 37.5, 116.5 50, 116.5 67.5
+             C 116.5 87.5, 104.5 112.5, 89.5 113
+             C 81 113.2, 75 107.5, 66.5 107.5
+             Z"/>
+  </g>
+</svg>

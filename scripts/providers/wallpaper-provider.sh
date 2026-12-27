@@ -308,7 +308,7 @@ case "$MODE" in
     ;;
   url)
     log_info "Downloading wallpaper from $INPUT_PATH..."
-    if ! curl -fsSL --proto '=https' "$INPUT_PATH" -o "$TARGET_FILE"; then
+    if ! curl -fsSL --connect-timeout 15 --max-time 120 --proto '=https' "$INPUT_PATH" -o "$TARGET_FILE"; then
       log_error "Failed to download wallpaper from $INPUT_PATH"
       exit 1
     fi
@@ -318,14 +318,14 @@ esac
 
 if has_cmd gsettings; then
   if [ -n "$LIGHT_TARGET" ]; then
-    gsettings set org.gnome.desktop.background picture-uri "$LIGHT_TARGET"
+    gsettings set org.gnome.desktop.background picture-uri "$LIGHT_TARGET" 2>/dev/null || true
     log_success "Updated light wallpaper: $LIGHT_TARGET"
   fi
   if [ -n "$DARK_TARGET" ]; then
-    gsettings set org.gnome.desktop.background picture-uri-dark "$DARK_TARGET"
+    gsettings set org.gnome.desktop.background picture-uri-dark "$DARK_TARGET" 2>/dev/null || true
     log_success "Updated dark wallpaper: $DARK_TARGET"
   fi
-  gsettings set org.gnome.desktop.background picture-options 'zoom'
+  gsettings set org.gnome.desktop.background picture-options 'zoom' 2>/dev/null || true
 fi
 
 log_success "Wallpaper configuration applied successfully."

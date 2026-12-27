@@ -244,13 +244,17 @@ PYEOF
   fi
 done
 
-# 3. Restore extension enabled states
-if [ -f "$SOURCE_DIR/enabled_extensions.txt" ] && has_cmd gnome-extensions; then
+# 3. Restore extension enabled states (works both in GNOME Shell and TTY recovery via gsettings fallback)
+if [ -f "$SOURCE_DIR/enabled_extensions.txt" ] && { has_cmd gnome-extensions || has_cmd gsettings; }; then
   log_info "Reconciling enabled GNOME Shell extensions..."
   mapfile -t BACKUP_ENABLED < "$SOURCE_DIR/enabled_extensions.txt"
-  mapfile -t CURRENT_ENABLED < <(gnome-extensions list --enabled 2>/dev/null || true)
+  mapfile -t CURRENT_ENABLED < <(
+    { gnome-extensions list --enabled 2>/dev/null || true;
+      gsettings get org.gnome.shell enabled-extensions 2>/dev/null | grep -oE "'[^']+'" | tr -d "'" || true;
+    } | sort -u
+  )
 
-  # Check macKali v1 and v2 target extensions
+  # Reconcile macKali target extensions + any extension present in the backup or disabled_by_mackali
   TARGET_EXTS=(
     "mackali-shell@realmadede.github.io"
     "glidedock@bquangthien25.github.io"
@@ -261,7 +265,17 @@ if [ -f "$SOURCE_DIR/enabled_extensions.txt" ] && has_cmd gnome-extensions; then
     "compiz-alike-magic-lamp-effect@hermes83.github.com"
     "compiz-windows-effect@hermes83.github.com"
     "desktop-cube@schneegans.github.com"
+    "apps-menu@gnome-shell-extensions.gcampax.github.com"
+    "places-menu@gnome-shell-extensions.gcampax.github.com"
+    "system-monitor@gnome-shell-extensions.gcampax.github.com"
+    "Vitals@CoreCoding.com"
+    "ubuntu-dock@ubuntu.com"
+    "dash-to-panel@jderose9.github.com"
   )
+  for item in "${BACKUP_ENABLED[@]}"; do
+    [ -n "$item" ] && TARGET_EXTS+=("$item")
+  done
+  mapfile -t TARGET_EXTS < <(printf '%s\n' "${TARGET_EXTS[@]}" | sort -u)
 
   for uuid in "${TARGET_EXTS[@]}"; do
     should_enable=false
@@ -282,6 +296,12 @@ if [ -f "$SOURCE_DIR/enabled_extensions.txt" ] && has_cmd gnome-extensions; then
       gnome-extensions disable "$uuid" 2>/dev/null || true
     fi
   done
+
+  # TTY fallback: ensure org.gnome.shell enabled-extensions matches backup list directly when D-Bus is reachable
+  if has_cmd gsettings && [ "${#BACKUP_ENABLED[@]}" -gt 0 ]; then
+    local_arr="$(printf "'%s', " "${BACKUP_ENABLED[@]}" | sed 's/, $//')"
+    gsettings set org.gnome.shell enabled-extensions "[$local_arr]" 2>/dev/null || true
+  fi
 fi
 
 # 4. Restore extensions-state.json if available

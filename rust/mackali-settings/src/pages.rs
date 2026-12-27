@@ -53,7 +53,12 @@ fn switch(settings: &gio::Settings, key: &str, title: &str, subtitle: Option<&st
         b = b.subtitle(sub.as_str());
     }
     let row = b.build();
-    settings.bind(key, &row, "active").build();
+    if settings.settings_schema().is_some_and(|sc| sc.has_key(key)) {
+        settings.bind(key, &row, "active").build();
+    } else {
+        row.set_sensitive(false);
+        row.set_subtitle("Update extension schema to enable");
+    }
     row
 }
 
@@ -67,6 +72,9 @@ fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
 }
 
 fn show_message(anchor: &impl IsA<gtk::Widget>, heading: &str, body: &str) {
+    if anchor.root().is_none() {
+        return;
+    }
     let dialog = adw::AlertDialog::builder().heading(heading).body(body).build();
     dialog.add_response("ok", "OK");
     dialog.set_default_response(Some("ok"));
@@ -210,6 +218,7 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
     let parts: Vec<gio::Settings> = GLASS_PARTS
         .iter()
         .filter_map(|p| ext::settings(BLUR_UUID, &format!("org.gnome.shell.extensions.blur-my-shell.{p}")))
+        .filter(|s| s.settings_schema().is_some_and(|sc| sc.has_key("pipeline")))
         .collect();
     if parts.len() == GLASS_PARTS.len() {
         glass.set_active(parts[0].string("pipeline") == LIQUID);
@@ -452,11 +461,9 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
         Some(s) => {
             bar.add(&switch(s, "show-logo-menu", "Logo menu", None));
             if s.settings_schema().is_some_and(|sc| sc.has_key("logo-icon-style")) {
-                const LOGO_STYLES: [(&str, &str); 4] = [
-                    ("auto", "Automatic"),
-                    ("kali", "Kali emblem"),
+                const LOGO_STYLES: [(&str, &str); 2] = [
+                    ("auto", "macKali logo"),
                     ("distro", "Distribution logo"),
-                    ("terminal", "Terminal"),
                 ];
                 let labels: Vec<&str> = LOGO_STYLES.iter().map(|(_, l)| *l).collect();
                 let logo_row = adw::ComboRow::builder()
@@ -1009,7 +1016,10 @@ fn fonts_and_sounds() -> Page {
         let iface_info = info_row("Interface font", &iface.string("font-name"));
         {
             let row = iface_info.clone();
-            iface.connect_changed(Some("font-name"), move |s, _| row.set_subtitle(&s.string("font-name")));
+            iface.connect_changed(Some("font-name"), move |s, _| {
+                let esc = glib::markup_escape_text(&s.string("font-name"));
+                row.set_subtitle(&esc);
+            });
         }
         fonts.add(&iface_info);
 
@@ -1017,7 +1027,8 @@ fn fonts_and_sounds() -> Page {
         {
             let row = mono_info.clone();
             iface.connect_changed(Some("monospace-font-name"), move |s, _| {
-                row.set_subtitle(&s.string("monospace-font-name"));
+                let esc = glib::markup_escape_text(&s.string("monospace-font-name"));
+                row.set_subtitle(&esc);
             });
         }
         fonts.add(&mono_info);
@@ -1131,7 +1142,8 @@ fn keyboard() -> Page {
                 return;
             }
             let want_on = row.is_active();
-            if want_on == desktop::cmd_shortcuts_installed() {
+            let currently_active = desktop::keyd_installed() && desktop::cmd_shortcuts_installed();
+            if want_on == currently_active {
                 return;
             }
             busy.set(true);
@@ -1188,17 +1200,25 @@ fn update_gdm_sync_row(
     let is_matched = synced.is_some() && synced == current && dconf_ok;
     sync_row.set_sensitive(can_run);
     if is_matched {
-        let name = synced.unwrap_or_default();
+        let name = glib::markup_escape_text(&synced.unwrap_or_default());
         sync_row.set_subtitle(&format!("Synced ({name})"));
         sync_btn.set_label("Synced");
         sync_btn.set_sensitive(false);
     } else {
         match (synced, current) {
             (Some(s), Some(c)) if s == c && !dconf_ok => {
-                sync_row.set_subtitle(&format!("Needs GDM sync ({c})"));
+                let ec = glib::markup_escape_text(&c);
+                sync_row.set_subtitle(&format!("Needs GDM sync ({ec})"));
             }
-            (Some(s), Some(c)) => sync_row.set_subtitle(&format!("Out of sync ({s} → {c})")),
-            (None, Some(c)) => sync_row.set_subtitle(&format!("Ready to sync ({c})")),
+            (Some(s), Some(c)) => {
+                let es = glib::markup_escape_text(&s);
+                let ec = glib::markup_escape_text(&c);
+                sync_row.set_subtitle(&format!("Out of sync ({es} → {ec})"));
+            }
+            (None, Some(c)) => {
+                let ec = glib::markup_escape_text(&c);
+                sync_row.set_subtitle(&format!("Ready to sync ({ec})"));
+            }
             _ => sync_row.set_subtitle("Match current desktop wallpaper"),
         }
         sync_btn.set_label("Sync");
@@ -1237,6 +1257,9 @@ fn login_screen() -> Page {
     update_gdm_sync_row(&sync_row, &sync_btn, installed, can_run);
 
     if let Some(bg) = ext::system_settings("org.gnome.desktop.background") {
+        // GLib requires an initial read on a GSettings instance before emitting changed signals
+        let _ = bg.string("picture-uri-dark");
+        let _ = bg.string("picture-uri");
         let sync_row_c = sync_row.clone();
         let sync_btn_c = sync_btn.clone();
         bg.connect_changed(Some("picture-uri-dark"), move |_, _| {
@@ -1421,7 +1444,12 @@ fn general() -> Page {
             btn.set_sensitive(false);
             let btn = btn.clone();
             let self_upd_d = self_upd_c.clone();
-            desktop::run_script_async(script.clone(), vec!["--yes".to_string()], vec![], move |res| {
+            let env_vars = if glib::find_program_in_path("pkexec").is_some() {
+                vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())]
+            } else {
+                vec![]
+            };
+            desktop::run_script_async(script.clone(), vec!["--yes".to_string()], env_vars, move |res| {
                 btn.set_sensitive(true);
                 if res.success {
                     desktop::clear_pending_update_version();

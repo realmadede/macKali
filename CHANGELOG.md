@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.7] - 2026-12-27
+
+### Added
+- **GNOME + unbitten Apple split brand logo (`assets/logo.svg`, `icons/mackali-brand-symbolic.svg`, `website/favicon.svg`)**: Bundled a monochrome symbolic top-bar logo right inside `mackali-shell` so every GNOME distro (Kali, Ubuntu, Fedora, Arch, standalone EGO installs) gets the macKali logo automatically in Light & Dark mode, with a simplified `macKali logo` / `Distribution logo` picker in Preferences and `macKali Settings`.
+- **Dynamic Island live calls & active mic indicator (`island/activities.js`, `docs/dynamic-island.md`)**: Signal-driven `Gvc.MixerControl` detection for active microphone streams (WhatsApp Web, Meet, Discord, Zoom) with live call timer, mute state icon, and quick **Mute Mic** button in the expanded notch (filtering out volume-meter apps).
+- **One-time startup `"Hello"` greeting (`island/island.js`)**: Plays once per login/boot session (never on screen unlock or settings rebuilds) and yields if another activity is active.
+- **WinRust-inspired `README.md` redesign**: Centered hero with the new split logo, collapsible Table of Contents, 3×2 feature grid, unified 2×3 screenshot gallery, collapsible component accordions, Mermaid architecture diagram, Star History chart, and origin note on why it is called *macKali*.
+- **Upfront active-extension conflict warnings (`scripts/tui-installer.sh`, `extensions/manifests/*.json`)**: Expanded `known_conflicts` across `mackali-shell`, `macos-control-center`, and `glidedock` and added upfront conflict listing in the TUI confirmation dialog.
+
+### Fixed
+- **Dynamic Island & Desktop Widgets hardening (`island/*.js`, `widgets/*.js`, `topbar.js`)**:
+  - Fixed rapid Caps Lock ON/OFF (and back-to-back flash) pill redraw in `Island.flash()`.
+  - Prevented null `add_child()` crash in `_openCard()` when all enabled Home sections return `null`, guarded null event actors in `captured-event`, and cleaned up animating closing cards on `disable()`.
+  - Fixed secondary-monitor widget blur & dragging, primary-monitor hotplug rebuild, EGO-installed DING schema lookup, narrow-screen gravity bounce loop, `MenuBarAutohide` cold-start retry, `DeviceActivity._gen`, async `_poll()` races, closing-card widget reference clobbering, and stale MPRIS proxy buttons.
+- **Rust tools & `config/` hardening (`rust/mackalid/`, `rust/mackali-settings/`, `config/`)**:
+  - Added `schema.has_key(...)` guards across `mackali-settings` (prevents `SIGTRAP` aborts on schema mismatches), fixed `mackalid` to read `install-root` instead of `repo-path`, added PID-scoped atomic writes & update-check failure exit codes, escaped Pango markup on dynamic subtitles, fixed GDM wallpaper live-sync signal, fixed Keyboard `Super as ⌘` switch deadlock when `keyd` is missing, and fixed `'smoothing': <0.0>` in `rounded-corners.dconf`.
+- **Bash installer, updater & recovery hardening (`scripts/*.sh`, `docs/troubleshooting.md`)**:
+  - Added `-y`/`--yes` and `--flag=value` support in `scripts/install.sh`, fixed GDM uninstall operator precedence on non-Kali distros, removed destructive `rm -f` fallback on `gtk.css`/`settings.ini`, fixed `pipefail` tar path-traversal guard in `update.sh`, added `gsettings` TTY fallback & conflict-extension restoration in `restore.sh` / `uninstall.sh --restore-backup`, quoted `$HOME` paths in `mackalid-provider.sh`, added `curl` timeouts + `unzip` check, and documented moved-repo / stale-binary recovery in `docs/troubleshooting.md`.
+
+---
+
 ## [2.3.6] - 2026-12-26
 
 ### Improved

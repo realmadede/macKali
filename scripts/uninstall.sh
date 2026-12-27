@@ -131,13 +131,15 @@ fi
 # 2.47 Put the original login screen back if macKali's theme, backup, dconf drop-in, or Kali login diversion is present
 GDM_RES="${MACKALI_GDM_GRESOURCE:-/usr/share/gnome-shell/gnome-shell-theme.gresource}"
 GDM_DCONF_DROPIN="${MACKALI_GDM_DCONF_DIR:-/usr/share/gdm/dconf}/99-mackali-wallpaper"
+GDM_DCONF_ETC="/etc/dconf/db/gdm.d/99-mackali-wallpaper"
 KALI_LOGIN_BG="${MACKALI_KALI_LOGIN_BG:-/usr/share/desktop-base/kali-theme/login/background-blurred}"
 if [ -x "$REPO_ROOT/scripts/providers/gdm-provider.sh" ] && {
    gresource list "$GDM_RES" 2>/dev/null | grep -qx /org/gnome/shell/theme/mackali-login.txt ||
    [ -f "${GDM_RES}.mackali-orig" ] ||
    [ -f "$GDM_DCONF_DROPIN" ] ||
+   [ -f "$GDM_DCONF_ETC" ] ||
    [ -e "${KALI_LOGIN_BG}.mackali-orig" ] ||
-   [ -L "$KALI_LOGIN_BG" ] && [ "$(readlink "$KALI_LOGIN_BG" 2>/dev/null || true)" = "${MACKALI_GDM_BG_FILE:-/usr/share/backgrounds/mackali/login-wallpaper.png}" ];
+   { [ -L "$KALI_LOGIN_BG" ] && [ "$(readlink "$KALI_LOGIN_BG" 2>/dev/null || true)" = "${MACKALI_GDM_BG_FILE:-/usr/share/backgrounds/mackali/login-wallpaper.png}" ]; };
 }; then
   "$REPO_ROOT/scripts/providers/gdm-provider.sh" --revert || log_warn "Login screen not reverted; run: ./scripts/providers/gdm-provider.sh --revert"
 fi
@@ -179,6 +181,8 @@ if [ "$SCOPED_REVERT" = true ]; then
   if [ -x "$REPO_ROOT/scripts/extensions-manager.sh" ] && [ -f "$STATE_DIR/extensions-state.json" ]; then
     "$REPO_ROOT/scripts/extensions-manager.sh" --restore || true
   fi
+elif [ "$RESTORE_BACKUP" = true ] && [ -x "$REPO_ROOT/scripts/extensions-manager.sh" ] && [ -f "$STATE_DIR/extensions-state.json" ]; then
+  "$REPO_ROOT/scripts/extensions-manager.sh" --restore || true
 fi
 
 # Remove tracked installed files from file-manifest.json
@@ -197,7 +201,7 @@ if [ -f "$MANIFEST_FILE" ] && has_cmd jq; then
       if [[ "$item" == */gtk-4.0/gtk.css || "$item" == */gtk-3.0/gtk.css ]]; then
         if grep -qE "/\* === BEGIN MACKALI (TRAFFIC LIGHTS|LIBADWAITA|TERMINAL) === \*/" "$item" 2>/dev/null; then
           log_info "Reverting macKali styling blocks from $item..."
-          python3 -I - "$item" <<'PYEOF' 2>/dev/null || rm -f "$item"
+          python3 -I - "$item" <<'PYEOF' 2>/dev/null || log_warn "Could not strip macKali block from $item; keeping file intact."
 import os, re, sys, tempfile
 
 p = sys.argv[1]
@@ -229,7 +233,7 @@ PYEOF
           cp -p "$bak_ini" "$item"
           rm -f "$bak_ini"
         elif [ "$SCOPED_REVERT" != true ]; then
-          python3 -I - "$item" <<'PYEOF' 2>/dev/null || rm -f "$item"
+          python3 -I - "$item" <<'PYEOF' 2>/dev/null || log_warn "Could not strip macKali keys from $item; keeping file intact."
 import configparser, os, sys, tempfile
 
 p = sys.argv[1]

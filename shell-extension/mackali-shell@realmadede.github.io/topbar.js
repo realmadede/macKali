@@ -185,8 +185,10 @@ export class MenuBarAutohide {
     }
 
     _hide() {
-        if (this._panelBox.height <= 0)
+        if (this._panelBox.height <= 0) {
+            this._watch();
             return;
+        }
         this._panelBox.remove_transition('translation-y');
         this._panelBox.ease({
             translation_y: -this._panelBox.height,

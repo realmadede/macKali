@@ -460,15 +460,48 @@ step_mode() {
 }
 
 step_confirm() {
-  local on="" off="" id
+  local on="" off="" id conflicts="" active_exts=""
   for id in "${COMPONENT_IDS[@]}"; do
     if [ "${COMPONENT_ON[$id]}" = true ]; then on+="  + $id"$'\n'; else off+="$id "; fi
   done
+  # Detect currently enabled extensions that conflict with selected macKali extensions
+  if has_cmd jq && { has_cmd gnome-extensions || has_cmd gsettings; }; then
+    active_exts="$( { gnome-extensions list --enabled 2>/dev/null || true;
+                      gsettings get org.gnome.shell enabled-extensions 2>/dev/null | grep -oE "'[^']+'" | tr -d "'" || true;
+                    } | sort -u )"
+    if [ -n "$active_exts" ]; then
+      local uuid mf c found=()
+      for id in "${COMPONENT_IDS[@]}"; do
+        [ "${COMPONENT_ON[$id]}" = true ] || continue
+        uuid="$(jq -r --arg c "$id" '.components[] | select(.id == $c and .kind == "extension") | .uuid // empty' "$PROFILE_FILE")"
+        [ -n "$uuid" ] || continue
+        for mf in "$REPO_ROOT"/extensions/manifests/*.json; do
+          [ -f "$mf" ] || continue
+          [ "$(jq -r '.uuid // empty' "$mf" 2>/dev/null)" = "$uuid" ] || continue
+          while IFS= read -r c; do
+            [ -n "$c" ] || continue
+            if printf '%s\n' "$active_exts" | grep -qx "$c"; then
+              found+=("$c")
+            fi
+          done < <(jq -r '.known_conflicts[]? // empty' "$mf" 2>/dev/null || true)
+        done
+      done
+      if [ "${#found[@]}" -gt 0 ]; then
+        conflicts="$(printf '  ! %s\n' "${found[@]}" | sort -u)"
+      fi
+    fi
+  fi
+  local conflict_block=""
+  if [ -n "$conflicts" ]; then
+    conflict_block="
+Conflicting active extensions (will be disabled & restored on uninstall):
+$conflicts"
+  fi
   local text="Will install:
 $on
 Left out: ${off:-nothing}
 Start in: $SELECTED_MODE
-Backup first: $( [ "$DO_BACKUP" = true ] && echo yes || echo no )
+Backup first: $( [ "$DO_BACKUP" = true ] && echo yes || echo no )${conflict_block}
 $( [ "$DRY_RUN" = true ] && echo "Mode: DRY RUN (nothing is changed)" || echo "After installing, log out and back in once so GNOME loads the new extensions.")
 
 Go ahead?"

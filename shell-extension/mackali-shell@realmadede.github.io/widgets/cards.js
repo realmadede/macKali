@@ -184,7 +184,7 @@ function drawAnalogDial(cr, cx, cy, radius, hours, minutes, seconds, darkFace, d
 // Frosted rounded-blur glass card wrapper with smooth drag-to-reposition
 // ---------------------------------------------------------------------------
 export class GlassWidgetCard {
-    constructor({id, width, height, styleClass = '', isLocked, isGravity, onDragStart, onMoved, getBackgroundActor}) {
+    constructor({id, width, height, styleClass = '', isLocked, isGravity, onDragStart, onMoved, getBackgroundActor, getMonitor}) {
         this.id = id;
         this.width = width;
         this.height = height;
@@ -193,6 +193,7 @@ export class GlassWidgetCard {
         this._onDragStart = onDragStart;
         this._onMoved = onMoved;
         this._getBackgroundActor = getBackgroundActor;
+        this._getMonitor = getMonitor;
         this._dragging = false;
         this._dragStart = null;
         this._vel = {vx: 0, vy: 0};
@@ -301,7 +302,7 @@ export class GlassWidgetCard {
     syncBackdrop() {
         if (!this._blurClone)
             return;
-        const monitor = Main.layoutManager.primaryMonitor;
+        const monitor = this._getMonitor?.() ?? Main.layoutManager.primaryMonitor;
         if (!monitor)
             return;
         const relX = this.actor.x - monitor.x;
@@ -340,8 +341,9 @@ export class GlassWidgetCard {
             const type = ev.type();
             if (type === Clutter.EventType.MOTION) {
                 const [mx, my] = ev.get_coords();
-                const monitor = Main.layoutManager.primaryMonitor;
-                const minY = (monitor?.y ?? 0) + (Main.panel.height || 24) + 8;
+                const monitor = this._getMonitor?.() ?? Main.layoutManager.primaryMonitor;
+                const isPrimary = !monitor || monitor === Main.layoutManager.primaryMonitor;
+                const minY = (monitor?.y ?? 0) + (isPrimary ? (Main.panel.height || 24) : 0) + 8;
                 const maxX = (monitor?.x ?? 0) + (monitor?.width ?? 1920) - this.width - 8;
                 const maxY = (monitor?.y ?? 0) + (monitor?.height ?? 1080) - this.height - 8;
                 const nx = Math.max((monitor?.x ?? 0) + 8, Math.min(maxX, this._dragStart.ax + (mx - this._dragStart.px)));

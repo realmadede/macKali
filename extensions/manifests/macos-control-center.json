@@ -18,7 +18,10 @@
   },
   "enabled_presets": ["default"],
   "settings_schema": "org.gnome.shell.extensions.macos-control-center",
-  "known_conflicts": [],
+  "known_conflicts": [
+    "quick-settings-tweaks@qwreey",
+    "search-light@icedman.github.com"
+  ],
   "installation_status": "installed",
   "license": "GPL-3.0-or-later",
   "wayland_compatible": true,

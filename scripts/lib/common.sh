@@ -64,7 +64,7 @@ detect_os() {
     source /etc/os-release
     OS_ID="${ID:-unknown}"
     OS_NAME="${NAME:-Linux}"
-    OS_VERSION="${VERSION_ID:-$VERSION}"
+    OS_VERSION="${VERSION_ID:-${VERSION:-unknown}}"
   elif has_cmd lsb_release; then
     OS_ID="$(lsb_release -si | tr '[:upper:]' '[:lower:]')"
     OS_NAME="$(lsb_release -sd)"
@@ -75,9 +75,9 @@ detect_os() {
 # Detect Desktop Environment
 detect_de() {
   DE_NAME="unknown"
-  if [ -n "$XDG_CURRENT_DESKTOP" ]; then
+  if [ -n "${XDG_CURRENT_DESKTOP:-}" ]; then
     DE_NAME="$XDG_CURRENT_DESKTOP"
-  elif [ -n "$DESKTOP_SESSION" ]; then
+  elif [ -n "${DESKTOP_SESSION:-}" ]; then
     DE_NAME="$DESKTOP_SESSION"
   fi
 }

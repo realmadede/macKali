@@ -210,10 +210,8 @@ export default class MacKaliPreferences extends ExtensionPreferences {
             title: _('Logo Icon'),
         });
         addCombo(logoGroup, settings, 'logo-icon-style', _('Icon style'), null, [
-                [_('Automatic'), 'auto'],
-                [_('Kali emblem'), 'kali'],
+                [_('macKali logo'), 'auto'],
                 [_('Distribution logo'), 'distro'],
-                [_('Terminal'), 'terminal'],
                 [_('Custom SVG / PNG'), 'custom'],
             ]);
 

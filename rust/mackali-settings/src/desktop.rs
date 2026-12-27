@@ -70,7 +70,8 @@ pub fn rewrite_decoration_layout(content: &str, layout: &str) -> Option<String> 
 }
 
 fn write_atomic(path: &Path, content: &str) -> bool {
-    let tmp = path.with_extension("mackali.tmp");
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("tmp");
+    let tmp = path.with_extension(format!("{ext}.mackali.{}.tmp", std::process::id()));
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -222,10 +223,15 @@ pub fn apply_theme_family(iface: &gio::Settings, family: ThemeFamily) {
         "macos-control-center@keyunge.dev",
         "org.gnome.shell.extensions.macos-control-center",
     ) {
-        let _ = cc.set_string("light-gtk-theme", family.gtk_name(false));
-        let _ = cc.set_string("dark-gtk-theme", family.gtk_name(true));
-        let _ = cc.set_string("light-shell-theme", family.gtk_name(false));
-        let _ = cc.set_string("dark-shell-theme", family.gtk_name(true));
+        let set_if = |k: &str, v: &str| {
+            if cc.settings_schema().is_some_and(|sc| sc.has_key(k)) {
+                let _ = cc.set_string(k, v);
+            }
+        };
+        set_if("light-gtk-theme", family.gtk_name(false));
+        set_if("dark-gtk-theme", family.gtk_name(true));
+        set_if("light-shell-theme", family.gtk_name(false));
+        set_if("dark-shell-theme", family.gtk_name(true));
     }
     for version in ["gtk-3.0", "gtk-4.0"] {
         let path = glib::user_config_dir().join(version).join("settings.ini");
@@ -380,7 +386,7 @@ pub fn wallpaper_pairs() -> Vec<WallpaperPair> {
 /// they are set too, or it would put the previous wallpaper back.
 pub fn set_wallpaper(background: &gio::Settings, pair: &WallpaperPair) {
     let set = |s: &gio::Settings, key: &str, value: &str| {
-        if s.string(key) != value {
+        if s.settings_schema().is_some_and(|sc| sc.has_key(key)) && s.string(key) != value {
             let _ = s.set_string(key, value);
         }
     };
@@ -624,7 +630,7 @@ pub fn gdm_synced_wallpaper() -> Option<String> {
         .filter(|o| o.status.success())?;
     let txt = String::from_utf8_lossy(&out.stdout);
     let idx = txt.find("wallpaper=")?;
-    let val = txt[idx + "wallpaper=".len()..].trim();
+    let val = txt[idx + "wallpaper=".len()..].lines().next().unwrap_or("").trim();
     (!val.is_empty()).then(|| val.to_string())
 }
 
@@ -792,7 +798,8 @@ pub fn run_script_async<F>(
 {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let mut cmd = Command::new(&script);
+        let mut cmd = Command::new("bash");
+        cmd.arg(&script);
         cmd.args(&args);
         for (k, v) in extra_env {
             cmd.env(k, v);

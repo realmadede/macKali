@@ -614,9 +614,10 @@ install_from_zip_release() {
   fi
 
   local tmp_zip rc=0 got
+  has_cmd unzip || { log_error "'unzip' is required to install $uuid. Install it with: sudo apt install unzip"; return 1; }
   tmp_zip="$(mktemp --suffix=.zip)"
   log_info "Downloading pinned release $release..."
-  if ! curl -fsSL "$url" -o "$tmp_zip"; then
+  if ! curl -fsSL --connect-timeout 15 --max-time 120 "$url" -o "$tmp_zip"; then
     log_error "Failed to download $url"
     rm -f "$tmp_zip"
     return 1

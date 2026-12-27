@@ -24,7 +24,13 @@
     "apps-menu@gnome-shell-extensions.gcampax.github.com",
     "places-menu@gnome-shell-extensions.gcampax.github.com",
     "system-monitor@gnome-shell-extensions.gcampax.github.com",
-    "Vitals@CoreCoding.com"
+    "Vitals@CoreCoding.com",
+    "dash-to-panel@jderose9.github.com",
+    "arcmenu@arcmenu.com",
+    "openbar@neuromorph",
+    "hide-top-bar@mathieu.bidon.ca",
+    "clipboard-indicator@tudmotu.com",
+    "pano@elhan.io"
   ],
   "installation_status": "installed",
   "license": "GPL-3.0-or-later",

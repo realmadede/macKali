@@ -283,7 +283,8 @@ export class ListenerActivity extends Activity {
             if (!cancel.is_cancelled())
                 console.warn(`macKali island: listener poll error: ${e.message}`);
         } finally {
-            this._busy = false;
+            if (this._cancel === cancel)
+                this._busy = false;
         }
     }
 
@@ -722,12 +723,14 @@ const DEVICE_KINDS = {
 export class DeviceActivity extends Activity {
     constructor() {
         super('island-devices', 0);
+        this._gen = 0;
         this._text = '';
         this._iconName = 'bluetooth-active-symbolic';
         this._names = new Map(); // object path -> [name, icon] (so removal can say which)
     }
 
     start() {
+        const gen = ++this._gen;
         this._bus = Gio.DBus.system;
         const sub = (member, cb) => this._bus.signal_subscribe('org.freedesktop.UPower', 'org.freedesktop.UPower',
             member, '/org/freedesktop/UPower', null, Gio.DBusSignalFlags.NONE, (...args) => cb(args[5].deep_unpack()[0]));
@@ -736,6 +739,8 @@ export class DeviceActivity extends Activity {
         // Learn the devices already connected, without announcing them
         this._bus.call('org.freedesktop.UPower', '/org/freedesktop/UPower', 'org.freedesktop.UPower',
             'EnumerateDevices', null, null, Gio.DBusCallFlags.NONE, -1, null, (bus, res) => {
+                if (gen !== this._gen || !this.enabled || !this.island)
+                    return;
                 try {
                     const [paths] = bus.call_finish(res).deep_unpack();
                     paths.forEach(p => this._added(p, false));
@@ -746,6 +751,7 @@ export class DeviceActivity extends Activity {
     }
 
     stop() {
+        this._gen++;
         if (this._addedId)
             this._bus.signal_unsubscribe(this._addedId);
         if (this._removedId)
@@ -964,7 +970,8 @@ export class ProxyActivity extends Activity {
         } catch {
             // ignore transient /proc read races
         } finally {
-            this._scanBusy = false;
+            if (this._scanCancel === cancel)
+                this._scanBusy = false;
         }
     }
 
@@ -1072,8 +1079,9 @@ export class TmuxActivity extends Activity {
         const cancel = new Gio.Cancellable();
         this._tmuxCancel = cancel;
         const hasSocket = await hasTmuxSocketAsync(this._uid, cancel);
-        if (cancel.is_cancelled() || !this.enabled || !this.island) {
-            this._busy = false;
+        if (cancel.is_cancelled() || this._tmuxCancel !== cancel || !this.enabled || !this.island) {
+            if (this._tmuxCancel === cancel)
+                this._busy = false;
             return;
         }
         if (!hasSocket) {
@@ -1097,13 +1105,21 @@ export class TmuxActivity extends Activity {
                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
             );
             proc.communicate_utf8_async(null, cancel, (p, res) => {
+                if (cancel.is_cancelled() || this._tmuxCancel !== cancel || !this.enabled || !this.island) {
+                    if (this._tmuxCancel === cancel) {
+                        if (this._killId) {
+                            GLib.source_remove(this._killId);
+                            this._killId = 0;
+                        }
+                        this._busy = false;
+                    }
+                    return;
+                }
                 if (this._killId) {
                     GLib.source_remove(this._killId);
                     this._killId = 0;
                 }
                 this._busy = false;
-                if (cancel.is_cancelled() || !this.enabled || !this.island)
-                    return;
                 let next = [];
                 try {
                     const [, stdout] = p.communicate_utf8_finish(res);

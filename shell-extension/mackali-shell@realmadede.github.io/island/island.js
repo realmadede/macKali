@@ -23,6 +23,9 @@ const HOVER_OPEN_MS = 140;
 const HOVER_POLL_MS = 120;
 const LEAVE_CLOSE_MS = 350;
 
+// Module-level session guard: shows startup "Hello" once per login/boot, never on unlock or settings rebuild
+let greetedThisSession = false;
+
 // Crisp macOS Tahoe icon emphasis (stays upright, no tilt/shake) when the glass pill lands on it
 function pulseActiveIcon(glyph) {
     if (!glyph?.get_stage())
@@ -127,6 +130,7 @@ export class Island {
         this._destroyed = false;
         this._card = null;
         this._cardWrap = null;
+        this._closingWraps = new Set();
         this._grab = null;
         this._openScaleX = 0.35;
         this._openScaleY = 0.15;
@@ -157,6 +161,24 @@ export class Island {
         this._targetWidth = IDLE_WIDTH;
         this.pill.set_width(IDLE_WIDTH);
         this.sync();
+
+        this._greetTimer = 0;
+        if (!greetedThisSession) {
+            greetedThisSession = true;
+            this._greetTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+                this._greetTimer = 0;
+                if (this._destroyed || this._flash || this._active().length > 0)
+                    return GLib.SOURCE_REMOVE;
+                this.flash({
+                    compact: () => new St.Label({
+                        text: _('Hello'),
+                        style_class: 'mackali-island-text',
+                        y_align: Clutter.ActorAlign.CENTER,
+                    }),
+                }, 2400);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
     }
 
     add(activity) {
@@ -167,6 +189,7 @@ export class Island {
 
     // Briefly show an activity's compact view regardless of priority (volume, VPN change...)
     flash(activity, ms = 1800) {
+        const alreadyCurrent = this._current === activity;
         this._flash = activity;
         if (this._flashTimer)
             GLib.source_remove(this._flashTimer);
@@ -177,6 +200,8 @@ export class Island {
             return GLib.SOURCE_REMOVE;
         });
         this.sync();
+        if (alreadyCurrent)
+            this.refresh(activity);
     }
 
     // Redraw an activity's compact view if it is the one in the pill
@@ -650,6 +675,8 @@ export class Island {
         this._card.add_child(this._tabBody);
         const fallback = this._tabList.some(t => t.id === 'now') ? 'now' : this._lastTab;
         this._showTab(id ?? fallback);
+        if (!this._card)
+            return;
 
         // Wrap with concave top-left & top-right MacBook notch fillets flush against y = monitor.y
         this._cardWrap = new St.BoxLayout({
@@ -698,7 +725,7 @@ export class Island {
             }
             if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) {
                 const source = global.stage.get_event_actor(event);
-                if (!this._card?.contains(source) && !this.pill.contains(source))
+                if (!source || (!this._card?.contains(source) && !this.pill.contains(source)))
                     this.closeCard();
             }
             return Clutter.EVENT_PROPAGATE;
@@ -770,13 +797,25 @@ export class Island {
             this._thumbSyncId = 0;
         }
         const wrap = this._cardWrap;
+        const card = this._card;
         this._cardWrap = null;
         this._card = null;
         this._tabThumb = null;
         this._tabButtons = null;
         this._tabGlyphs = null;
         this._thumbPlaced = false;
+        if (immediate && this._closingWraps?.size) {
+            for (const oldWrap of this._closingWraps) {
+                try {
+                    oldWrap.remove_all_transitions();
+                    oldWrap.destroy();
+                } catch {}
+            }
+            this._closingWraps.clear();
+        }
         if (!wrap) {
+            if (card)
+                card.destroy();
             if (!this._destroyed) {
                 this.pill.opacity = 255;
                 if (this.bubble.visible)
@@ -794,6 +833,7 @@ export class Island {
             }
             return;
         }
+        this._closingWraps.add(wrap);
         wrap.ease({
             opacity: 0,
             scale_x: this._openScaleX,
@@ -801,6 +841,7 @@ export class Island {
             duration: 170,
             mode: Clutter.AnimationMode.EASE_IN_CUBIC,
             onStopped: () => {
+                this._closingWraps?.delete(wrap);
                 wrap.destroy();
                 if (!this._destroyed && !this._cardWrap) {
                     this.pill.opacity = 255;
@@ -814,6 +855,9 @@ export class Island {
     destroy() {
         this._destroyed = true;
         this.closeCard(true);
+        if (this._greetTimer)
+            GLib.source_remove(this._greetTimer);
+        this._greetTimer = 0;
         if (this._flashTimer)
             GLib.source_remove(this._flashTimer);
         this._settings.disconnect(this._idleId);

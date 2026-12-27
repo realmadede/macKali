@@ -3,6 +3,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Gvc from 'gi://Gvc';
 import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 
@@ -13,7 +14,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import {Activity} from './island.js';
 
 // Priorities: higher wins the pill
-const PRIORITY = {recording: 100, vpn: 80, timer: 60, media: 50, battery: 40, notification: 30};
+const PRIORITY = {recording: 100, vpn: 80, mic: 70, timer: 60, media: 50, battery: 40, notification: 30};
 
 function box(children, style = 'mackali-island-row') {
     const b = new St.BoxLayout({style_class: style, y_align: Clutter.ActorAlign.CENTER});
@@ -156,15 +157,11 @@ export class OsdActivity extends Activity {
     }
 
     _show(gicon, text, level, maxLevel) {
-        const wasCurrent = this.island?._current === this;
         this._icon = gicon;
         this._text = text ?? null;
         this._level = typeof level === 'number' ? level : null;
         this._maxLevel = maxLevel > 0 ? maxLevel : 1;
         this.island?.flash(this, 1500);
-        // Rebuild when already showing so the bar tracks rapid key repeats without double-building on first press
-        if (wasCurrent)
-            this.island?.refresh(this);
     }
 
     compact() {
@@ -421,27 +418,34 @@ export class MediaActivity extends Activity {
 
     _card() {
         const {title, artist} = this._meta();
-        const proxy = this._player()?.proxy;
-        const playing = proxy?.PlaybackStatus === 'Playing';
-        this._titleLabel = label(title, 'mackali-island-title');
-        this._artistLabel = label(artist, 'mackali-island-subtitle');
+        const playing = this._player()?.proxy?.PlaybackStatus === 'Playing';
+        const titleLabel = label(title, 'mackali-island-title');
+        const artistLabel = label(artist, 'mackali-island-subtitle');
         const text = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
-        text.add_child(this._titleLabel);
-        text.add_child(this._artistLabel);
-        this._playButton = button(playing ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic',
-            () => proxy?.PlayPauseAsync().catch(() => {}));
+        text.add_child(titleLabel);
+        text.add_child(artistLabel);
+        const playButton = button(playing ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic',
+            () => this._player()?.proxy?.PlayPauseAsync().catch(() => {}));
         const controls = box([
-            button('media-skip-backward-symbolic', () => proxy?.PreviousAsync().catch(() => {})),
-            this._playButton,
-            button('media-skip-forward-symbolic', () => proxy?.NextAsync().catch(() => {})),
+            button('media-skip-backward-symbolic', () => this._player()?.proxy?.PreviousAsync().catch(() => {})),
+            playButton,
+            button('media-skip-forward-symbolic', () => this._player()?.proxy?.NextAsync().catch(() => {})),
         ], 'mackali-island-controls');
-        this._artIcon = this._art(48);
-        const row = box([this._artIcon, text, controls], 'mackali-island-card-row');
+        const artIcon = this._art(48);
+        this._titleLabel = titleLabel;
+        this._artistLabel = artistLabel;
+        this._playButton = playButton;
+        this._artIcon = artIcon;
+        const row = box([artIcon, text, controls], 'mackali-island-card-row');
         row.connect('destroy', () => {
-            this._artIcon = null;
-            this._titleLabel = null;
-            this._artistLabel = null;
-            this._playButton = null;
+            if (this._artIcon === artIcon)
+                this._artIcon = null;
+            if (this._titleLabel === titleLabel)
+                this._titleLabel = null;
+            if (this._artistLabel === artistLabel)
+                this._artistLabel = null;
+            if (this._playButton === playButton)
+                this._playButton = null;
         });
         return row;
     }
@@ -890,11 +894,20 @@ export class TimerActivity extends Activity {
 }
 
 // ---------------------------------------------------------------------------
-// Quick Audio Output & Mic Mute controls (Gvc.MixerControl — zero polling)
+// Quick Audio Output, Mic Mute controls & Live Mic/Call indicator (Gvc.MixerControl — zero polling)
 // ---------------------------------------------------------------------------
+const IGNORED_MIC_APPS = new Set([
+    'org.gnome.Settings',
+    'gnome-control-center',
+    'org.pulseaudio.pavucontrol',
+    'pavucontrol',
+    'PulseAudio Volume Control',
+    'gsd-media-keys',
+]);
+
 export class AudioActivity extends Activity {
     constructor() {
-        super('island-audio', 0);
+        super('island-audio', PRIORITY.mic);
         this._control = null;
         this._ctlIds = [];
         this._sinkId = 0;
@@ -904,7 +917,16 @@ export class AudioActivity extends Activity {
         this._outBtn = null;
         this._muteBtn = null;
         this._micBtn = null;
+        this._micCardTitle = null;
+        this._micCardIcon = null;
+        this._micCardMuteBtn = null;
+        this._micStreams = [];
+        this._micStartedAt = 0;
+        this._micTick = 0;
+        this._micLabels = [];
+        this.showHomeBelow = true;
         this.homeSection = () => this._section();
+        this.expanded = () => this._micCard();
     }
 
     start() {
@@ -919,6 +941,7 @@ export class AudioActivity extends Activity {
         const bindStreams = () => {
             this._bindStreams();
             this._refreshUi();
+            this._syncMicStreams();
         };
         this._ctlIds = [
             this._control.connect('state-changed', bindStreams),
@@ -927,11 +950,17 @@ export class AudioActivity extends Activity {
             this._control.connect('output-added', () => this._refreshUi()),
             this._control.connect('output-removed', () => this._refreshUi()),
             this._control.connect('active-output-update', () => this._refreshUi()),
+            this._control.connect('stream-added', () => this._syncMicStreams()),
+            this._control.connect('stream-removed', () => this._syncMicStreams()),
         ];
         this._bindStreams();
+        this._syncMicStreams();
     }
 
     stop() {
+        this._stopMicTimer();
+        this._micStreams = [];
+        this._micStartedAt = 0;
         this._unbindStreams();
         if (this._control) {
             for (const id of this._ctlIds) {
@@ -943,6 +972,7 @@ export class AudioActivity extends Activity {
         this._ctlIds = [];
         this._control = null;
         this._outBtn = this._muteBtn = this._micBtn = null;
+        this._micCardTitle = this._micCardIcon = this._micCardMuteBtn = null;
     }
 
     _unbindStreams() {
@@ -969,9 +999,156 @@ export class AudioActivity extends Activity {
             if (this._sink)
                 this._sinkId = this._sink.connect('notify::is-muted', () => this._refreshUi());
             this._source = this._control.get_default_source();
-            if (this._source)
-                this._sourceId = this._source.connect('notify::is-muted', () => this._refreshUi());
+            if (this._source) {
+                this._sourceId = this._source.connect('notify::is-muted', () => {
+                    this._refreshUi();
+                    if (this._micStreams.length > 0)
+                        this.island?.refresh(this);
+                });
+            }
         } catch {}
+    }
+
+    _isRealMicStream(stream) {
+        if (!(stream instanceof Gvc.MixerSourceOutput))
+            return false;
+        if (stream.is_event_stream)
+            return false;
+        const appId = stream.application_id || '';
+        const name = stream.name || '';
+        const desc = (stream.description || '').toLowerCase();
+        if (IGNORED_MIC_APPS.has(appId) || IGNORED_MIC_APPS.has(name))
+            return false;
+        if (desc.includes('peak detect'))
+            return false;
+        return true;
+    }
+
+    _syncMicStreams() {
+        if (!this._control)
+            return;
+        let next = [];
+        try {
+            next = this._control.get_source_outputs().filter(s => this._isRealMicStream(s));
+        } catch {
+            next = [];
+        }
+        const wasActive = this._micStreams.length > 0;
+        const prevApp = this._micAppName();
+        this._micStreams = next;
+        const nowActive = next.length > 0;
+
+        if (!wasActive && nowActive) {
+            this._stopMicTimer();
+            this._micStartedAt = GLib.get_monotonic_time();
+            this._micTick = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+                this._micLabels?.forEach(l => (l.text = this._micElapsed()));
+                return GLib.SOURCE_CONTINUE;
+            });
+            this.changed();
+        } else if (wasActive && !nowActive) {
+            this._stopMicTimer();
+            this._micStartedAt = 0;
+            this.changed();
+        } else if (nowActive && this._micAppName() !== prevApp) {
+            this.island?.refresh(this);
+        }
+    }
+
+    _stopMicTimer() {
+        if (this._micTick)
+            GLib.source_remove(this._micTick);
+        this._micTick = 0;
+        this._micLabels = [];
+    }
+
+    _micElapsed() {
+        const s = Math.floor((GLib.get_monotonic_time() - (this._micStartedAt || GLib.get_monotonic_time())) / GLib.USEC_PER_SEC);
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    _micTimerLabel(style) {
+        const l = label(this._micElapsed(), style);
+        this._micLabels ??= [];
+        this._micLabels.push(l);
+        l.connect('destroy', () => (this._micLabels = this._micLabels?.filter(x => x !== l)));
+        return l;
+    }
+
+    _micAppName() {
+        const s = this._micStreams[0];
+        if (!s)
+            return _('Mic');
+        const raw = (s.name || s.application_id || _('Mic')).replace(/^org\.[^.]+\./, '');
+        return raw.length > 14 ? `${raw.slice(0, 12)}…` : raw;
+    }
+
+    isActive() {
+        return this._micStreams.length > 0;
+    }
+
+    bubbleIcon() {
+        const muted = Boolean(this._source?.is_muted);
+        return icon(
+            muted ? 'microphone-sensitivity-muted-symbolic' : 'audio-input-microphone-symbolic',
+            muted ? 'mackali-island-record' : 'mackali-island-warn',
+        );
+    }
+
+    compact() {
+        const muted = Boolean(this._source?.is_muted);
+        return box([
+            icon(
+                muted ? 'microphone-sensitivity-muted-symbolic' : 'audio-input-microphone-symbolic',
+                `mackali-island-icon ${muted ? 'mackali-island-record' : 'mackali-island-warn'}`,
+            ),
+            label(this._micAppName(), 'mackali-island-text'),
+            this._micTimerLabel('mackali-island-subtitle'),
+        ]);
+    }
+
+    _micCard() {
+        const muted = Boolean(this._source?.is_muted);
+        const micIcon = icon(
+            muted ? 'microphone-sensitivity-muted-symbolic' : 'audio-input-microphone-symbolic',
+            `mackali-island-icon ${muted ? 'mackali-island-record' : 'mackali-island-warn'}`,
+        );
+        const title = label(
+            muted ? `${this._micAppName()} · ${_('Mic muted')}` : `${this._micAppName()} · ${_('Mic active')}`,
+            'mackali-island-title',
+        );
+        title.x_expand = true;
+        title.x_align = Clutter.ActorAlign.START;
+        const muteBtn = button(
+            muted ? 'microphone-sensitivity-muted-symbolic' : 'audio-input-microphone-symbolic',
+            () => {
+                if (this._source) {
+                    this._source.change_is_muted(!this._source.is_muted);
+                    this._refreshUi();
+                    this.island?.refresh(this);
+                }
+            },
+        );
+        if (muted)
+            muteBtn.add_style_class_name('mackali-island-active-chip');
+        this._micCardIcon = micIcon;
+        this._micCardTitle = title;
+        this._micCardMuteBtn = muteBtn;
+        const row = box([
+            micIcon,
+            title,
+            this._micTimerLabel('mackali-island-subtitle'),
+            muteBtn,
+        ], 'mackali-island-card-row');
+        row.connect('destroy', () => {
+            if (this._micCardIcon === micIcon)
+                this._micCardIcon = null;
+            if (this._micCardTitle === title)
+                this._micCardTitle = null;
+            if (this._micCardMuteBtn === muteBtn)
+                this._micCardMuteBtn = null;
+        });
+        return row;
     }
 
     _outputs() {
@@ -1038,6 +1215,20 @@ export class AudioActivity extends Activity {
             else
                 this._micBtn.remove_style_class_name('mackali-island-active-chip');
         }
+        if (this._micCardMuteBtn) {
+            const muted = Boolean(this._source?.is_muted);
+            this._micCardMuteBtn.child.icon_name = muted ? 'microphone-sensitivity-muted-symbolic' : 'audio-input-microphone-symbolic';
+            if (muted)
+                this._micCardMuteBtn.add_style_class_name('mackali-island-active-chip');
+            else
+                this._micCardMuteBtn.remove_style_class_name('mackali-island-active-chip');
+            if (this._micCardTitle)
+                this._micCardTitle.text = muted ? `${this._micAppName()} · ${_('Mic muted')}` : `${this._micAppName()} · ${_('Mic active')}`;
+            if (this._micCardIcon) {
+                this._micCardIcon.icon_name = muted ? 'microphone-sensitivity-muted-symbolic' : 'audio-input-microphone-symbolic';
+                this._micCardIcon.style_class = `mackali-island-icon ${muted ? 'mackali-island-record' : 'mackali-island-warn'}`;
+            }
+        }
     }
 
     _section() {
@@ -1079,7 +1270,12 @@ export class AudioActivity extends Activity {
             micBtn,
         ], 'mackali-island-card-row');
         row.connect('destroy', () => {
-            this._outBtn = this._muteBtn = this._micBtn = null;
+            if (this._outBtn === outBtn)
+                this._outBtn = null;
+            if (this._muteBtn === muteBtn)
+                this._muteBtn = null;
+            if (this._micBtn === micBtn)
+                this._micBtn = null;
         });
         return row;
     }

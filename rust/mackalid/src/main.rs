@@ -11,7 +11,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -108,9 +108,8 @@ impl Helper {
                 return;
             }
             // Write next to the file, then rename, so apps never read a half-written stylesheet
-            let tmp = path.with_extension("css.mackalid");
-            if let Err(e) = std::fs::write(&tmp, next).and_then(|_| std::fs::rename(&tmp, &path)) {
-                eprintln!("mackalid: cannot update {}: {e}", path.display());
+            if !write_atomic_pid(&path, &next) {
+                eprintln!("mackalid: cannot update {}", path.display());
             }
         }
     }
@@ -160,9 +159,8 @@ impl Helper {
             let _ = ts.set_string("theme-variant", pal.theme_variant);
         }
         if let Some(next_css) = gtk3_next {
-            let tmp = gtk3_path.with_extension("css.mackalid");
-            if let Err(e) = std::fs::write(&tmp, next_css).and_then(|_| std::fs::rename(&tmp, &gtk3_path)) {
-                eprintln!("mackalid: cannot update {}: {e}", gtk3_path.display());
+            if !write_atomic_pid(&gtk3_path, &next_css) {
+                eprintln!("mackalid: cannot update {}", gtk3_path.display());
             }
         }
     }
@@ -176,9 +174,8 @@ impl Helper {
                     println!("{}: switch gtk-theme-name to {}", path.display(), variant.title());
                     continue;
                 }
-                let tmp = path.with_extension("ini.mackalid");
-                if let Err(e) = std::fs::write(&tmp, next).and_then(|_| std::fs::rename(&tmp, &path)) {
-                    eprintln!("mackalid: cannot update {}: {e}", path.display());
+                if !write_atomic_pid(&path, &next) {
+                    eprintln!("mackalid: cannot update {}", path.display());
                 }
             }
         }
@@ -229,25 +226,35 @@ fn read_update_state() -> UpdateState {
         .unwrap_or_default()
 }
 
-fn write_update_state(state: &UpdateState) {
-    let path = update_state_path();
+fn write_atomic_pid(path: &Path, content: &str) -> bool {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let tmp = path.with_extension("conf.mackalid");
-    let _ = std::fs::write(&tmp, render_update_state(state))
-        .and_then(|_| std::fs::rename(&tmp, &path));
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("tmp");
+    let tmp = path.with_extension(format!("{ext}.mackalid.{}.tmp", std::process::id()));
+    if std::fs::write(&tmp, content).and_then(|_| std::fs::rename(&tmp, path)).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    true
+}
+
+fn write_update_state(state: &UpdateState) {
+    let path = update_state_path();
+    let _ = write_atomic_pid(&path, &render_update_state(state));
 }
 
 fn installed_version() -> String {
     let mut best = env!("CARGO_PKG_VERSION").to_string();
-    let repo_ptr = glib::user_config_dir().join("macKali").join("repo-path");
-    if let Ok(repo) = std::fs::read_to_string(repo_ptr) {
-        let ver_path = PathBuf::from(repo.trim()).join("VERSION");
-        if let Ok(ver) = std::fs::read_to_string(ver_path) {
-            let clean = ver.trim().to_string();
-            if is_newer_version(&best, &clean) {
-                best = clean;
+    let cfg_dir = glib::user_config_dir().join("macKali");
+    for marker in ["install-root", "repo-path"] {
+        if let Ok(repo) = std::fs::read_to_string(cfg_dir.join(marker)) {
+            let ver_path = PathBuf::from(repo.trim()).join("VERSION");
+            if let Ok(ver) = std::fs::read_to_string(ver_path) {
+                let clean = ver.trim().to_string();
+                if is_newer_version(&best, &clean) {
+                    best = clean;
+                }
             }
         }
     }
@@ -325,41 +332,54 @@ fn open_mackali_settings_general() {
     let _ = Command::new(prog).args(["--page", "general"]).spawn();
 }
 
-/// Runs on a background thread (never blocks GLib's main loop). Returns `Some(latest)` when
-/// a notification should be displayed on the main thread.
-fn check_updates_worker(force: bool) -> Option<String> {
-    let mut state = read_update_state();
+enum UpdateCheckResult {
+    Available(String),
+    UpToDate,
+    Failed,
+}
+
+/// Runs on a background thread (never blocks GLib's main loop).
+fn check_updates_worker(force: bool) -> UpdateCheckResult {
+    let state = read_update_state();
     let now = now_unix_secs();
     if !force && !should_check_now(&state, now, UPDATE_CHECK_INTERVAL_SECS) {
-        return pending_notification(&state, &installed_version());
+        return match pending_notification(&state, &installed_version()) {
+            Some(v) => UpdateCheckResult::Available(v),
+            None => UpdateCheckResult::UpToDate,
+        };
     }
     if !state.enabled && !force {
-        return None;
+        return UpdateCheckResult::UpToDate;
     }
     let Some(latest) = fetch_latest_release_tag() else {
         // Offline or GitHub unreachable: retry later without spamming
-        return None;
+        return UpdateCheckResult::Failed;
     };
-    state.last_checked = now;
-    state.latest_version = latest;
-    write_update_state(&state);
+    // Re-read before writing so user toggles made during curl are never clobbered
+    let mut fresh = read_update_state();
+    fresh.last_checked = now;
+    fresh.latest_version = latest;
+    write_update_state(&fresh);
     if force {
         let cur = installed_version();
-        if is_newer_version(&cur, &state.latest_version) {
-            return Some(state.latest_version);
+        if is_newer_version(&cur, &fresh.latest_version) {
+            return UpdateCheckResult::Available(fresh.latest_version);
         }
-        return None;
+        return UpdateCheckResult::UpToDate;
     }
-    pending_notification(&state, &installed_version())
+    match pending_notification(&fresh, &installed_version()) {
+        Some(v) => UpdateCheckResult::Available(v),
+        None => UpdateCheckResult::UpToDate,
+    }
 }
 
 fn trigger_background_update_check(active_notif_id: Rc<RefCell<Option<u32>>>) {
-    let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
+    let (tx, rx) = std::sync::mpsc::channel::<UpdateCheckResult>();
     std::thread::spawn(move || {
         let _ = tx.send(check_updates_worker(false));
     });
     glib::timeout_add_local(Duration::from_millis(500), move || match rx.try_recv() {
-        Ok(Some(latest)) => {
+        Ok(UpdateCheckResult::Available(latest)) => {
             if let Some(id) = send_update_notification(&latest) {
                 *active_notif_id.borrow_mut() = Some(id);
                 let mut state = read_update_state();
@@ -368,7 +388,8 @@ fn trigger_background_update_check(active_notif_id: Rc<RefCell<Option<u32>>>) {
             }
             glib::ControlFlow::Break
         }
-        Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        Ok(UpdateCheckResult::UpToDate | UpdateCheckResult::Failed)
+        | Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
         Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
     });
 }
@@ -384,15 +405,22 @@ fn main() {
     }
 
     if check_updates {
-        if let Some(latest) = check_updates_worker(true) {
-            println!("Update available: {latest}");
-            if send_update_notification(&latest).is_some() {
-                let mut state = read_update_state();
-                state.notified_version = latest;
-                write_update_state(&state);
+        match check_updates_worker(true) {
+            UpdateCheckResult::Available(latest) => {
+                println!("Update available: {latest}");
+                if send_update_notification(&latest).is_some() {
+                    let mut state = read_update_state();
+                    state.notified_version = latest;
+                    write_update_state(&state);
+                }
             }
-        } else {
-            println!("macKali {} is up to date.", installed_version());
+            UpdateCheckResult::UpToDate => {
+                println!("macKali {} is up to date.", installed_version());
+            }
+            UpdateCheckResult::Failed => {
+                eprintln!("macKali update check failed (offline, curl missing, or GitHub unreachable).");
+                std::process::exit(1);
+            }
         }
         return;
     }

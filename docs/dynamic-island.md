@@ -13,6 +13,7 @@ a compact icon in the right side of the menu bar (and **Super+Shift+V** still op
 | Feature | What it shows |
 |---|---|
 | Screen recording | Red dot and timer, with a stop button |
+| Calls & active mic | Live microphone indicator, app name and timer during voice/video calls (WhatsApp Web, Meet, Discord, Zoom) with quick mic mute |
 | VPN and tunnels | Tunnel name and IP when a VPN, WireGuard or `tun0` connects |
 | Listener connections | `:4444 ← 10.10.14.2` when a netcat, socat, pwncat or Metasploit listener gets a connection |
 | Now playing | Artwork and controls for music and videos |

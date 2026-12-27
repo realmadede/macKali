@@ -115,6 +115,20 @@ A normal `./install.sh` installation uses the bundled `macKali` wallpapers, the 
    ./scripts/providers/apple-assets-provider.sh --check
    ```
 
+### Problem: Buttons greyed out in `macKali Settings`, or it shows an older version after moving the repo / updating
+`macKali Settings` locates helper scripts (`Terminal profile`, `Login Screen`, `Cmd shortcuts`, `Update`, `Restore`, `Uninstall`) using the path recorded in `~/.config/macKali/install-root`, and reads its displayed version from the compiled `~/.local/bin/mackali-settings` binary.
+
+**Resolution:**
+1. If you moved or renamed your `macKali` folder, update `install-root` from inside the new folder:
+   ```bash
+   pwd > ~/.config/macKali/install-root
+   ```
+2. If you pulled a newer version via Git and `macKali Settings` still shows an older version, rebuild and reinstall `mackalid` and `mackali-settings`:
+   ```bash
+   ./scripts/providers/mackalid-provider.sh --install
+   ```
+   Then close and reopen **macKali Settings**.
+
 ---
 
 ## 5. Recovery & Rollback

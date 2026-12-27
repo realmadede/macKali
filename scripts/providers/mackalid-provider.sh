@@ -190,7 +190,7 @@ install_settings_app() {
 Type=Application
 Name=macKali Settings
 Comment=Menu bar, Dynamic Island, dock, animations and appearance
-Exec=$SETTINGS_BIN_TARGET
+Exec="$SETTINGS_BIN_TARGET"
 Icon=preferences-system
 Categories=Settings;DesktopSettings;GTK;
 Keywords=mac;macos;island;dock;menu;bar;theme;glass;
@@ -200,7 +200,7 @@ Actions=new-window;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=$SETTINGS_BIN_TARGET --new-window
+Exec="$SETTINGS_BIN_TARGET" --new-window
 EOF
   mkdir -p "$STATE_DIR"
   printf '%s\n' "$REPO_ROOT" > "$STATE_DIR/install-root"
@@ -239,7 +239,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=$BIN_TARGET
+ExecStart="$BIN_TARGET"
 Restart=on-failure
 RestartSec=5
 

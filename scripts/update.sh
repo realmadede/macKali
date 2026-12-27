@@ -64,9 +64,9 @@ fetch_latest_tag() {
     return 1
   fi
   if has_cmd jq; then
-    tag="$(printf '%s' "$resp" | jq -r '.tag_name // empty')"
+    tag="$(printf '%s' "$resp" | jq -r '.tag_name // empty' 2>/dev/null || true)"
   else
-    tag="$(printf '%s' "$resp" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n1 | sed -E 's/.*"([^"]+)"$/\1/')"
+    tag="$(printf '%s' "$resp" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n1 | sed -E 's/.*"([^"]+)"$/\1/' || true)"
   fi
   [ -n "$tag" ] || { log_error "Failed to parse latest release tag."; return 1; }
   echo "$tag"
@@ -150,8 +150,8 @@ cleanup() { rm -rf "$TMP_DL"; }
 trap cleanup EXIT INT TERM
 
 log_step "Downloading macKali v${LATEST_VER} release archive and SHA256SUMS..."
-curl -fsSL "$BASE_URL/$ARCHIVE" -o "$TMP_DL/$ARCHIVE"
-curl -fsSL "$BASE_URL/SHA256SUMS" -o "$TMP_DL/SHA256SUMS"
+curl -fsSL --connect-timeout 15 --max-time 300 "$BASE_URL/$ARCHIVE" -o "$TMP_DL/$ARCHIVE"
+curl -fsSL --connect-timeout 15 --max-time 30 "$BASE_URL/SHA256SUMS" -o "$TMP_DL/SHA256SUMS"
 
 log_step "Verifying SHA-256 checksum..."
 if ! grep -Eq "^[0-9a-fA-F]{64}[[:space:]]+(\\./)?${ARCHIVE}$" "$TMP_DL/SHA256SUMS"; then
@@ -164,7 +164,9 @@ fi
 }
 
 # Reject archives containing path traversal or absolute paths before extracting
-if tar -tzf "$TMP_DL/$ARCHIVE" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+# (Capture tar listing first so SIGPIPE under set -o pipefail cannot bypass grep -q)
+ARCHIVE_LIST="$(tar -tzf "$TMP_DL/$ARCHIVE")"
+if printf '%s\n' "$ARCHIVE_LIST" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
   log_error "Release archive $ARCHIVE contains unsafe paths. Aborting update."
   exit 1
 fi

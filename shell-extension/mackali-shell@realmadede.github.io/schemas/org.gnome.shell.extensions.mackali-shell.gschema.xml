@@ -7,7 +7,7 @@
     </key>
     <key name="logo-icon-style" type="s">
       <default>'auto'</default>
-      <summary>Logo icon style in the menu bar: auto, kali, distro, terminal, or custom</summary>
+      <summary>Logo icon style in the menu bar: auto (macKali logo), distro, or custom</summary>
     </key>
     <key name="logo-custom-icon" type="s">
       <default>''</default>

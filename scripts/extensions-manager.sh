@@ -1366,6 +1366,55 @@ cmd_restore() {
   log_success "Extension restoration completed successfully!"
 }
 
+cmd_ensure_user_theme() {
+  local uuid="user-theme@gnome-shell-extensions.gcampax.github.com"
+  local user_ext_dir="$HOME/.local/share/gnome-shell/extensions/$uuid"
+  local sys_ext_dir="/usr/share/gnome-shell/extensions/$uuid"
+
+  if [ -d "$sys_ext_dir" ] || [ -d "$user_ext_dir" ]; then
+    if [ "$DRY_RUN" != true ]; then
+      gsettings_add_enabled_extension "$uuid"
+      has_cmd gnome-extensions && gnome-extensions enable "$uuid" 2>/dev/null || true
+    fi
+    return 0
+  fi
+
+  detect_gnome_version
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would install GNOME User Themes ($uuid) rootlessly from extensions.gnome.org for GNOME $GNOME_MAJOR_VERSION"
+    return 0
+  fi
+
+  has_cmd curl && has_cmd jq || return 0
+  log_step "Installing GNOME User Themes extension rootlessly for GNOME $GNOME_MAJOR_VERSION..."
+  local info_json dyn_path dyn_ver
+  info_json="$(curl -fsSL --connect-timeout 10 --max-time 20 \
+    "https://extensions.gnome.org/extension-info/?uuid=${uuid}&shell_version=${GNOME_MAJOR_VERSION}" 2>/dev/null || true)"
+  dyn_path="$(printf '%s' "$info_json" | jq -r '.download_url // empty' 2>/dev/null || true)"
+  dyn_ver="$(printf '%s' "$info_json" | jq -r '.version // "ego"' 2>/dev/null || true)"
+  if [ -z "$dyn_path" ] || [[ "$dyn_path" != /download-extension/* ]]; then
+    log_warn "Could not resolve GNOME User Themes build for GNOME $GNOME_MAJOR_VERSION from extensions.gnome.org."
+    return 1
+  fi
+
+  local dl_url="https://extensions.gnome.org${dyn_path}" tmp_zip rc=0
+  tmp_zip="$(mktemp --suffix=.zip)"
+  if ! curl -fsSL --connect-timeout 15 --max-time 60 "$dl_url" -o "$tmp_zip"; then
+    rm -f "$tmp_zip"
+    log_warn "Failed to download GNOME User Themes from $dl_url"
+    return 1
+  fi
+  init_state_tracking
+  install_verified_zip "$uuid" "$tmp_zip" "$user_ext_dir" "$dyn_ver" || rc=1
+  rm -f "$tmp_zip"
+  if [ "$rc" -eq 0 ]; then
+    gsettings_add_enabled_extension "$uuid"
+    has_cmd gnome-extensions && gnome-extensions enable "$uuid" 2>/dev/null || true
+    log_success "Installed and enabled GNOME User Themes ($uuid)."
+  fi
+  return "$rc"
+}
+
 # Command dispatching
 ACTION=""
 ARG=""
@@ -1467,6 +1516,10 @@ while [[ $# -gt 0 ]]; do
       WITH_CUBE=true
       shift
       ;;
+    --ensure-user-theme)
+      ACTION="ensure-user-theme"
+      shift
+      ;;
     -h|--help)
       show_help
       exit 0
@@ -1529,5 +1582,8 @@ case "$ACTION" in
     ;;
   restore)
     cmd_restore
+    ;;
+  ensure-user-theme)
+    cmd_ensure_user_theme
     ;;
 esac

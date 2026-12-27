@@ -748,7 +748,9 @@ pub fn terminal_profile_mode() -> TerminalProfileMode {
     TerminalProfileMode::Off
 }
 
-/// Locate the macKali checkout/release directory from ~/.config/macKali/install-root.
+/// Locate the macKali checkout/release directory from ~/.config/macKali/install-root,
+/// falling back to the self-contained runtime copy in ~/.local/share/macKali/runtime
+/// so macKali Settings keeps working even if the user deletes ~/Downloads/macKali.
 pub fn install_root() -> Option<PathBuf> {
     let marker = glib::user_config_dir().join("macKali/install-root");
     if let Ok(raw) = std::fs::read_to_string(&marker) {
@@ -756,6 +758,10 @@ pub fn install_root() -> Option<PathBuf> {
         if p.join("scripts/install.sh").is_file() {
             return Some(p);
         }
+    }
+    let runtime = glib::user_data_dir().join("macKali/runtime");
+    if runtime.join("scripts/install.sh").is_file() {
+        return Some(runtime);
     }
     // Fallback when running directly from cargo build inside the repo
     if let Ok(exe) = std::env::current_exe() {

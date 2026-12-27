@@ -58,7 +58,12 @@ DO_ICONS=false
 DO_CURSORS=false
 DO_OVERLAY=false
 DO_FIREFOX=false
-FIREFOX_ROOTS=("$HOME/.mozilla/firefox" "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox")
+FIREFOX_ROOTS=(
+  "$HOME/.mozilla/firefox"
+  "${XDG_CONFIG_HOME:-$HOME/.config}/mozilla/firefox"
+  "$HOME/snap/firefox/common/.mozilla/firefox"
+  "$HOME/.var/app/org.mozilla.firefox/.mozilla/firefox"
+)
 FIREFOX_THEME_DIR="$STATE_DIR/firefox-chrome"
 USERJS_BEGIN="// === BEGIN MACKALI FIREFOX ==="
 USERJS_END="// === END MACKALI FIREFOX ==="

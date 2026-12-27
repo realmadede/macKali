@@ -23,18 +23,18 @@ permissions:
 jobs:
   build-rust:
     name: Build x86_64 Rust Tools (mackalid & mackali-settings)
-    runs-on: ubuntu-latest
-    container:
-      image: kalilinux/kali-rolling
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install Rust & GTK4/libadwaita build dependencies
+      - name: Install GTK4 & libadwaita build dependencies (Ubuntu 24.04 LTS baseline for cross-distro glibc)
         run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            cargo rustc pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev ca-certificates
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev ca-certificates
+          rustc --version
+          cargo --version
 
       - name: Test and build release binaries
         run: |

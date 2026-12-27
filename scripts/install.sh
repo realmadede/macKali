@@ -259,10 +259,19 @@ echo "  GNOME Version:   $GNOME_VERSION"
 echo "  Session Type:    $SESSION_TYPE"
 echo ""
 
-# Validate the profile and component choices before making any modifications or backups
-if ! has_cmd jq; then
-  log_error "'jq' is required to parse profiles."
-  log_warn "Install it with: sudo apt install jq"
+# Validate required CLI tools before making any modifications or backups
+if ! has_cmd jq || ! has_cmd curl; then
+  missing_deps=()
+  has_cmd curl || missing_deps+=("curl")
+  has_cmd jq || missing_deps+=("jq")
+  log_error "Missing required tool(s): ${missing_deps[*]}"
+  if has_cmd dnf; then
+    log_warn "Install with: sudo dnf install -y ${missing_deps[*]}"
+  elif has_cmd pacman; then
+    log_warn "Install with: sudo pacman -S --noconfirm ${missing_deps[*]}"
+  else
+    log_warn "Install with: sudo apt install -y ${missing_deps[*]}"
+  fi
   exit 1
 fi
 PROFILE_FILE="$REPO_ROOT/profiles/$PROFILE.json"
@@ -380,6 +389,12 @@ if [ "$APPLY_APPEARANCE" = true ] && [ "$CURSORS_ONLY" != true ]; then
   else
     PRESET_NAME="mactahoe-dark"
     [ "$APPEARANCE_MODE" = "light" ] && PRESET_NAME="mactahoe-light"
+    # Ensure GNOME User Themes is installed rootlessly on fresh Ubuntu/Fedora so the MacTahoe Shell theme applies
+    if [ "$APPLY_EXTENSIONS" = true ]; then
+      UT_CMD=("$SCRIPT_DIR/extensions-manager.sh" "--ensure-user-theme")
+      [ "$DRY_RUN" = true ] && UT_CMD+=("--dry-run")
+      "${UT_CMD[@]}" || true
+    fi
     MT_CMD=("$SCRIPT_DIR/providers/mactahoe-provider.sh" "--install" "--gtk" "--icons" "--overlay" "--firefox")
     [ "$DRY_RUN" = true ] && MT_CMD+=("--dry-run")
     "${MT_CMD[@]}" || log_warn "Some MacTahoe parts failed to install; the appearance step uses what is available."

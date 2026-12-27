@@ -356,24 +356,91 @@ do_resume() {
 
     if has_cmd gsettings; then
       gsettings set org.gnome.shell disable-user-extensions false 2>/dev/null || true
-      if [ -f "$PAUSED_DIR/disabled-extensions.txt" ]; then
-        local dis
-        dis="$(cat "$PAUSED_DIR/disabled-extensions.txt")"
-        [ -n "$dis" ] && gsettings set org.gnome.shell disabled-extensions "$dis" 2>/dev/null || true
+
+      local saved_ena="" saved_dis=""
+      [ -f "$PAUSED_DIR/enabled-extensions.txt" ] && saved_ena="$(cat "$PAUSED_DIR/enabled-extensions.txt")"
+      [ -f "$PAUSED_DIR/disabled-extensions.txt" ] && saved_dis="$(cat "$PAUSED_DIR/disabled-extensions.txt")"
+
+      # Collect all macKali extensions currently installed on this machine
+      local installed_mackali=() ext
+      local has_glidedock=false
+      if [ -f "$HOME/.local/share/gnome-shell/extensions/glidedock@bquangthien25.github.io/metadata.json" ] || \
+         [ -f "/usr/share/gnome-shell/extensions/glidedock@bquangthien25.github.io/metadata.json" ]; then
+        has_glidedock=true
       fi
-      if [ -f "$PAUSED_DIR/enabled-extensions.txt" ]; then
-        local ena
-        ena="$(cat "$PAUSED_DIR/enabled-extensions.txt")"
-        [ -n "$ena" ] && gsettings set org.gnome.shell enabled-extensions "$ena" 2>/dev/null || true
-        if has_cmd gnome-extensions; then
-          # Prompt GNOME Shell to reload each saved macKali extension live
-          local ext
-          for ext in "${MACKALI_EXTENSIONS[@]}"; do
-            if printf '%s' "$ena" | grep -qF "'$ext'"; then
-              gnome-extensions enable "$ext" 2>/dev/null || true
-            fi
-          done
+      for ext in "${MACKALI_EXTENSIONS[@]}"; do
+        # Never enable Dash to Dock alongside GlideDock
+        if [ "$ext" = "dash-to-dock@micxgx.gmail.com" ] && [ "$has_glidedock" = true ]; then
+          continue
         fi
+        if [ -f "$HOME/.local/share/gnome-shell/extensions/$ext/metadata.json" ] || \
+           [ -f "/usr/share/gnome-shell/extensions/$ext/metadata.json" ]; then
+          installed_mackali+=("$ext")
+        fi
+      done
+
+      # Reconcile enabled/disabled lists: if the user manually disabled macKali's extensions
+      # before turning macKali OFF, saved_ena won't have any macKali extensions — so fall back
+      # to re-enabling every installed macKali extension automatically.
+      local reconciled
+      reconciled="$(python3 -I - "${saved_ena:-[]}" "${saved_dis:-[]}" \
+        "$(printf '%s\n' "${installed_mackali[@]+"${installed_mackali[@]}"}")" <<'PYEOF'
+import ast, sys
+
+def parse_gvariant(s):
+    s = s.strip()
+    if s.startswith("@as "):
+        s = s[4:].strip()
+    try:
+        v = ast.literal_eval(s)
+        return [str(x) for x in v] if isinstance(v, list) else []
+    except Exception:
+        return []
+
+def fmt_gvariant(items):
+    if not items:
+        return "[]"
+    return "[" + ", ".join("'" + x.replace("'", "\\'") + "'" for x in items) + "]"
+
+enabled = parse_gvariant(sys.argv[1])
+disabled = parse_gvariant(sys.argv[2])
+installed = [x for x in sys.argv[3].splitlines() if x]
+installed_set = set(installed)
+
+# Check if any macKali extension was enabled when paused; if none were, restore all installed ones
+if not any(u in installed_set for u in enabled):
+    for u in installed:
+        if u not in enabled:
+            enabled.append(u)
+        disabled = [d for d in disabled if d != u]
+else:
+    # Ensure saved enabled extensions are never stuck in disabled-extensions
+    ena_set = set(enabled)
+    disabled = [d for d in disabled if d not in ena_set]
+
+# Keep Ubuntu's stock dock disabled when GlideDock is coming back on
+if "glidedock@bquangthien25.github.io" in enabled:
+    enabled = [u for u in enabled if u != "ubuntu-dock@ubuntu.com"]
+    if "ubuntu-dock@ubuntu.com" not in disabled:
+        disabled.append("ubuntu-dock@ubuntu.com")
+
+to_activate = [u for u in installed if u in enabled]
+print(fmt_gvariant(enabled))
+print(fmt_gvariant(disabled))
+print("\n".join(to_activate))
+PYEOF
+      )"
+
+      local new_ena new_dis
+      new_ena="$(printf '%s\n' "$reconciled" | sed -n '1p')"
+      new_dis="$(printf '%s\n' "$reconciled" | sed -n '2p')"
+      [ -n "$new_dis" ] && gsettings set org.gnome.shell disabled-extensions "$new_dis" 2>/dev/null || true
+      [ -n "$new_ena" ] && gsettings set org.gnome.shell enabled-extensions "$new_ena" 2>/dev/null || true
+
+      if has_cmd gnome-extensions; then
+        while IFS= read -r ext; do
+          [ -n "$ext" ] && gnome-extensions enable "$ext" 2>/dev/null || true
+        done < <(printf '%s\n' "$reconciled" | tail -n +3)
       fi
     fi
 

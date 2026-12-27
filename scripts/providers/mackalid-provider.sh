@@ -26,6 +26,7 @@ DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 SETTINGS_ID="io.github.realmadede.macKali.Settings"
 SETTINGS_BIN_TARGET="$HOME/.local/bin/mackali-settings"
 SETTINGS_DESKTOP="$DATA_HOME/applications/$SETTINGS_ID.desktop"
+RUNTIME_DIR="$DATA_HOME/macKali/runtime"
 STATE_DIR="$CONFIG_HOME/macKali"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
 ACTION="check"
@@ -204,6 +205,16 @@ Exec="$SETTINGS_BIN_TARGET" --new-window
 EOF
   mkdir -p "$STATE_DIR"
   printf '%s\n' "$REPO_ROOT" > "$STATE_DIR/install-root"
+  # Sync a lightweight self-contained runtime copy so macKali Settings buttons
+  # keep working even if the user later deletes ~/Downloads/macKali.
+  if [ "$REPO_ROOT" != "$RUNTIME_DIR" ] && [ -f "$REPO_ROOT/scripts/install.sh" ]; then
+    rm -rf "$RUNTIME_DIR"
+    mkdir -p "$RUNTIME_DIR"
+    for item in install.sh VERSION scripts profiles config extensions shell-extension; do
+      [ -e "$REPO_ROOT/$item" ] && cp -r "$REPO_ROOT/$item" "$RUNTIME_DIR/"
+    done
+    manifest_add "$RUNTIME_DIR"
+  fi
   manifest_add "$SETTINGS_BIN_TARGET"
   manifest_add "$SETTINGS_DESKTOP"
   manifest_add "$STATE_DIR/install-root"
@@ -214,15 +225,16 @@ EOF
 }
 
 uninstall_settings_app() {
-  [ -e "$SETTINGS_BIN_TARGET" ] || [ -e "$SETTINGS_DESKTOP" ] || return 0
+  [ -e "$SETTINGS_BIN_TARGET" ] || [ -e "$SETTINGS_DESKTOP" ] || [ -d "$RUNTIME_DIR" ] || return 0
   if [ "$DRY_RUN" = true ]; then
     log_info "[DRY-RUN] Would remove $SETTINGS_BIN_TARGET and $SETTINGS_DESKTOP"
     return 0
   fi
-  rm -f "$SETTINGS_BIN_TARGET" "$SETTINGS_DESKTOP" "$STATE_DIR/install-root"
+  rm -rf "$SETTINGS_BIN_TARGET" "$SETTINGS_DESKTOP" "$STATE_DIR/install-root" "$RUNTIME_DIR"
   manifest_remove "$SETTINGS_BIN_TARGET"
   manifest_remove "$SETTINGS_DESKTOP"
   manifest_remove "$STATE_DIR/install-root"
+  manifest_remove "$RUNTIME_DIR"
   if has_cmd update-desktop-database; then
     update-desktop-database -q "$(dirname "$SETTINGS_DESKTOP")" 2>/dev/null || true
   fi

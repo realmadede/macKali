@@ -73,24 +73,45 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         if (style === 'custom' && custom) {
             const file = Gio.File.new_for_path(custom);
             if (file.query_exists(null)) {
+                const isSymbolic = custom.endsWith('-symbolic.svg');
+                this._setFullColor(!isSymbolic);
                 this._icon.gicon = new Gio.FileIcon({file});
                 return;
             }
         }
         if (style === 'distro') {
+            this._setFullColor(false);
             // Prefer Kali's extracted dragon emblem when present; otherwise use the OS distro logo
             this._icon.icon_name = 'mackali-logo-symbolic';
             this._icon.fallback_icon_name = 'distributor-logo-symbolic';
             return;
         }
-        // Default ('auto', macKali brand logo): bundled symbolic GNOME + unbitten Apple split emblem
+        // Default ('auto', macKali brand logo): full-color blue GNOME + silver-white Apple emblem
+        const colorBrand = this._extDir?.get_child('icons')?.get_child('mackali-brand.svg');
+        if (colorBrand?.query_exists(null)) {
+            this._setFullColor(true);
+            this._icon.gicon = new Gio.FileIcon({file: colorBrand});
+            return;
+        }
         const brandFile = this._extDir?.get_child('icons')?.get_child('mackali-brand-symbolic.svg');
         if (brandFile?.query_exists(null)) {
+            this._setFullColor(false);
             this._icon.gicon = new Gio.FileIcon({file: brandFile});
             return;
         }
+        this._setFullColor(false);
         this._icon.icon_name = 'mackali-logo-symbolic';
         this._icon.fallback_icon_name = 'distributor-logo-symbolic';
+    }
+
+    _setFullColor(fullColor) {
+        if (fullColor) {
+            this._icon.remove_style_class_name('system-status-icon');
+            this._icon.add_style_class_name('mackali-logo-color');
+        } else {
+            this._icon.remove_style_class_name('mackali-logo-color');
+            this._icon.add_style_class_name('system-status-icon');
+        }
     }
 
     _item(label, callback) {

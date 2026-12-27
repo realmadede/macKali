@@ -8,6 +8,11 @@
   icon-size: 20px;
 }
 
+#panel .mackali-logo-color {
+  -st-icon-style: regular;
+  icon-size: 18px;
+}
+
 #panel .mackali-app-button {
   -natural-hpadding: 8px;
   -minimum-hpadding: 6px;

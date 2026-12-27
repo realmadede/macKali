@@ -16,6 +16,7 @@ TRAFFIC_SNAPSHOT_FILE="$HOME/.config/macKali/traffic_lights_snapshot.json"
 V2_SNAPSHOT_FILE="$HOME/.config/macKali/appearance_v2_snapshot.json"
 MANIFEST_FILE="$HOME/.config/macKali/file-manifest.json"
 STATE_DIR="$HOME/.config/macKali"
+FLATPAK_STATE_FILE="$STATE_DIR/flatpak-overrides.json"
 GTK4_CSS="$HOME/.config/gtk-4.0/gtk.css"
 GTK3_CSS="$HOME/.config/gtk-3.0/gtk.css"
 GTK4_SETTINGS="$HOME/.config/gtk-4.0/settings.ini"
@@ -387,6 +388,62 @@ font_installed() {
   has_cmd fc-list && fc-list : family | tr ',' '\n' | grep -qx "$1"
 }
 
+# Grant Flatpak apps read-only access to macKali's user GTK CSS, themes & icons so
+# Flatpak apps (e.g. Extension Manager on Fedora) render circular traffic lights & MacTahoe.
+apply_flatpak_overrides() {
+  [ "${MACKALI_NO_FLATPAK:-0}" = "1" ] && return 0
+  has_cmd flatpak || return 0
+
+  local existing added=() fs base
+  existing="$(flatpak override --user --show 2>/dev/null || true)"
+  for fs in "xdg-config/gtk-4.0:ro" "xdg-config/gtk-3.0:ro" "xdg-data/themes:ro" "xdg-data/icons:ro"; do
+    base="${fs%:ro}"
+    if printf '%s\n' "$existing" | grep -Eq "(^|;)${base}(:ro|:rw)?(;|$)"; then
+      continue
+    fi
+    if flatpak override --user --filesystem="$fs" 2>/dev/null; then
+      added+=("$fs")
+    fi
+  done
+
+  if [ "${#added[@]}" -gt 0 ] && has_cmd jq; then
+    mkdir -p "$STATE_DIR"
+    local prev="[]"
+    [ -f "$FLATPAK_STATE_FILE" ] && prev="$(cat "$FLATPAK_STATE_FILE" 2>/dev/null || echo "[]")"
+    local next
+    next="$(printf '%s\n' "${added[@]}" | jq -R . | jq -s --argjson p "$prev" '$p + . | unique')"
+    printf '%s\n' "$next" > "$FLATPAK_STATE_FILE"
+    log_success "Enabled macOS traffic lights & theming for Flatpak apps."
+  fi
+}
+
+revert_flatpak_overrides() {
+  [ -f "$FLATPAK_STATE_FILE" ] || return 0
+  local global_file="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/overrides/global"
+  if [ -f "$global_file" ] && has_cmd python3 && has_cmd jq; then
+    local to_remove
+    to_remove="$(jq -r '.[]' "$FLATPAK_STATE_FILE" 2>/dev/null || true)"
+    if [ -n "$to_remove" ]; then
+      python3 -I - "$global_file" "$to_remove" <<'PYEOF'
+import sys
+path = sys.argv[1]
+remove = {x for x in sys.argv[2].splitlines() if x}
+lines = open(path, "r", encoding="utf-8").read().splitlines()
+out = []
+for line in lines:
+    if line.startswith("filesystems="):
+        entries = [e for e in line[len("filesystems="):].split(";") if e and e not in remove]
+        if entries:
+            out.append("filesystems=" + ";".join(entries) + ";")
+    else:
+        out.append(line)
+open(path, "w", encoding="utf-8").write("\n".join(out) + ("\n" if out else ""))
+PYEOF
+    fi
+  fi
+  rm -f "$FLATPAK_STATE_FILE"
+}
+
 # Apply narrowly scoped CSS block to target file
 apply_traffic_lights_css() {
   local target_file="$1"
@@ -747,6 +804,7 @@ if [ "$ACTION" = "revert" ]; then
   fi
 
   revert_libadwaita_css
+  revert_flatpak_overrides
   restore_v2_snapshot
   revert_traffic_lights_css "$GTK4_CSS" "$gtk4_created" "$STATE_DIR/backups/gtk-4.0-gtk.css.bak"
   revert_traffic_lights_css "$GTK3_CSS" "$gtk3_created" "$STATE_DIR/backups/gtk-3.0-gtk.css.bak"
@@ -1010,6 +1068,7 @@ if [ "$REQ_TRAFFIC_LIGHTS" = true ]; then
   fi
   apply_settings_ini "$GTK4_SETTINGS" "$TARGET_THEME" "$STATE_DIR/backups/gtk-4.0-settings.ini.bak" "$FORCE_INI_THEME"
   apply_settings_ini "$GTK3_SETTINGS" "$TARGET_THEME" "$STATE_DIR/backups/gtk-3.0-settings.ini.bak" "$FORCE_INI_THEME"
+  apply_flatpak_overrides
 
   if has_cmd xfconf-query; then
     xfconf-query -c xfwm4 -p /general/button_layout -s "CHM|" 2>/dev/null || true

@@ -11,6 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.2] - 2026-12-27
+
+### Added
+- **Full-color top-left GNOME + Apple menu bar logo (`icons/mackali-brand.svg`, `menubar.js`, `stylesheet.css`)**:
+  - Shipped the full-color blue GNOME (left) + silver-white unbitten Apple (right) emblem as `icons/mackali-brand.svg` and rendered it in full color (`-st-icon-style: regular`) when **macKali logo** is active, while keeping **Distribution logo** symbolic monochrome.
+- **Engine-level Flatpak traffic lights & theming (`scripts/appearance.sh`)**:
+  - Automatically applies user-level read-only Flatpak filesystem overrides (`xdg-config/gtk-4.0:ro`, `xdg-config/gtk-3.0:ro`, `xdg-data/themes:ro`, `xdg-data/icons:ro`) when `flatpak` is installed so Fedora/Flathub apps like Extension Manager get circular traffic lights and MacTahoe styling out of the box (cleanly reverted on uninstall).
+- **Rootless automatic GNOME User Themes install (`scripts/extensions-manager.sh`, `scripts/install.sh`)**:
+  - Automatically fetches and enables `user-theme@gnome-shell-extensions.gcampax.github.com` from `extensions.gnome.org` on fresh Ubuntu and Fedora systems so the translucent MacTahoe Shell theme applies without requiring `sudo apt`/`dnf`.
+  - Added distro-specific early checks for missing `curl`/`jq`.
+- **Self-contained runtime copy for `macKali Settings` (`scripts/providers/mackalid-provider.sh`, `rust/mackali-settings/src/desktop.rs`)**:
+  - Syncs a lightweight runtime copy to `~/.local/share/macKali/runtime` so `macKali Settings` buttons (Pause/Resume, Backup, Restore, Update, Uninstall, Terminal, Login Screen, Keyboard) keep working even if the user deletes `~/Downloads/macKali`.
+
+### Fixed
+- **Cross-distro Rust binary compatibility (`.github/workflows/release.yml`, `rust/mackali-settings/Cargo.toml`)**:
+  - Built release x86_64 binaries on `ubuntu-24.04` targeting `libadwaita v1_5` (glibc 2.39) so prebuilt `mackali-settings` and `mackalid` run cleanly across Ubuntu 24.04 LTS+, Fedora 41+, Kali Rolling, and Arch.
+- **Snap & Flatpak Firefox theming (`scripts/providers/mactahoe-provider.sh`)**:
+  - Added `~/snap/firefox/common/.mozilla/firefox` and `~/.var/app/org.mozilla.firefox/.mozilla/firefox` to `FIREFOX_ROOTS`.
+- **Pause → Resume extension recovery (`scripts/toggle.sh`)**:
+  - Automatically re-enables installed macKali extensions on `--on` even if the user manually turned extensions off before turning macKali OFF.
+
+---
+
 ## [2.4.1] - 2026-12-27
 
 ### Added

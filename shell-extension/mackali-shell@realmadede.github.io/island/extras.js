@@ -7,6 +7,7 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -279,6 +280,8 @@ export class ListenerActivity extends Activity {
             this._conns = conns;
             if (changed)
                 this.changed();
+            if (fresh)
+                this.island?.flash(this, 4500);
         } catch (e) {
             if (!cancel.is_cancelled())
                 console.warn(`macKali island: listener poll error: ${e.message}`);
@@ -440,12 +443,17 @@ export class DownloadActivity extends Activity {
         if (this._doneTimer)
             GLib.source_remove(this._doneTimer);
         this._doneTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 6, () => {
+            const island = this.island;
+            if (island?._card && island._activeTab?.id === 'now' && island._current === this)
+                return GLib.SOURCE_CONTINUE;
             this._doneTimer = 0;
             this._done = null;
             this.changed();
             return GLib.SOURCE_REMOVE;
         });
         this.changed();
+        if (this._active.size === 0)
+            this.island?.flash(this, 6000);
     }
 
     isActive() {
@@ -496,16 +504,45 @@ export class DownloadActivity extends Activity {
 }
 
 // ---------------------------------------------------------------------------
-// Screenshots: a thumbnail in the pill for a few seconds after one is saved; click for Open.
+// Screenshots: flashes the pill for saved AND clipboard-only screenshots,
+// shows a 16:9 preview + Open / Show in Files in the expanded card.
 // ---------------------------------------------------------------------------
-const SCREENSHOT_DIR_NAMES = ['Screenshots', 'Screenshot', 'Capturas de pantalla', 'Captures d’écran', 'Bildschirmfotos'];
+const SCREENSHOT_DIR_NAMES = [
+    'Screenshots', 'Screenshot',
+    'Capturas de pantalla', 'Captures d’écran', "Captures d'écran",
+    'Bildschirmfotos', 'Schermate', 'Capturas de tela', 'Capturas de ecrã',
+    'Schermafdrukken', 'Zrzuty ekranu', 'Снимки экрана',
+    'スクリーンショット', '截图', '스크린샷',
+    'Ekran Görüntüleri', 'Skärmbilder', 'Skjermbilder',
+];
+const SCREENSHOT_FILE_RE = /\.(png|jpe?g|webp)$/i;
+const SCREENSHOT_NOTIF_RE = /screenshot|screen\s*capture|captura|capture d.écran|bildschirmfoto/i;
 
 function picturesDirPath() {
     return GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ??
         GLib.build_filenamev([GLib.get_home_dir(), 'Pictures']);
 }
 
+function customScreenshotDir() {
+    try {
+        const src = Gio.SettingsSchemaSource.get_default();
+        if (!src?.lookup('org.gnome.gnome-screenshot', true))
+            return null;
+        const raw = new Gio.Settings({schema_id: 'org.gnome.gnome-screenshot'})
+            .get_string('auto-save-directory').trim();
+        if (!raw)
+            return null;
+        const path = raw.startsWith('file://') ? Gio.File.new_for_uri(raw).get_path() : raw;
+        return path && GLib.file_test(path, GLib.FileTest.IS_DIR) ? path : null;
+    } catch {
+        return null;
+    }
+}
+
 function screenshotsDir() {
+    const custom = customScreenshotDir();
+    if (custom)
+        return custom;
     const pictures = picturesDirPath();
     // GNOME saves into a translated "Screenshots" folder; use the one that exists
     for (const name of SCREENSHOT_DIR_NAMES) {
@@ -520,12 +557,29 @@ export class ScreenshotActivity extends Activity {
     constructor() {
         super('island-screenshots', PRIORITY.screenshot);
         this._file = null;
+        this._clipboardOnly = false;
+        this._dir = null;
+        this._monitor = null;
+        this._monitorId = 0;
         this._parentMonitor = null;
         this._parentMonitorId = 0;
+        this._homeMonitor = null;
+        this._homeMonitorId = 0;
+        this._trayId = 0;
+        this._traySources = new Map();
+        this._timer = 0;
+        this._debounceTimer = 0;
+        this._trayCheckTimer = 0;
+        this._pendingFile = null;
+        this._lastFileKey = '';
+        this._lastFileAt = 0;
+        this._cancel = null;
         this.expanded = () => this._card();
     }
 
     start() {
+        this._cancel = new Gio.Cancellable();
+        this._watchTrayForCaptures();
         const existing = screenshotsDir();
         if (existing) {
             this._watchDir(existing);
@@ -533,21 +587,142 @@ export class ScreenshotActivity extends Activity {
         }
         // Never create directories in the user's home on enable; wait passively until GNOME creates Screenshots
         const pictures = picturesDirPath();
-        if (!GLib.file_test(pictures, GLib.FileTest.IS_DIR))
+        if (GLib.file_test(pictures, GLib.FileTest.IS_DIR)) {
+            this._watchPicturesParent(pictures);
+        } else {
+            this._watchHomeForPictures(pictures);
+        }
+    }
+
+    _watchHomeForPictures(picturesPath) {
+        const home = GLib.get_home_dir();
+        const wantName = GLib.path_get_basename(picturesPath);
+        try {
+            this._homeMonitor = Gio.File.new_for_path(home).monitor_directory(Gio.FileMonitorFlags.NONE, null);
+            this._homeMonitorId = this._homeMonitor.connect('changed', (_m, file, _other, event) => {
+                if (event !== Gio.FileMonitorEvent.CREATED || !file)
+                    return;
+                if (file.get_basename() === wantName) {
+                    this._stopHomeMonitor();
+                    const found = screenshotsDir();
+                    if (found) {
+                        this._watchDir(found);
+                        this._scanRecentInDir(found);
+                    } else {
+                        this._watchPicturesParent(picturesPath);
+                    }
+                }
+            });
+        } catch {
+            this._homeMonitor = null;
+        }
+    }
+
+    _watchPicturesParent(picturesPath) {
+        if (this._parentMonitor)
             return;
         try {
-            this._parentMonitor = Gio.File.new_for_path(pictures).monitor_directory(Gio.FileMonitorFlags.NONE, null);
+            this._parentMonitor = Gio.File.new_for_path(picturesPath).monitor_directory(Gio.FileMonitorFlags.NONE, null);
             this._parentMonitorId = this._parentMonitor.connect('changed', (_m, file, _other, event) => {
                 if (event !== Gio.FileMonitorEvent.CREATED || !file)
                     return;
                 const name = file.get_basename();
-                if (SCREENSHOT_DIR_NAMES.includes(name)) {
-                    this._stopParentMonitor();
-                    this._watchDir(file.get_path());
+                if (SCREENSHOT_DIR_NAMES.includes(name) || /screen/i.test(name)) {
+                    const p = file.get_path();
+                    if (p && GLib.file_test(p, GLib.FileTest.IS_DIR)) {
+                        this._stopParentMonitor();
+                        this._watchDir(p);
+                        // Catch the first screenshot that caused GNOME to create this folder
+                        this._scanRecentInDir(p);
+                    }
                 }
             });
         } catch {
             this._parentMonitor = null;
+        }
+    }
+
+    _watchTrayForCaptures() {
+        try {
+            this._trayId = Main.messageTray.connect('source-added', (_t, src) => this._watchTraySource(src));
+            Main.messageTray.getSources().forEach(src => this._watchTraySource(src));
+        } catch {
+            this._trayId = 0;
+        }
+    }
+
+    _watchTraySource(source) {
+        if (!source || this._traySources.has(source))
+            return;
+        const onNotif = (_s, n) => {
+            const title = `${source.title ?? ''} ${n?.title ?? ''} ${n?.body ?? ''}`;
+            if (!SCREENSHOT_NOTIF_RE.test(title))
+                return;
+            // Give the filesystem monitor ~220ms to pick up a saved file first;
+            // if none arrives, show a clipboard-only capture confirmation.
+            const firedAt = GLib.get_monotonic_time();
+            if (this._trayCheckTimer)
+                GLib.source_remove(this._trayCheckTimer);
+            this._trayCheckTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 220, () => {
+                this._trayCheckTimer = 0;
+                if (!this.enabled || !this.island)
+                    return GLib.SOURCE_REMOVE;
+                if (this._file && (GLib.get_monotonic_time() - this._lastFileAt) < 1500000)
+                    return GLib.SOURCE_REMOVE;
+                const dirPath = this._dir?.get_path?.() ?? screenshotsDir();
+                if (dirPath && !this._monitor) {
+                    this._stopHomeMonitor();
+                    this._stopParentMonitor();
+                    this._watchDir(dirPath);
+                }
+                if (dirPath) {
+                    this._scanRecentInDir(dirPath, firedAt, true);
+                } else {
+                    this._showClipboard();
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        const ids = [];
+        try {
+            ids.push(source.connect('notification-request-banner', onNotif));
+        } catch {}
+        try {
+            ids.push(source.connect('destroy', () => this._traySources.delete(source)));
+        } catch {}
+        this._traySources.set(source, ids);
+    }
+
+    async _scanRecentInDir(dirPath, refUs = GLib.get_monotonic_time(), fallbackClipboard = false) {
+        if (!this._cancel || !dirPath)
+            return;
+        const cancel = this._cancel;
+        const entries = await enumerateFilesAsync(
+            dirPath,
+            'standard::name,time::modified,time::modified-usec',
+            Gio.FileQueryInfoFlags.NONE,
+            cancel,
+        );
+        if (cancel.is_cancelled() || !this.enabled || !this.island)
+            return;
+        const nowSec = GLib.get_real_time() / GLib.USEC_PER_SEC;
+        let newest = null;
+        let newestMtime = 0;
+        for (const info of entries) {
+            const name = info.get_name();
+            if (!SCREENSHOT_FILE_RE.test(name))
+                continue;
+            const mtime = info.get_attribute_uint64('time::modified') +
+                info.get_attribute_uint32('time::modified-usec') / 1e6;
+            if ((nowSec - mtime) <= 6 && mtime > newestMtime) {
+                newestMtime = mtime;
+                newest = name;
+            }
+        }
+        if (newest) {
+            this._scheduleFileShow(Gio.File.new_for_path(GLib.build_filenamev([dirPath, newest])));
+        } else if (fallbackClipboard && (GLib.get_monotonic_time() - this._lastFileAt) > 1500000) {
+            this._showClipboard();
         }
     }
 
@@ -557,18 +732,51 @@ export class ScreenshotActivity extends Activity {
         this._dir = Gio.File.new_for_path(path);
         try {
             this._monitor = this._dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
-            // GNOME writes the file then closes it: show it once it is complete
             this._monitorId = this._monitor.connect('changed', (_m, file, other, event) => {
                 const E = Gio.FileMonitorEvent;
                 const target = event === E.RENAMED ? other : file;
-                if ((event === E.CHANGES_DONE_HINT || event === E.RENAMED || event === E.MOVED_IN) &&
-                    target && /\.(png|jpe?g|webp)$/i.test(target.get_basename()))
-                    this._show(target);
+                if ((event === E.CREATED || event === E.CHANGES_DONE_HINT ||
+                     event === E.RENAMED || event === E.MOVED_IN) &&
+                    target && SCREENSHOT_FILE_RE.test(target.get_basename()))
+                    this._scheduleFileShow(target);
             });
         } catch (e) {
             console.warn(`macKali island: cannot watch Screenshots (${e.message})`);
             this._monitor = null;
         }
+    }
+
+    _scheduleFileShow(file) {
+        // Debounce 180ms so CREATED + CHANGES_DONE_HINT coalesce and the PNG finishes flushing
+        this._pendingFile = file;
+        if (this._trayCheckTimer)
+            GLib.source_remove(this._trayCheckTimer);
+        this._trayCheckTimer = 0;
+        if (this._debounceTimer)
+            GLib.source_remove(this._debounceTimer);
+        this._debounceTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 180, () => {
+            this._debounceTimer = 0;
+            const target = this._pendingFile;
+            this._pendingFile = null;
+            if (!target || !this.enabled || !this.island)
+                return GLib.SOURCE_REMOVE;
+            const key = target.get_path() ?? target.get_uri();
+            const now = GLib.get_monotonic_time();
+            if (key === this._lastFileKey && (now - this._lastFileAt) < 1500000)
+                return GLib.SOURCE_REMOVE;
+            this._lastFileKey = key;
+            this._lastFileAt = now;
+            this._showFile(target);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _stopHomeMonitor() {
+        if (this._homeMonitor && this._homeMonitorId)
+            this._homeMonitor.disconnect(this._homeMonitorId);
+        this._homeMonitor?.cancel();
+        this._homeMonitor = null;
+        this._homeMonitorId = 0;
     }
 
     _stopParentMonitor() {
@@ -580,20 +788,44 @@ export class ScreenshotActivity extends Activity {
     }
 
     stop() {
+        this._cancel?.cancel();
+        this._cancel = null;
+        this._stopHomeMonitor();
         this._stopParentMonitor();
+        if (this._trayId) {
+            try {
+                Main.messageTray.disconnect(this._trayId);
+            } catch {}
+        }
+        this._trayId = 0;
+        for (const [src, ids] of this._traySources) {
+            for (const id of ids) {
+                try {
+                    src.disconnect(id);
+                } catch {}
+            }
+        }
+        this._traySources.clear();
         if (this._monitor && this._monitorId)
             this._monitor.disconnect(this._monitorId);
         this._monitor?.cancel();
         this._monitor = null;
         this._monitorId = 0;
+        if (this._trayCheckTimer)
+            GLib.source_remove(this._trayCheckTimer);
+        this._trayCheckTimer = 0;
+        if (this._debounceTimer)
+            GLib.source_remove(this._debounceTimer);
+        this._debounceTimer = 0;
+        this._pendingFile = null;
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
         this._file = null;
+        this._clipboardOnly = false;
     }
 
-    _show(file) {
-        this._file = file;
+    _armExpire() {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 6, () => {
@@ -603,44 +835,85 @@ export class ScreenshotActivity extends Activity {
                 return GLib.SOURCE_CONTINUE;
             this._timer = 0;
             this._file = null;
+            this._clipboardOnly = false;
             this.changed();
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    _showFile(file) {
+        this._file = file;
+        this._clipboardOnly = false;
+        this._armExpire();
         this.changed();
-        this.island?.refresh(this);
+        this.island?.flash(this, 6000);
+    }
+
+    _showClipboard() {
+        this._file = null;
+        this._clipboardOnly = true;
+        this._armExpire();
+        this.changed();
+        this.island?.flash(this, 4000);
     }
 
     isActive() {
-        return Boolean(this._file);
+        return Boolean(this._file || this._clipboardOnly);
     }
 
-    _thumb(size) {
-        return new St.Icon({gicon: new Gio.FileIcon({file: this._file}), icon_size: size, style_class: 'mackali-island-thumb'});
+    bubbleIcon() {
+        return icon('camera-photo-symbolic', 'mackali-island-ok');
+    }
+
+    _preview() {
+        if (!this._file)
+            return icon('camera-photo-symbolic', 'mackali-island-icon mackali-island-ok');
+        const uri = this._file.get_uri().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        return new St.Widget({
+            style_class: 'mackali-island-shot-preview',
+            style: `background-image: url("${uri}"); background-size: cover; background-position: center;`,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
     }
 
     compact() {
-        return box([this._thumb(16), label('Screenshot saved', 'mackali-island-text')]);
+        const text = this._file ? _('Screenshot saved') : _('Screenshot copied');
+        return box([
+            icon('camera-photo-symbolic', 'mackali-island-icon mackali-island-ok'),
+            label(text, 'mackali-island-text'),
+        ]);
     }
 
     _card() {
         const file = this._file;
-        if (!file)
-            return box([label('Screenshot', 'mackali-island-title')], 'mackali-island-tab-body', true);
-        return box([
-            this._thumb(96),
-            box([
-                label('Screenshot saved', 'mackali-island-title'),
-                label(file.get_basename(), 'mackali-island-subtitle', true),
+        if (!file) {
+            return box([
+                icon('camera-photo-symbolic', 'mackali-island-icon mackali-island-ok'),
                 box([
-                    textButton('Open', () => {
-                        openUri(file.get_uri());
-                        this.island?.closeCard();
-                    }),
-                    textButton('Show in Files', () => {
-                        openUri(this._dir.get_uri());
-                        this.island?.closeCard();
-                    }),
-                ], 'mackali-island-controls'),
+                    label(_('Screenshot copied'), 'mackali-island-title'),
+                    label(_('Ready to paste from clipboard'), 'mackali-island-subtitle', true),
+                ], 'mackali-island-card-col', true),
+            ], 'mackali-island-card-row');
+        }
+        const parentDir = file.get_parent?.() ?? this._dir;
+        const buttons = [
+            textButton(_('Open'), () => {
+                openUri(file.get_uri());
+                this.island?.closeCard();
+            }),
+        ];
+        if (parentDir) {
+            buttons.push(textButton(_('Show in Files'), () => {
+                openUri(parentDir.get_uri());
+                this.island?.closeCard();
+            }));
+        }
+        return box([
+            this._preview(),
+            box([
+                label(_('Screenshot saved'), 'mackali-island-title'),
+                label(file.get_basename(), 'mackali-island-subtitle', true),
+                box(buttons, 'mackali-island-controls'),
             ], 'mackali-island-card-col', true),
         ], 'mackali-island-card-row');
     }
@@ -720,13 +993,29 @@ const DEVICE_KINDS = {
     21: ['Audio device', 'audio-speakers-symbolic'],
 };
 
+function audioIconForDevice(dev) {
+    const raw = `${dev?.icon_name ?? dev?.get_icon_name?.() ?? ''} ${dev?.description ?? dev?.get_description?.() ?? ''}`.toLowerCase();
+    if (raw.includes('headset'))
+        return 'audio-headset-symbolic';
+    if (raw.includes('headphone') || raw.includes('earbud') || raw.includes('airpod'))
+        return 'audio-headphones-symbolic';
+    return 'audio-speakers-symbolic';
+}
+
 export class DeviceActivity extends Activity {
     constructor() {
         super('island-devices', 0);
         this._gen = 0;
         this._text = '';
         this._iconName = 'bluetooth-active-symbolic';
-        this._names = new Map(); // object path -> [name, icon] (so removal can say which)
+        this._names = new Map(); // UPower object path -> [name, icon]
+        this._audioControl = null;
+        this._audioIds = [];
+        this._audioOutputs = new Map(); // Gvc UI device id -> [name, icon]
+        this._audioReady = false;
+        this._audioWarmupTimer = 0;
+        this._lastFlashName = '';
+        this._lastFlashAt = 0;
     }
 
     start() {
@@ -748,6 +1037,26 @@ export class DeviceActivity extends Activity {
                     // UPower missing: nothing to watch
                 }
             });
+
+        // Also watch PipeWire/PulseAudio outputs (wired/USB/non-battery Bluetooth audio)
+        try {
+            this._audioControl = Volume.getMixerControl();
+            if (this._audioControl) {
+                this._audioReady = false;
+                this._seedAudioOutputs();
+                this._audioIds = [
+                    this._audioControl.connect('output-added', (_c, id) => this._onAudioOutputAdded(id)),
+                    this._audioControl.connect('output-removed', (_c, id) => this._onAudioOutputRemoved(id)),
+                ];
+                this._audioWarmupTimer = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 2, () => {
+                    this._audioWarmupTimer = 0;
+                    this._audioReady = true;
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        } catch {
+            this._audioControl = null;
+        }
     }
 
     stop() {
@@ -758,6 +1067,61 @@ export class DeviceActivity extends Activity {
             this._bus.signal_unsubscribe(this._removedId);
         this._addedId = this._removedId = 0;
         this._names.clear();
+        if (this._audioWarmupTimer)
+            GLib.source_remove(this._audioWarmupTimer);
+        this._audioWarmupTimer = 0;
+        if (this._audioControl) {
+            for (const id of this._audioIds) {
+                try {
+                    this._audioControl.disconnect(id);
+                } catch {}
+            }
+        }
+        this._audioIds = [];
+        this._audioControl = null;
+        this._audioOutputs.clear();
+        this._audioReady = false;
+    }
+
+    _seedAudioOutputs() {
+        if (!this._audioControl)
+            return;
+        try {
+            for (const s of this._audioControl.get_sinks()) {
+                const dev = this._audioControl.lookup_device_from_stream(s);
+                if (!dev)
+                    continue;
+                const id = dev.get_id();
+                const name = dev.get_description?.() || dev.description || 'Audio device';
+                this._audioOutputs.set(id, [name, audioIconForDevice(dev)]);
+            }
+        } catch {}
+    }
+
+    _onAudioOutputAdded(id) {
+        if (!this._audioControl || !this.enabled || !this.island)
+            return;
+        let dev = null;
+        try {
+            dev = this._audioControl.lookup_output_id(id);
+        } catch {}
+        if (!dev)
+            return;
+        const name = (dev.get_description?.() || dev.description || '').trim();
+        if (!name || /dummy|built-in|internal|hdmi|displayport/i.test(name))
+            return;
+        const iconName = audioIconForDevice(dev);
+        const alreadyKnown = this._audioOutputs.has(id);
+        this._audioOutputs.set(id, [name, iconName]);
+        if (this._audioReady && !alreadyKnown)
+            this._flash(`${name} connected`, iconName, name);
+    }
+
+    _onAudioOutputRemoved(id) {
+        const known = this._audioOutputs.get(id);
+        this._audioOutputs.delete(id);
+        if (this._audioReady && known)
+            this._flash(`${known[0]} disconnected`, known[1], known[0]);
     }
 
     _added(path, announce) {
@@ -772,7 +1136,7 @@ export class DeviceActivity extends Activity {
             this._names.set(path, [name, kind[1]]);
             if (announce) {
                 const pct = proxy.Percentage > 0 ? `  ${Math.round(proxy.Percentage)}%` : '';
-                this._flash(`${name} connected${pct}`, kind[1]);
+                this._flash(`${name} connected${pct}`, kind[1], name, true);
             }
         });
     }
@@ -781,10 +1145,20 @@ export class DeviceActivity extends Activity {
         const known = this._names.get(path);
         this._names.delete(path);
         if (known)
-            this._flash(`${known[0]} disconnected`, known[1]);
+            this._flash(`${known[0]} disconnected`, known[1], known[0], true);
     }
 
-    _flash(text, iconName) {
+    _flash(text, iconName, dedupName = '', preferBattery = false) {
+        const now = GLib.get_monotonic_time();
+        const key = dedupName.toLowerCase();
+        // Avoid double-flashing when Bluetooth headphones trigger both PipeWire and UPower;
+        // still allow a UPower update with battery % to upgrade a plain audio flash.
+        if (!preferBattery && key && key === this._lastFlashName && (now - this._lastFlashAt) < 3000000)
+            return;
+        if (key) {
+            this._lastFlashName = key;
+            this._lastFlashAt = now;
+        }
         this._text = text;
         this._iconName = iconName;
         this.island?.flash(this, 2500);
@@ -979,6 +1353,10 @@ export class ProxyActivity extends Activity {
         return this._manual.length > 0 || this._chains.length > 0;
     }
 
+    bubbleIcon() {
+        return icon('network-transmit-receive-symbolic', 'mackali-island-warn');
+    }
+
     compact() {
         let text = 'Proxy';
         if (this._chains.length > 0) {
@@ -1152,6 +1530,10 @@ export class TmuxActivity extends Activity {
 
     isActive() {
         return this._sessions.length > 0;
+    }
+
+    bubbleIcon() {
+        return icon('utilities-terminal-symbolic', 'mackali-island-ok');
     }
 
     compact() {

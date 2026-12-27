@@ -326,6 +326,13 @@
   border-radius: 6px;
 }
 
+.mackali-island-shot-preview {
+  width: 112px;
+  height: 64px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
 /* ---- Island Calendar month grid & local reminders ---------------------------------------------- */
 .mackali-cal-header {
   spacing: 8px;

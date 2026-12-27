@@ -140,10 +140,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.6/macKali-v2.4.6.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.6/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.7/macKali-v2.4.7.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.7/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.4.6.tar.gz && cd macKali-v2.4.6
+tar -xzf macKali-v2.4.7.tar.gz && cd macKali-v2.4.7
 ./install.sh --interactive
 ```
 

@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.7] - 2026-12-27
+
+### Fixed
+- **Dynamic Island Screenshot activity (`shell-extension/.../island/extras.js`, `stylesheet.css`)**:
+  - Now flashes the pill (`6s`) and provides `bubbleIcon()` so higher-priority activities never hide it.
+  - Eliminated the first-screenshot race when `~/Pictures/Screenshots` (or `~/Pictures`) does not exist yet, added 180ms debounce + deduplication across `CREATED`/`CHANGES_DONE_HINT`/`RENAMED`/`MOVED_IN`, expanded locale + custom `org.gnome.gnome-screenshot` directory support, and hooked GNOME's `Screen Capture` tray notifications for clipboard-only screenshots.
+  - Replaced the squished 16×16/96×96 `St.Icon` thumbnail with a crisp `camera-photo-symbolic` pill icon and a `112×64` rounded 16:9 `background-size: cover` preview in the expanded card.
+- **Dynamic Island activity reliability sweep (`island/activities.js`, `island/extras.js`)**:
+  - **Timer:** Fixed `"Timer done"` reverting to `0:00` on re-sync during its 5s flash.
+  - **Downloads:** Flashes `"Downloaded"` over higher-priority activities and pauses card expiry while the Downloads card is open.
+  - **VPN / Tunnels:** Added IPv6 (`notify::ip6-config` / `get_ip6_config`) fallback for IPv6-only WireGuard and VPN tunnels.
+  - **Listeners:** Flashes the pill (`4.5s`) when a new incoming reverse-shell connection arrives even during Screen Recording.
+  - **Notifications:** Clicking a flashed notification pill now activates the notification directly.
+  - **Proxy & tmux:** Added `bubbleIcon()` so active `proxychains` and `tmux` sessions appear in the secondary side bubble.
+  - **Connected Devices:** Added PipeWire/PulseAudio (`Gvc.MixerControl`) output connect/disconnect announcements alongside UPower with 3s deduplication.
+
+---
+
 ## [2.4.6] - 2026-12-27
 
 ### Fixed

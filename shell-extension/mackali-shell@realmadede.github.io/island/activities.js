@@ -532,7 +532,11 @@ export class VpnActivity extends Activity {
 
     _watchDevices() {
         this._unwatchDevices();
-        this._deviceIds = this._client.get_devices().map(d => [d, d.connect('notify::ip4-config', () => this._scheduleSync())]);
+        this._deviceIds = [];
+        for (const d of this._client.get_devices()) {
+            this._deviceIds.push([d, d.connect('notify::ip4-config', () => this._scheduleSync())]);
+            this._deviceIds.push([d, d.connect('notify::ip6-config', () => this._scheduleSync())]);
+        }
     }
 
     _unwatchDevices() {
@@ -546,19 +550,25 @@ export class VpnActivity extends Activity {
             /^(tun|tap|wg|ppp)\d*/.test(device.get_iface() ?? '');
     }
 
+    _tunnelAddress(obj) {
+        return obj.get_ip4_config()?.get_addresses()?.[0]?.get_address() ??
+            obj.get_ip6_config()?.get_addresses()?.[0]?.get_address() ??
+            null;
+    }
+
     _scan() {
         const out = [];
         for (const d of this._client?.get_devices() ?? []) {
             if (!this._isTunnel(d))
                 continue;
-            const addr = d.get_ip4_config()?.get_addresses()?.[0]?.get_address();
+            const addr = this._tunnelAddress(d);
             if (addr)
                 out.push({iface: d.get_iface(), ip: addr});
         }
         for (const ac of this._client?.get_active_connections() ?? []) {
             if (!ac.get_vpn?.())
                 continue;
-            const addr = ac.get_ip4_config()?.get_addresses()?.[0]?.get_address();
+            const addr = this._tunnelAddress(ac);
             if (addr && !out.some(t => t.ip === addr))
                 out.push({iface: ac.get_id(), ip: addr});
         }
@@ -709,6 +719,8 @@ export class TimerActivity extends Activity {
         super('island-timer', PRIORITY.timer);
         this._remaining = 0;
         this._running = false;
+        this._finished = false;
+        this._doneTimer = 0;
         this._labels = [];
         this.expanded = () => this._card();
         this.homeSection = () => this._quickStart();
@@ -741,6 +753,11 @@ export class TimerActivity extends Activity {
     }
 
     begin(seconds, modeLabel = null) {
+        if (this._doneTimer) {
+            GLib.source_remove(this._doneTimer);
+            this._doneTimer = 0;
+        }
+        this._finished = false;
         this._remaining = seconds;
         this._modeLabel = modeLabel;
         this._run();
@@ -780,6 +797,10 @@ export class TimerActivity extends Activity {
         if (this._tick)
             GLib.source_remove(this._tick);
         this._tick = 0;
+        if (this._doneTimer)
+            GLib.source_remove(this._doneTimer);
+        this._doneTimer = 0;
+        this._finished = false;
         this._remaining = 0;
         this._running = false;
         if (sync)
@@ -795,15 +816,20 @@ export class TimerActivity extends Activity {
             // no sound theme: the visual flash is enough
         }
         this._finished = true;
+        if (this._doneTimer)
+            GLib.source_remove(this._doneTimer);
+        this._doneTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5200, () => {
+            this._doneTimer = 0;
+            this._finished = false;
+            return GLib.SOURCE_REMOVE;
+        });
         this.island?.flash(this, 5000);
         this.changed();
     }
 
     compact() {
-        if (this._finished && this._remaining <= 0) {
-            this._finished = false;
+        if (this._finished && this._remaining <= 0)
             return box([icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'), label('Timer done', 'mackali-island-text')]);
-        }
         return box([icon('alarm-symbolic', 'mackali-island-icon mackali-island-warn'), this._timeLabel('mackali-island-text mackali-island-warn')]);
     }
 
@@ -1288,6 +1314,18 @@ export class NotificationActivity extends Activity {
     constructor() {
         super('island-notifications', PRIORITY.notification);
         this._sources = new Map();
+        this.onClick = () => this._activate();
+    }
+
+    _activate() {
+        const n = this._notification;
+        this._notification = null;
+        if (n) {
+            try {
+                n.activate?.();
+            } catch {}
+        }
+        this.changed();
     }
 
     start() {

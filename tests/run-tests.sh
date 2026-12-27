@@ -1202,11 +1202,11 @@ test_mackalid_provider() {
   HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" MACKALI_SETTINGS_BIN="$fake" "$p" --install >/dev/null || return 1
   [ -x "$home/.local/bin/mackalid" ] || return 1
   local desktop="$home/.local/share/applications/io.github.realmadede.macKali.Settings.desktop"
-  [ -x "$home/.local/bin/mackali-settings" ] && grep -qx "Exec=$home/.local/bin/mackali-settings" "$desktop" || { echo "settings app not installed"; return 1; }
-  grep -qx "Actions=new-window;" "$desktop" && grep -qx "Exec=$home/.local/bin/mackali-settings --new-window" "$desktop" || { echo "New Window desktop action missing"; return 1; }
+  [ -x "$home/.local/bin/mackali-settings" ] && grep -qx "Exec=\"$home/.local/bin/mackali-settings\"" "$desktop" || { echo "settings app not installed"; return 1; }
+  grep -qx "Actions=new-window;" "$desktop" && grep -qx "Exec=\"$home/.local/bin/mackali-settings\" --new-window" "$desktop" || { echo "New Window desktop action missing"; return 1; }
   [ -f "$home/.config/macKali/install-root" ] || { echo "install-root not recorded"; return 1; }
   if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop" || return 1; fi
-  grep -q "^ExecStart=$home/.local/bin/mackalid$" "$home/.config/systemd/user/mackalid.service" || return 1
+  grep -q "^ExecStart=\"$home/.local/bin/mackalid\"$" "$home/.config/systemd/user/mackalid.service" || return 1
   grep -qx -- "--once" "$home/ran" || { echo "not applied once on install"; return 1; }
   jq -e --arg b "$home/.local/bin/mackalid" 'index($b) != null' "$home/.config/macKali/file-manifest.json" >/dev/null || return 1
   HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --check | grep -q "installed" || return 1

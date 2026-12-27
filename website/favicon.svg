@@ -1,39 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1e1e24"/>
-      <stop offset="100%" stop-color="#0b0b0e"/>
+    <!-- Vibrant GNOME / Kali blue for the left footprint half -->
+    <linearGradient id="gnome-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B9EFF"/>
+      <stop offset="100%" stop-color="#0E63E5"/>
     </linearGradient>
-    <linearGradient id="kali-blue" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#55a5ff"/>
-      <stop offset="100%" stop-color="#0066eb"/>
+    <!-- Anodized silver-white for the right unbitten apple half (crisp on both dark & light themes) -->
+    <linearGradient id="apple-silver" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#B8C4D4"/>
     </linearGradient>
-    <linearGradient id="traffic-red" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ff5f57"/>
-      <stop offset="100%" stop-color="#e0443e"/>
-    </linearGradient>
-    <linearGradient id="traffic-yellow" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#febc2e"/>
-      <stop offset="100%" stop-color="#d89e24"/>
-    </linearGradient>
-    <linearGradient id="traffic-green" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#28c840"/>
-      <stop offset="100%" stop-color="#1aab29"/>
-    </linearGradient>
+    <!-- Clip masks to keep a razor-sharp vertical split at x = 64 with a 3px gap -->
+    <clipPath id="left-half">
+      <rect x="0" y="0" width="62.5" height="128"/>
+    </clipPath>
+    <clipPath id="right-half">
+      <rect x="65.5" y="0" width="62.5" height="128"/>
+    </clipPath>
   </defs>
 
-  <!-- App icon squircle background -->
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="rgba(255,255,255,0.15)" stroke-width="1.5"/>
+  <!-- LEFT HALF: Minimalist GNOME footprint -->
+  <g clip-path="url(#left-half)" fill="url(#gnome-blue)">
+    <!-- 4 organic toes arcing from outer-left (small) to inner-center (large big toe) -->
+    <ellipse cx="17.5" cy="54" rx="5.4" ry="8.2" transform="rotate(-24 17.5 54)"/>
+    <ellipse cx="27.5" cy="39.5" rx="6.2" ry="9.8" transform="rotate(-14 27.5 39.5)"/>
+    <ellipse cx="41" cy="29.5" rx="7.2" ry="11.4" transform="rotate(-4 41 29.5)"/>
+    <ellipse cx="57" cy="24.5" rx="9.2" ry="14.2" transform="rotate(6 57 24.5)"/>
 
-  <!-- Window Header traffic light dots -->
-  <circle cx="14" cy="14" r="3.2" fill="url(#traffic-red)"/>
-  <circle cx="23" cy="14" r="3.2" fill="url(#traffic-yellow)"/>
-  <circle cx="32" cy="14" r="3.2" fill="url(#traffic-green)"/>
+    <!-- Sweeping GNOME sole / arch terminating cleanly at the center split -->
+    <path d="M 62.5 47.5
+             C 48 45.5, 31 53.5, 25.5 67.5
+             C 20.5 80, 26.5 94.5, 37.5 103.5
+             C 46.5 111, 56 113.5, 62.5 111.5
+             L 62.5 96.5
+             C 56.5 97, 50.5 93.5, 48.5 87
+             C 46 79, 52 72.5, 62.5 72.5
+             Z"/>
+  </g>
 
-  <!-- Divider line -->
-  <line x1="8" y1="22" x2="56" y2="22" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+  <!-- RIGHT HALF: Smooth, unbitten Apple silhouette + leaf -->
+  <g clip-path="url(#right-half)" fill="url(#apple-silver)" stroke="#64748B" stroke-opacity="0.35" stroke-width="1.2" stroke-linejoin="round">
+    <!-- Minimalist tilted leaf above the crown -->
+    <path d="M 66.5 34.5
+             C 67 23, 75.5 14, 87 13
+             C 87.5 24.5, 79 34, 66.5 34.5 Z"/>
 
-  <!-- Terminal prompt command symbol: >_ styled with Kali cyan-blue -->
-  <path d="M16 32 L26 39 L16 46" fill="none" stroke="url(#kali-blue)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <line x1="32" y1="46" x2="48" y2="46" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- Smooth continuous unbitten right apple body -->
+    <path d="M 65.5 42
+             C 74 42, 81 36.5, 91.5 37
+             C 105.5 37.5, 115.5 50, 115.5 67.5
+             C 115.5 87.5, 103.5 112.5, 88.5 113
+             C 80 113.2, 74 107.5, 65.5 107.5
+             Z"/>
+  </g>
 </svg>

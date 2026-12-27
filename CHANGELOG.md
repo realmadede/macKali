@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.8] - 2026-12-27
+
+### Fixed
+- **Ubuntu & fresh GNOME extension auto-enable (`scripts/extensions-manager.sh`)**:
+  - Added a built-in `python3` `zipfile` fallback in `install_verified_zip()` (with Zip Slip, symlink, and `metadata.json` UUID validation) so fresh Ubuntu/Debian/Fedora installs without `unzip` still install `macos-control-center`, `blur-my-shell`, and `rounded-window-corners`.
+  - Updated `gsettings_add_enabled_extension()` / `gsettings_remove_enabled_extension()` and `cmd_enable()` to clear `disable-user-extensions` and properly update `disabled-extensions` so Ubuntu’s system-mode `ubuntu-dock@ubuntu.com` stays disabled and macKali extensions activate cleanly on next login.
+- **Desktop Widgets Liquid Glass shader & frosted tint (`widgets/cards.js`, `stylesheet.css`)**:
+  - Fixed GNOME 50 `Shell.GLSLEffect` fragment sampler (`uniform sampler2D tex;`) so widgets render real curved-bevel Snell refraction, subtle RGB chromatic rim, and diagonal Fresnel specular highlight over the blurred wallpaper clone, tuned to match Control Center’s creamy frosted tint.
+- **Kali Distribution logo & cleaner Preferences (`menubar.js`, `prefs.js`)**:
+  - Preferred `mackali-logo-symbolic` (Kali’s dragon) over Debian’s swirl when **Distribution logo** is selected on Kali, falling back to `distributor-logo-symbolic` on Ubuntu/Fedora/Arch/Debian.
+  - Trimmed verbose descriptions and subtitles across `prefs.js` to match `macKali Settings`.
+
+---
+
 ## [2.3.7] - 2026-12-27
 
 ### Added

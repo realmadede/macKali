@@ -267,12 +267,9 @@ export default class MacKaliPreferences extends ExtensionPreferences {
 
         const compatGroup = new Adw.PreferencesGroup({
             title: _('Optional Extension Compatibility'),
-            description: _('Disabled by default; enable only if you also use these extensions.'),
         });
-        addSwitch(compatGroup, settings, 'blur-theme-sync', _('Sync Blur My Shell on Light/Dark change'),
-            _('Refreshes Blur My Shell overview and static panel blur when switching themes'));
-        addSwitch(compatGroup, settings, 'panel-glyph-tune', _('Compact Control Center glyph sizing'),
-            _('Adjusts Wi-Fi and battery icon proportions on a compact 24px macOS Control Center bar'));
+        addSwitch(compatGroup, settings, 'blur-theme-sync', _('Sync Blur My Shell on Light/Dark change'));
+        addSwitch(compatGroup, settings, 'panel-glyph-tune', _('Compact Control Center glyph sizing'));
         menuPage.add(compatGroup);
 
         window.add(menuPage);
@@ -310,8 +307,7 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         });
         addSwitch(islandTabs, settings, 'island-calendar', _('Calendar &amp; reminders'));
         addSwitch(islandTabs, settings, 'island-notes', _('Quick Notes'));
-        addSwitch(islandTabs, settings, 'island-clipboard', _('Clipboard history'),
-            _('In memory only; skips password managers and clears on lock'));
+        addSwitch(islandTabs, settings, 'island-clipboard', _('Clipboard history'));
 
         const clipSizeRow = new Adw.SpinRow({
             title: _('Clipboard history limit'),
@@ -338,12 +334,10 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         addSwitch(islandActivities, settings, 'island-audio', _('Audio output &amp; mic mute'));
         addSwitch(islandActivities, settings, 'island-timer', _('Timer'));
         addSwitch(islandActivities, settings, 'island-vpn', _('VPN and tunnels'));
-        addSwitch(islandActivities, settings, 'island-listeners', _('Active listeners'),
-            _('nc, socat, pwncat, Metasploit'));
+        addSwitch(islandActivities, settings, 'island-listeners', _('Active listeners'));
         addSwitch(islandActivities, settings, 'island-proxy', _('Proxy and proxychains'));
         addSwitch(islandActivities, settings, 'island-tmux', _('tmux sessions'));
-        addSwitch(islandActivities, settings, 'island-media', _('Now playing'),
-            _('Fetches remote album art over HTTPS'));
+        addSwitch(islandActivities, settings, 'island-media', _('Now playing'));
         addSwitch(islandActivities, settings, 'island-osd', _('Volume and brightness'));
         addSwitch(islandActivities, settings, 'island-downloads', _('Downloads'));
         addSwitch(islandActivities, settings, 'island-screenshots', _('Screenshots'));
@@ -409,7 +403,7 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         // Customizable 4-city World Clocks editor
         const citiesGroup = new Adw.PreferencesGroup({
             title: _('World Clocks Cities'),
-            description: _('Format: City | IANA Timezone (for example: Nairobi | Africa/Nairobi).'),
+            description: _('City | IANA Timezone'),
         });
         const cityRows = [];
         const loadCities = () => {
@@ -466,7 +460,6 @@ export default class MacKaliPreferences extends ExtensionPreferences {
 
         const weatherGroup = new Adw.PreferencesGroup({
             title: _('Weather'),
-            description: _('Uses Open-Meteo for forecasts. Leave city empty to detect your approximate city via IP geolocation.'),
         });
         const cityRow = new Adw.EntryRow({
             title: _('City (empty = automatic)'),

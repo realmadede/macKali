@@ -137,12 +137,19 @@ gsettings_remove_enabled_extension() {
   python3 -I - "$1" <<'PYEOF' 2>/dev/null || true
 import ast, subprocess, sys
 uuid = sys.argv[1]
-cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
-if cur.startswith('@as '): cur = cur[4:]
-arr = ast.literal_eval(cur) if cur else []
-if uuid in arr:
-    arr.remove(uuid)
-    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
+def read_list(key):
+    cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', key], text=True).strip()
+    if cur.startswith('@as '): cur = cur[4:]
+    return ast.literal_eval(cur) if cur else []
+en = read_list('enabled-extensions')
+if uuid in en:
+    en.remove(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(en)], check=True)
+# Also record in disabled-extensions so session-mode system extensions (e.g. ubuntu-dock on Ubuntu) stay off
+dis = read_list('disabled-extensions')
+if uuid not in dis:
+    dis.append(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'disabled-extensions', str(dis)], check=True)
 PYEOF
 }
 
@@ -151,12 +158,19 @@ gsettings_add_enabled_extension() {
   python3 -I - "$1" <<'PYEOF' 2>/dev/null || true
 import ast, subprocess, sys
 uuid = sys.argv[1]
-cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', 'enabled-extensions'], text=True).strip()
-if cur.startswith('@as '): cur = cur[4:]
-arr = ast.literal_eval(cur) if cur else []
-if uuid not in arr:
-    arr.append(uuid)
-    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(arr)], check=True)
+def read_list(key):
+    cur = subprocess.check_output(['gsettings', 'get', 'org.gnome.shell', key], text=True).strip()
+    if cur.startswith('@as '): cur = cur[4:]
+    return ast.literal_eval(cur) if cur else []
+# Clear from disabled-extensions first so GNOME Shell allows activation on next login
+dis = read_list('disabled-extensions')
+if uuid in dis:
+    dis.remove(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'disabled-extensions', str(dis)], check=True)
+en = read_list('enabled-extensions')
+if uuid not in en:
+    en.append(uuid)
+    subprocess.run(['gsettings', 'set', 'org.gnome.shell', 'enabled-extensions', str(en)], check=True)
 PYEOF
 }
 
@@ -521,35 +535,79 @@ cmd_install() {
 }
 
 # Check a downloaded extension zip and unpack it into the user extension folder
+# Uses `unzip` when available, falling back automatically to Python's built-in `zipfile`
+# (so fresh Ubuntu/Debian/Fedora installs without `unzip` still install Control Center & Blur).
 install_verified_zip() {
   local uuid="$1" zip="$2" user_ext_dir="$3" version="$4"
-
-  if ! unzip -t "$zip" >/dev/null 2>&1; then
-    log_error "Downloaded artifact is corrupted or not a valid zip archive."
-    return 1
-  fi
-
-  # Reject Zip Slip (path traversal, absolute paths, or symlinks inside the zip)
-  if unzip -Z1 "$zip" 2>/dev/null | grep -Eq '(^/|(^|/)\.\.(/|$))' || \
-     unzip -Z "$zip" 2>/dev/null | grep -Eq '^l'; then
-    log_error "Security check failed: Archive for $uuid contains unsafe paths or symlinks."
-    return 1
-  fi
-
-  local zip_uuid
-  zip_uuid="$(unzip -p "$zip" metadata.json 2>/dev/null | jq -r '.uuid // empty')"
-  if [ "$zip_uuid" != "$uuid" ]; then
-    log_error "Security check failed: Bundle metadata UUID '$zip_uuid' does not match target UUID '$uuid'!"
-    return 1
-  fi
-
   local stage
   stage="$(mktemp -d)"
-  if ! unzip -qo "$zip" -d "$stage"; then
+
+  if has_cmd unzip; then
+    if ! unzip -t "$zip" >/dev/null 2>&1; then
+      rm -rf "$stage"
+      log_error "Downloaded artifact is corrupted or not a valid zip archive."
+      return 1
+    fi
+    # Reject Zip Slip (path traversal, absolute paths, or symlinks inside the zip)
+    if unzip -Z1 "$zip" 2>/dev/null | grep -Eq '(^/|(^|/)\.\.(/|$))' || \
+       unzip -Z "$zip" 2>/dev/null | grep -Eq '^l'; then
+      rm -rf "$stage"
+      log_error "Security check failed: Archive for $uuid contains unsafe paths or symlinks."
+      return 1
+    fi
+    local zip_uuid
+    zip_uuid="$(unzip -p "$zip" metadata.json 2>/dev/null | jq -r '.uuid // empty')"
+    if [ "$zip_uuid" != "$uuid" ]; then
+      rm -rf "$stage"
+      log_error "Security check failed: Bundle metadata UUID '$zip_uuid' does not match target UUID '$uuid'!"
+      return 1
+    fi
+    if ! unzip -qo "$zip" -d "$stage"; then
+      rm -rf "$stage"
+      log_error "Failed to unpack extension archive for $uuid."
+      return 1
+    fi
+  elif has_cmd python3; then
+    if ! python3 -I - "$zip" "$uuid" "$stage" <<'PYEOF'
+import json, os, stat, sys, zipfile
+zip_path, expected_uuid, stage = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    zf = zipfile.ZipFile(zip_path, 'r')
+except zipfile.BadZipFile:
+    sys.stderr.write("corrupt\n")
+    sys.exit(2)
+with zf:
+    for info in zf.infolist():
+        name = info.filename
+        parts = name.split('/')
+        if name.startswith('/') or '..' in parts:
+            sys.stderr.write("unsafe\n")
+            sys.exit(3)
+        mode = (info.external_attr >> 16) & 0o170000
+        if mode == stat.S_IFLNK:
+            sys.stderr.write("symlink\n")
+            sys.exit(3)
+    try:
+        meta = json.loads(zf.read('metadata.json').decode('utf-8'))
+    except Exception:
+        sys.stderr.write("uuid\n")
+        sys.exit(4)
+    if meta.get('uuid') != expected_uuid:
+        sys.stderr.write(f"uuid:{meta.get('uuid','')}\n")
+        sys.exit(4)
+    zf.extractall(stage)
+PYEOF
+    then
+      rm -rf "$stage"
+      log_error "Security or integrity check failed while unpacking extension archive for $uuid."
+      return 1
+    fi
+  else
     rm -rf "$stage"
-    log_error "Failed to unpack extension archive for $uuid."
+    log_error "Either 'unzip' or 'python3' is required to unpack extension archive for $uuid."
     return 1
   fi
+
   rm -rf "$user_ext_dir"
   mkdir -p "$(dirname "$user_ext_dir")"
   mv "$stage" "$user_ext_dir"
@@ -584,7 +642,7 @@ install_from_ego() {
   local tmp_zip rc=0
   tmp_zip="$(mktemp --suffix=.zip)"
   log_info "Downloading official release artifact (v$ego_ver)..."
-  if ! curl -fsSL "$dl_url" -o "$tmp_zip"; then
+  if ! curl -fsSL --connect-timeout 15 --max-time 120 "$dl_url" -o "$tmp_zip"; then
     log_error "Failed to download extension bundle from $dl_url"
     rm -f "$tmp_zip"
     return 1
@@ -614,7 +672,6 @@ install_from_zip_release() {
   fi
 
   local tmp_zip rc=0 got
-  has_cmd unzip || { log_error "'unzip' is required to install $uuid. Install it with: sudo apt install unzip"; return 1; }
   tmp_zip="$(mktemp --suffix=.zip)"
   log_info "Downloading pinned release $release..."
   if ! curl -fsSL --connect-timeout 15 --max-time 120 "$url" -o "$tmp_zip"; then
@@ -929,7 +986,10 @@ cmd_enable() {
     return 0
   fi
 
-  # Register in GNOME Shell enabled-extensions schema safely
+  # Ensure user extensions are not globally disabled, then register in GNOME Shell safely
+  if has_cmd gsettings; then
+    gsettings set org.gnome.shell disable-user-extensions false 2>/dev/null || true
+  fi
   gsettings_add_enabled_extension "$uuid"
 
   if has_cmd gnome-extensions; then

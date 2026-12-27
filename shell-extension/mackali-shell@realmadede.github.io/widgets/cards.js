@@ -24,26 +24,63 @@ export const SQ_W = 176;
 export const SQ_H = 176;
 export const WIDGET_GAP = 16;
 
-// SDF rounded-corner fragment shader so blurred wallpaper clones clip cleanly to 22px corners.
-const CLIP_DECL = `
+// macOS Tahoe Liquid Glass fragment shader: rounded-corner SDF clip + curved bevel
+// Snell refraction + subtle RGB chromatic dispersion + directional Fresnel specular rim.
+const LIQUID_GLASS_DECL = `
+uniform sampler2D tex;
 uniform vec2 mackali_w_size;
 uniform float mackali_w_radius;
 
-float mackali_w_cov(vec2 point) {
+vec4 mackali_liquid_glass(vec2 uv) {
     vec2 half_size = mackali_w_size * 0.5;
-    vec2 corner = abs(point - half_size) - (half_size - mackali_w_radius);
-    float dist = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - mackali_w_radius;
-    return clamp(0.5 - dist, 0.0, 1.0);
-}`;
-const CLIP_CODE =
-    'cogl_color_out *= mackali_w_cov(cogl_tex_coord_in[0].st * mackali_w_size);';
+    vec2 p = uv * mackali_w_size - half_size;
+    vec2 q = abs(p) - (half_size - mackali_w_radius);
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - mackali_w_radius;
+    float cov = clamp(0.5 - dist, 0.0, 1.0);
 
-const RoundedClipEffect = Shell.GLSLEffect
+    vec2 sp = vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+    vec2 grad = (q.x > 0.0 && q.y > 0.0)
+        ? normalize(max(q, 1e-4)) * sp
+        : (q.x > q.y ? vec2(sp.x, 0.0) : vec2(0.0, sp.y));
+
+    float depthPx = max(-dist, 0.0);
+    float thickness = 18.0;
+    float inBand = (depthPx > 0.0 && depthPx < thickness) ? 1.0 : 0.0;
+    float t = clamp(depthPx / thickness, 0.0, 1.0);
+    float sinI = (1.0 - t) * (1.0 - t);
+    float thetaI = asin(clamp(sinI, 0.0, 0.99));
+    float thetaT = asin(clamp(sinI / 1.48, 0.0, 0.99));
+    float edgeMag = tan(thetaI - thetaT) * inBand;
+
+    vec2 dispUV = -grad * edgeMag * 24.0 / mackali_w_size;
+    vec2 chromaUV = -grad * (1.0 - t) * inBand * 1.4 / mackali_w_size;
+    vec2 inset = 0.5 / mackali_w_size;
+    vec2 maxUV = vec2(1.0) - inset;
+
+    vec3 col;
+    col.r = texture2D(tex, clamp(uv + dispUV + chromaUV, inset, maxUV)).r;
+    col.g = texture2D(tex, clamp(uv + dispUV, inset, maxUV)).g;
+    col.b = texture2D(tex, clamp(uv + dispUV - chromaUV, inset, maxUV)).b;
+
+    // Directional Fresnel specular rim + subtle inner bevel sheen matching Control Center
+    float rim = 1.0 - smoothstep(0.0, 3.6, depthPx);
+    rim = rim * rim;
+    float diag = abs(dot(grad, normalize(vec2(-0.60, -0.80))));
+    float spec = rim * (0.45 + 0.55 * diag) * 0.30;
+    float bevelGlow = (1.0 - smoothstep(0.0, 12.0, depthPx)) * 0.06;
+    col = clamp(col + vec3(spec + bevelGlow), 0.0, 1.0);
+
+    return vec4(col * cov, cov);
+}`;
+const LIQUID_GLASS_CODE =
+    'cogl_color_out = mackali_liquid_glass(cogl_tex_coord_in[0].st);';
+
+const LiquidGlassEffect = Shell.GLSLEffect
     ? GObject.registerClass(
-        class MacKaliWidgetRoundedClipEffect extends Shell.GLSLEffect {
+        class MacKaliWidgetLiquidGlassEffect extends Shell.GLSLEffect {
             vfunc_build_pipeline() {
                 const hook = Shell.SnippetHook?.FRAGMENT ?? Cogl.SnippetHook.FRAGMENT;
-                this.add_glsl_snippet(hook, CLIP_DECL, CLIP_CODE, false);
+                this.add_glsl_snippet(hook, LIQUID_GLASS_DECL, LIQUID_GLASS_CODE, true);
             }
 
             setShape(w, h, r) {
@@ -259,15 +296,15 @@ export class GlassWidgetCard {
             });
             const blur = new Shell.BlurEffect({
                 mode: Shell.BlurMode.ACTOR,
-                radius: 26,
-                brightness: 0.92,
+                radius: 22,
+                brightness: 1.0,
             });
             clone.add_effect(blur);
             this._blurClone = clone;
             this._blurHost.add_child(clone);
 
-            if (RoundedClipEffect) {
-                this._clipEffect = new RoundedClipEffect();
+            if (LiquidGlassEffect) {
+                this._clipEffect = new LiquidGlassEffect();
                 this._clipEffect.setShape(this.width, this.height, WIDGET_RADIUS);
                 this._blurHost.add_effect(this._clipEffect);
             }

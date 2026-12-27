@@ -78,8 +78,9 @@ class MacKaliLogoMenu extends PanelMenu.Button {
             }
         }
         if (style === 'distro') {
-            this._icon.icon_name = 'distributor-logo-symbolic';
-            this._icon.fallback_icon_name = 'start-here-symbolic';
+            // Prefer Kali's extracted dragon emblem when present; otherwise use the OS distro logo
+            this._icon.icon_name = 'mackali-logo-symbolic';
+            this._icon.fallback_icon_name = 'distributor-logo-symbolic';
             return;
         }
         // Default ('auto', macKali brand logo): bundled symbolic GNOME + unbitten Apple split emblem

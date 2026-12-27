@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.4] - 2026-12-27
+
+### Added
+- **ARM64 (`aarch64`) prebuilt Rust binaries (`.github/workflows/release.yml`, `scripts/package-release.sh`, `scripts/providers/mackalid-provider.sh`)**:
+  - Added native `ubuntu-24.04-arm` builds for `mackalid` and `mackali-settings` packaged under `bin/aarch64/` and auto-fetched with SHA-256 verification on Apple Silicon Linux VMs and Raspberry Pi.
+- **Automatic live Login Screen wallpaper sync (`scripts/providers/gdm-provider.sh`, `rust/mackalid/src/main.rs`, `rust/mackali-settings/`)**:
+  - Updated GDM's theme CSS to load `file:///usr/share/backgrounds/mackali/login-wallpaper.png` dynamically and made the login wallpaper directory user-owned (`0755`/`0644`) so `mackalid` and `macKali Settings` update the login wallpaper automatically with zero password prompts on every wallpaper or Light/Dark mode change.
+
+### Fixed
+- **Startup `"Hello"` greeting in Dynamic Island (`island/island.js`)**:
+  - Waits for GNOME's `startup-complete` signal + `800ms` and no longer skips `"Hello"` when Battery/Bluetooth/VPN pill activities are active at login.
+- **Login Screen `Sync` button & Light/Dark wallpaper tracking (`rust/mackali-settings/src/pages.rs`, `desktop.rs`)**:
+  - Kept the **Sync** button clickable whenever the login screen is enabled (using instant passwordless direct sync once upgraded), followed active Light/Dark `color-scheme`, and updated the About dialog text to `"Linux GNOME"`.
+
+---
+
 ## [2.4.3] - 2026-12-27
 
 ### Added

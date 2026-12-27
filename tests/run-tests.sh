@@ -374,7 +374,7 @@ test_gdm_provider() {
     gresource list "$d/sys/theme.gresource" | grep -qx /org/gnome/shell/theme/mackali-login.txt
     gresource list "$d/sys/theme.gresource" | grep -qx /org/gnome/shell/theme/pad-osd.css
     gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/gnome-shell-dark.css \
-      | grep -q 'resource:///org/gnome/shell/theme/assets/background.png'
+      | grep -q 'file:///usr/share/backgrounds/mackali/login-wallpaper.png'
     # the background is macKali's own wallpaper (valid PNG, not the 1-byte MacTahoe placeholder;
     # Pillow may re-encode RGB PNG bytes when python3-pil is installed)
     gresource extract "$d/sys/theme.gresource" /org/gnome/shell/theme/assets/background.png > "$d/extracted-bg.png"

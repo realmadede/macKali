@@ -621,8 +621,18 @@ pub fn gdm_theme_installed() -> bool {
         .unwrap_or(false)
 }
 
-/// Wallpaper filename embedded in the macKali GDM login resource (`wallpaper=<name>`), if any.
+const GDM_BG_PNG: &str = "/usr/share/backgrounds/mackali/login-wallpaper.png";
+const GDM_BG_NAME: &str = "/usr/share/backgrounds/mackali/login-wallpaper.name";
+
+/// Wallpaper filename currently synced to the macKali GDM login screen, if any.
+/// Prefers the live-synced marker written by mackalid/gdm-provider, falling back to the gresource marker.
 pub fn gdm_synced_wallpaper() -> Option<String> {
+    if let Ok(raw) = std::fs::read_to_string(GDM_BG_NAME) {
+        let name = raw.trim();
+        if !name.is_empty() {
+            return Some(name.to_string());
+        }
+    }
     let out = Command::new("gresource")
         .args(["extract", GDM_GRESOURCE, GDM_MARKER])
         .output()
@@ -634,21 +644,97 @@ pub fn gdm_synced_wallpaper() -> Option<String> {
     (!val.is_empty()).then(|| val.to_string())
 }
 
-/// Basename of the user's current GNOME dark desktop wallpaper (used to check GDM sync state).
-pub fn current_dark_wallpaper_name() -> Option<String> {
+/// Active desktop wallpaper path respecting Light/Dark mode.
+pub fn current_active_wallpaper_path() -> Option<PathBuf> {
     let bg = ext::system_settings("org.gnome.desktop.background")?;
-    let mut uri = bg.string("picture-uri-dark").to_string();
+    let dark = ext::system_settings("org.gnome.desktop.interface")
+        .map(|i| i.string("color-scheme") == "prefer-dark")
+        .unwrap_or(true);
+    let mut uri = if dark {
+        bg.string("picture-uri-dark").to_string()
+    } else {
+        bg.string("picture-uri").to_string()
+    };
     if uri.is_empty() {
-        uri = bg.string("picture-uri").to_string();
+        uri = if dark {
+            bg.string("picture-uri").to_string()
+        } else {
+            bg.string("picture-uri-dark").to_string()
+        };
     }
-    let decoded = glib::filename_from_uri(&uri)
+    glib::filename_from_uri(&uri)
         .ok()
         .map(|(p, _)| p)
-        .or_else(|| uri.strip_prefix("file://").map(PathBuf::from))?;
-    decoded
+        .or_else(|| uri.strip_prefix("file://").map(PathBuf::from))
+}
+
+/// Basename of the user's current active GNOME desktop wallpaper (Light or Dark).
+pub fn current_dark_wallpaper_name() -> Option<String> {
+    let path = current_active_wallpaper_path()?;
+    path.file_name().and_then(|n| n.to_str()).map(|s| s.to_string())
+}
+
+/// True when the login wallpaper directory is user-writable so wallpaper sync runs without sudo.
+pub fn gdm_wallpaper_user_writable() -> bool {
+    let bg_dst = Path::new(GDM_BG_PNG);
+    let Some(dir) = bg_dst.parent() else { return false };
+    if !bg_dst.is_file() {
+        return false;
+    }
+    let probe = dir.join(format!(".mackali-settings-probe-{}", std::process::id()));
+    if std::fs::write(&probe, b"").is_ok() {
+        let _ = std::fs::remove_file(&probe);
+        true
+    } else {
+        false
+    }
+}
+
+/// Sync the active desktop wallpaper directly into /usr/share/backgrounds/mackali/login-wallpaper.png
+/// when owned by this user (zero password prompt).
+pub fn sync_gdm_wallpaper_direct() -> Result<String, String> {
+    let src = current_active_wallpaper_path().ok_or_else(|| "No active desktop wallpaper found.".to_string())?;
+    if !src.is_file() {
+        return Err(format!("Wallpaper file not found: {}", src.display()));
+    }
+    let fname = src
         .file_name()
         .and_then(|n| n.to_str())
-        .map(|s| s.to_string())
+        .ok_or_else(|| "Invalid wallpaper filename.".to_string())?
+        .to_string();
+    let bg_dst = Path::new(GDM_BG_PNG);
+    let dir = bg_dst.parent().ok_or_else(|| "Invalid login wallpaper path.".to_string())?;
+    let tmp = dir.join(format!("login-wallpaper.{}.tmp", std::process::id()));
+    let converted = Command::new("python3")
+        .args([
+            "-I",
+            "-c",
+            "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], format='PNG')",
+        ])
+        .arg(&src)
+        .arg(&tmp)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !converted {
+        std::fs::copy(&src, &tmp).map_err(|e| format!("Failed to copy wallpaper: {e}"))?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644));
+    }
+    std::fs::rename(&tmp, bg_dst).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("Failed to replace login wallpaper: {e}")
+    })?;
+    let _ = std::fs::write(GDM_BG_NAME, format!("{fname}\n"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(GDM_BG_NAME, std::fs::Permissions::from_mode(0o644));
+    }
+    Ok(fname)
 }
 
 /// True when the GDM login wallpaper PNG, dconf override, and Kali's hardcoded login background symlink are installed.

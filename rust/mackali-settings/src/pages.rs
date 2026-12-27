@@ -1478,13 +1478,15 @@ fn update_gdm_sync_row(
     let synced = desktop::gdm_synced_wallpaper();
     let current = desktop::current_dark_wallpaper_name();
     let dconf_ok = desktop::gdm_dconf_wallpaper_installed();
+    let direct_ok = desktop::gdm_wallpaper_user_writable();
     let is_matched = synced.is_some() && synced == current && dconf_ok;
-    sync_row.set_sensitive(can_run);
+    let btn_enabled = can_run || (dconf_ok && direct_ok);
+    sync_row.set_sensitive(btn_enabled);
     if is_matched {
         let name = glib::markup_escape_text(&synced.unwrap_or_default());
         sync_row.set_subtitle(&format!("Synced ({name})"));
-        sync_btn.set_label("Synced");
-        sync_btn.set_sensitive(false);
+        sync_btn.set_label("Sync");
+        sync_btn.set_sensitive(btn_enabled);
     } else {
         match (synced, current) {
             (Some(s), Some(c)) if s == c && !dconf_ok => {
@@ -1503,7 +1505,7 @@ fn update_gdm_sync_row(
             _ => sync_row.set_subtitle("Match current desktop wallpaper"),
         }
         sync_btn.set_label("Sync");
-        sync_btn.set_sensitive(can_run);
+        sync_btn.set_sensitive(btn_enabled);
     }
 }
 
@@ -1541,19 +1543,32 @@ fn login_screen() -> Page {
         // GLib requires an initial read on a GSettings instance before emitting changed signals
         let _ = bg.string("picture-uri-dark");
         let _ = bg.string("picture-uri");
-        let sync_row_c = sync_row.clone();
-        let sync_btn_c = sync_btn.clone();
-        bg.connect_changed(Some("picture-uri-dark"), move |_, _| {
-            update_gdm_sync_row(&sync_row_c, &sync_btn_c, desktop::gdm_theme_installed(), can_run);
-        });
-        let sync_row_c2 = sync_row.clone();
-        let sync_btn_c2 = sync_btn.clone();
-        bg.connect_changed(Some("picture-uri"), move |_, _| {
-            update_gdm_sync_row(&sync_row_c2, &sync_btn_c2, desktop::gdm_theme_installed(), can_run);
-        });
-        // Keep the GSettings object alive as long as sync_row is alive so callbacks fire
+        let on_wall_change = {
+            let sync_row_c = sync_row.clone();
+            let sync_btn_c = sync_btn.clone();
+            move || {
+                if desktop::gdm_theme_installed()
+                    && desktop::gdm_dconf_wallpaper_installed()
+                    && desktop::gdm_wallpaper_user_writable()
+                {
+                    let _ = desktop::sync_gdm_wallpaper_direct();
+                }
+                update_gdm_sync_row(&sync_row_c, &sync_btn_c, desktop::gdm_theme_installed(), can_run);
+            }
+        };
+        let f1 = on_wall_change.clone();
+        bg.connect_changed(Some("picture-uri-dark"), move |_, _| f1());
+        let f2 = on_wall_change.clone();
+        bg.connect_changed(Some("picture-uri"), move |_, _| f2());
+        let iface_opt = ext::system_settings("org.gnome.desktop.interface");
+        if let Some(ref iface) = iface_opt {
+            let _ = iface.string("color-scheme");
+            let f3 = on_wall_change;
+            iface.connect_changed(Some("color-scheme"), move |_, _| f3());
+        }
+        // Keep the GSettings objects alive as long as sync_row is alive so callbacks fire
         sync_row.connect_destroy(move |_| {
-            let _keep_alive = &bg;
+            let _keep_alive = (&bg, &iface_opt);
         });
     }
 
@@ -1614,6 +1629,19 @@ fn login_screen() -> Page {
         sync_btn.connect_clicked(move |btn| {
             if busy.get() {
                 return;
+            }
+            // Instant passwordless sync when the login wallpaper folder is user-owned
+            if desktop::gdm_dconf_wallpaper_installed() && desktop::gdm_wallpaper_user_writable() {
+                match desktop::sync_gdm_wallpaper_direct() {
+                    Ok(_) => {
+                        update_gdm_sync_row(&sync_row_c, btn, desktop::gdm_theme_installed(), can_run);
+                        return;
+                    }
+                    Err(err) => {
+                        show_result(btn, "Sync Failed", "Could not sync the login screen wallpaper.", &err);
+                        return;
+                    }
+                }
             }
             busy.set(true);
             btn.set_sensitive(false);

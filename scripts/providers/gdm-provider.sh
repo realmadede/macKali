@@ -103,16 +103,22 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# Resolve login background: explicit --wallpaper / MACKALI_GDM_WALLPAPER -> current GNOME dark wallpaper -> bundled dark wallpaper
+# Resolve login background: explicit --wallpaper / MACKALI_GDM_WALLPAPER -> active GNOME wallpaper (Light/Dark) -> bundled dark wallpaper
 resolve_wallpaper() {
   if [ -n "$WALLPAPER" ]; then
     echo "$WALLPAPER"
     return 0
   fi
   if has_cmd gsettings && [ "${MACKALI_GDM_IGNORE_DESKTOP_WALLPAPER:-0}" != "1" ]; then
-    local uri path
-    uri="$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null | tr -d "'" || true)"
-    [ -n "$uri" ] || uri="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null | tr -d "'" || true)"
+    local scheme uri path
+    scheme="$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | tr -d "'" || echo "prefer-dark")"
+    if [ "$scheme" = "prefer-dark" ]; then
+      uri="$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null | tr -d "'" || true)"
+      [ -n "$uri" ] || uri="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null | tr -d "'" || true)"
+    else
+      uri="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null | tr -d "'" || true)"
+      [ -n "$uri" ] || uri="$(gsettings get org.gnome.desktop.background picture-uri-dark 2>/dev/null | tr -d "'" || true)"
+    fi
     if [[ "$uri" == file://* ]]; then
       path="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1][7:]))' "$uri" 2>/dev/null || printf '%s' "${uri#file://}")"
       if [ -f "$path" ] && [ -r "$path" ]; then
@@ -158,7 +164,10 @@ add_shell_theme() {
     [ "$(basename "$f")" = "gnome-shell.css" ] && continue
     cp -r "$f" "$dir/"
   done
-  sed -e "s|url(\"assets/|url(\"resource://$PREFIX/assets/|g" \
+  sed -e "s|url(\"assets/background\\.png\")|url(\"file://${GDM_BG_FILE}\")|g" \
+      -e "s|url('assets/background\\.png')|url('file://${GDM_BG_FILE}')|g" \
+      -e "s|url(assets/background\\.png)|url(file://${GDM_BG_FILE})|g" \
+      -e "s|url(\"assets/|url(\"resource://$PREFIX/assets/|g" \
       -e "s|url('assets/|url('resource://$PREFIX/assets/|g" \
       -e "s|url(assets/|url(resource://$PREFIX/assets/|g" \
       "$src/gnome-shell.css" > "$dir/gnome-shell-$variant.css"
@@ -295,14 +304,20 @@ EOF
     fi
   fi
   log_info "Built $(du -h "$built" | cut -f1) login theme. Installing it needs administrator rights once."
-  local need_backup="0"
+  local need_backup="0" owner_uid owner_gid wp_name_file
   is_mackali_resource "$TARGET" || need_backup="1"
+  owner_uid="$(id -u)"
+  owner_gid="$(id -g)"
+  wp_name_file="$tmpdir/login-wallpaper.name"
+  basename "$(resolve_wallpaper)" > "$wp_name_file"
   GDM_TMP_DIRS+=("$tmpdir")
   run_privileged sh -c '
     set -e
     target="$1"; backup="$2"; built="$3"; need_backup="$4"
     apply_dconf="$5"; bg_src="$6"; bg_dst="$7"; dconf_src="$8"; dconf_dst="$9"
     run_gen="${10}"; gen_cmd="${11}"; apply_kali="${12}"; kali_bg="${13}"
+    owner_uid="${14}"; owner_gid="${15}"; name_src="${16}"
+    name_dst="${bg_dst%.*}.name"
     if [ "$need_backup" = "1" ]; then
       cp -p "$target" "$backup"
     fi
@@ -310,6 +325,9 @@ EOF
     if [ "$apply_dconf" = "1" ]; then
       mkdir -p "$(dirname "$bg_dst")" "$(dirname "$dconf_dst")"
       install -m 0644 "$bg_src" "$bg_dst"
+      install -m 0644 "$name_src" "$name_dst"
+      chmod 0755 "$(dirname "$bg_dst")"
+      chown "${owner_uid}:${owner_gid}" "$(dirname "$bg_dst")" "$bg_dst" "$name_dst" 2>/dev/null || true
       install -m 0644 "$dconf_src" "$dconf_dst"
       if [ "$run_gen" = "1" ] && [ -x "$gen_cmd" ]; then
         "$gen_cmd" || true
@@ -320,6 +338,9 @@ EOF
     if [ "$apply_kali" = "1" ]; then
       mkdir -p "$(dirname "$bg_dst")"
       install -m 0644 "$bg_src" "$bg_dst"
+      install -m 0644 "$name_src" "$name_dst"
+      chmod 0755 "$(dirname "$bg_dst")"
+      chown "${owner_uid}:${owner_gid}" "$(dirname "$bg_dst")" "$bg_dst" "$name_dst" 2>/dev/null || true
       if command -v dpkg-divert >/dev/null 2>&1; then
         if ! dpkg-divert --list "$kali_bg" 2>/dev/null | grep -Fq "$kali_bg"; then
           dpkg-divert --package mackali --divert "${kali_bg}.mackali-orig" --rename --add "$kali_bg"
@@ -329,7 +350,7 @@ EOF
       fi
       ln -sf "$bg_dst" "$kali_bg"
     fi
-  ' _ "$TARGET" "$BACKUP" "$built" "$need_backup" "$apply_gdm_dconf" "$bg_png" "$GDM_BG_FILE" "$dconf_dropin" "$GDM_DCONF_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$apply_kali_bg" "$KALI_LOGIN_BG"
+  ' _ "$TARGET" "$BACKUP" "$built" "$need_backup" "$apply_gdm_dconf" "$bg_png" "$GDM_BG_FILE" "$dconf_dropin" "$GDM_DCONF_FILE" "$run_gdm_gen" "$GDM_GENERATE_CONFIG" "$apply_kali_bg" "$KALI_LOGIN_BG" "$owner_uid" "$owner_gid" "$wp_name_file"
   rm -rf "$tmpdir"
   log_success "macKali login screen installed. It shows the next time the login screen starts."
   log_info "Undo any time: ./scripts/providers/gdm-provider.sh --revert"
@@ -362,7 +383,7 @@ do_revert() {
           fi
         fi
         if [ "$2" = "1" ]; then
-          rm -f "$3" "$4"
+          rm -f "$3" "$4" "${4%.*}.name"
           [ -n "$9" ] && rm -f "$9"
           if [ "$5" = "1" ] && [ -x "$6" ]; then
             "$6" || true
@@ -397,7 +418,7 @@ do_revert() {
       fi
     fi
     if [ "$3" = "1" ]; then
-      rm -f "$4" "$5"
+      rm -f "$4" "$5" "${5%.*}.name"
       [ -n "${10}" ] && rm -f "${10}"
       if [ "$6" = "1" ] && [ -x "$7" ]; then
         "$7" || true

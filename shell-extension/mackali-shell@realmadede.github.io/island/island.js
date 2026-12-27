@@ -163,21 +163,37 @@ export class Island {
         this.sync();
 
         this._greetTimer = 0;
+        this._startupId = 0;
         if (!greetedThisSession) {
             greetedThisSession = true;
-            this._greetTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
-                this._greetTimer = 0;
-                if (this._destroyed || this._flash || this._active().length > 0)
+            const scheduleGreet = delayMs => {
+                if (this._destroyed || this._greetTimer)
+                    return;
+                this._greetTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+                    this._greetTimer = 0;
+                    if (this._destroyed || this._cardWrap)
+                        return GLib.SOURCE_REMOVE;
+                    this.flash({
+                        compact: () => new St.Label({
+                            text: _('Hello'),
+                            style_class: 'mackali-island-text',
+                            y_align: Clutter.ActorAlign.CENTER,
+                        }),
+                    }, 2800);
                     return GLib.SOURCE_REMOVE;
-                this.flash({
-                    compact: () => new St.Label({
-                        text: _('Hello'),
-                        style_class: 'mackali-island-text',
-                        y_align: Clutter.ActorAlign.CENTER,
-                    }),
-                }, 2400);
-                return GLib.SOURCE_REMOVE;
-            });
+                });
+            };
+            if (Main.layoutManager?._startingUp) {
+                this._startupId = Main.layoutManager.connect('startup-complete', () => {
+                    if (this._startupId) {
+                        Main.layoutManager.disconnect(this._startupId);
+                        this._startupId = 0;
+                    }
+                    scheduleGreet(800);
+                });
+            } else {
+                scheduleGreet(1200);
+            }
         }
     }
 
@@ -855,6 +871,10 @@ export class Island {
     destroy() {
         this._destroyed = true;
         this.closeCard(true);
+        if (this._startupId) {
+            Main.layoutManager?.disconnect(this._startupId);
+            this._startupId = 0;
+        }
         if (this._greetTimer)
             GLib.source_remove(this._greetTimer);
         this._greetTimer = 0;

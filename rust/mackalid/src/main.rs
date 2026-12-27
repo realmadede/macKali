@@ -26,6 +26,9 @@ use mackalid::{
 };
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
+const BACKGROUND: &str = "org.gnome.desktop.background";
+const GDM_BG_PNG: &str = "/usr/share/backgrounds/mackali/login-wallpaper.png";
+const GDM_BG_NAME: &str = "/usr/share/backgrounds/mackali/login-wallpaper.name";
 const USER_THEME: &str = "org.gnome.shell.extensions.user-theme";
 const USER_THEME_UUID: &str = "user-theme@gnome-shell-extensions.gcampax.github.com";
 const TERMINAL_PROFILE_SCHEMA: &str = "org.gnome.Terminal.Legacy.Profile";
@@ -55,6 +58,7 @@ fn lookup_user_theme(default_source: &gio::SettingsSchemaSource) -> Option<gio::
 
 struct Helper {
     interface: gio::Settings,
+    background: Option<gio::Settings>,
     user_theme: Option<gio::Settings>,
     terminal_profile: Option<gio::Settings>,
     terminal_settings: Option<gio::Settings>,
@@ -65,6 +69,7 @@ impl Helper {
     fn new(dry_run: bool) -> Option<Helper> {
         let source = gio::SettingsSchemaSource::default()?;
         source.lookup(INTERFACE, true)?;
+        let background = source.lookup(BACKGROUND, true).map(|_| gio::Settings::new(BACKGROUND));
         let user_theme = lookup_user_theme(&source);
         let terminal_profile = source.lookup(TERMINAL_PROFILE_SCHEMA, true).map(|_| {
             gio::Settings::with_path(
@@ -77,6 +82,7 @@ impl Helper {
             .map(|_| gio::Settings::new(TERMINAL_SETTINGS_SCHEMA));
         Some(Helper {
             interface: gio::Settings::new(INTERFACE),
+            background,
             user_theme,
             terminal_profile,
             terminal_settings,
@@ -181,6 +187,90 @@ impl Helper {
         }
     }
 
+    fn sync_gdm_wallpaper(&self) {
+        if is_paused() {
+            return;
+        }
+        let bg_dst = Path::new(GDM_BG_PNG);
+        if !bg_dst.is_file() {
+            return;
+        }
+        // Only auto-sync when the user owns/can write the login wallpaper directory (no sudo needed)
+        let Some(bg_dir) = bg_dst.parent() else { return };
+        let probe = bg_dir.join(format!(".mackalid-probe-{}", std::process::id()));
+        if std::fs::write(&probe, b"").is_err() {
+            return;
+        }
+        let _ = std::fs::remove_file(&probe);
+
+        let Some(ref bg) = self.background else { return };
+        let dark = self.interface.string("color-scheme") == "prefer-dark";
+        let mut uri = if dark {
+            bg.string("picture-uri-dark").to_string()
+        } else {
+            bg.string("picture-uri").to_string()
+        };
+        if uri.is_empty() {
+            uri = if dark {
+                bg.string("picture-uri").to_string()
+            } else {
+                bg.string("picture-uri-dark").to_string()
+            };
+        }
+        let Some(src_path) = glib::filename_from_uri(&uri)
+            .ok()
+            .map(|(p, _)| p)
+            .or_else(|| uri.strip_prefix("file://").map(PathBuf::from))
+        else {
+            return;
+        };
+        if !src_path.is_file() {
+            return;
+        }
+        let Some(fname) = src_path.file_name().and_then(|n| n.to_str()) else { return };
+        let synced = std::fs::read_to_string(GDM_BG_NAME)
+            .ok()
+            .map(|s| s.trim().to_string());
+        if synced.as_deref() == Some(fname) {
+            return;
+        }
+        if self.dry_run {
+            println!("gdm login wallpaper: sync -> {fname}");
+            return;
+        }
+        let tmp_png = bg_dir.join(format!("login-wallpaper.{}.tmp", std::process::id()));
+        let converted = Command::new("python3")
+            .args([
+                "-I",
+                "-c",
+                "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], format='PNG')",
+            ])
+            .arg(&src_path)
+            .arg(&tmp_png)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !converted && std::fs::copy(&src_path, &tmp_png).is_err() {
+            let _ = std::fs::remove_file(&tmp_png);
+            return;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp_png, std::fs::Permissions::from_mode(0o644));
+        }
+        if std::fs::rename(&tmp_png, bg_dst).is_ok() {
+            let _ = write_atomic_pid(Path::new(GDM_BG_NAME), &format!("{fname}\n"));
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(GDM_BG_NAME, std::fs::Permissions::from_mode(0o644));
+            }
+        } else {
+            let _ = std::fs::remove_file(&tmp_png);
+        }
+    }
+
     fn apply(&self) {
         if is_paused() {
             if self.dry_run {
@@ -197,6 +287,7 @@ impl Helper {
         if let Some(user_theme) = &self.user_theme {
             self.switch_key(user_theme, "name", variant);
         }
+        self.sync_gdm_wallpaper();
         if !self.dry_run {
             gio::Settings::sync();
         }
@@ -452,6 +543,15 @@ fn main() {
     let helper = Rc::new(helper);
     let h = helper.clone();
     helper.interface.connect_changed(Some("color-scheme"), move |_, _| h.apply());
+    if let Some(ref bg) = helper.background {
+        // GLib requires an initial read before emitting changed signals
+        let _ = bg.string("picture-uri");
+        let _ = bg.string("picture-uri-dark");
+        let h1 = helper.clone();
+        bg.connect_changed(Some("picture-uri"), move |_, _| h1.sync_gdm_wallpaper());
+        let h2 = helper.clone();
+        bg.connect_changed(Some("picture-uri-dark"), move |_, _| h2.sync_gdm_wallpaper());
+    }
 
     // Subscribe to GNOME notification action clicks so clicking "Update…" opens macKali Settings
     let active_notif_id: Rc<RefCell<Option<u32>>> = Rc::new(RefCell::new(None));

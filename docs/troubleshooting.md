@@ -332,4 +332,23 @@ For air-gapped or strictly monitored security environments:
 
 ---
 
+## 11. Moved or Deleted Clone Folder & Stale Baseline Snapshots
+
+macKali always installs its files and state under `~/.config/macKali/` and `~/.local/share/`, never inside the cloned Git directory itself. If you installed macKali from one folder, deleted that folder without uninstalling first, and then cloned and installed again from another folder:
+
+- There are **not** two separate installations on disk — deleting the old clone folder already removed the old repository copy.
+- However, `~/.config/macKali/appearance-snapshot.json` or `~/.config/macKali/backups/` may contain a stale or half-themed snapshot from the earlier install, so turning macKali OFF or restoring a backup could revert to that intermediate state instead of your original stock desktop.
+
+### Clean Reset (Fresh Baseline from Your Current Folder)
+From your active `macKali` folder, run:
+```bash
+./scripts/uninstall.sh --purge --yes
+./install.sh --all --yes
+```
+`--purge` resets GNOME to clean stock defaults and clears stale snapshots under `~/.config/macKali/` (never touching your personal files), and `./install.sh --all --yes` records a fresh stock baseline before re-applying macKali.
+
+*(Note: `scripts/toggle.sh --off` also automatically guards against poisoned snapshots containing `MacTahoe*`, `WhiteSur*`, `macKali*`, or left-hand traffic lights and resets those keys to stock GNOME defaults.)*
+
+---
+
 For full disaster recovery steps and manual commands, see [docs/safety-and-removal.md](safety-and-removal.md).

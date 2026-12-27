@@ -6,6 +6,7 @@ use gtk::{gio, glib};
 
 use crate::desktop;
 use crate::ext::{self, BLUR_UUID, SHELL_UUID};
+use crate::search::SearchEngine;
 
 pub struct Page {
     pub title: &'static str,
@@ -145,20 +146,151 @@ fn extension_switch(
     row
 }
 
-/// Row with a button that opens an extension's own preferences.
-fn prefs_row(uuid: &'static str, title: &str) -> adw::ActionRow {
-    let row = adw::ActionRow::builder().title(title).build();
-    let button = gtk::Button::builder()
-        .icon_name("go-next-symbolic")
-        .valign(gtk::Align::Center)
-        .css_classes(["flat"])
-        .tooltip_text("Open preferences")
+/// Helper for binding a string GSettings key to a ComboRow of (key, label) pairs.
+fn combo_str(
+    settings: &gio::Settings,
+    key: &'static str,
+    title: &str,
+    options: &'static [(&'static str, &'static str)],
+) -> adw::ComboRow {
+    let labels: Vec<&str> = options.iter().map(|(_, l)| *l).collect();
+    let row = adw::ComboRow::builder()
+        .title(title)
+        .model(&gtk::StringList::new(&labels))
         .build();
-    button.connect_clicked(move |_| ext::open_prefs(uuid));
-    row.add_suffix(&button);
-    row.set_activatable_widget(Some(&button));
-    row.set_sensitive(ext::installed(uuid));
+    let cur = settings.string(key);
+    if let Some(idx) = options.iter().position(|(k, _)| *k == cur.as_str()) {
+        row.set_selected(idx as u32);
+    }
+    {
+        let row_c = row.clone();
+        settings.connect_changed(Some(key), move |st, _| {
+            let cur = st.string(key);
+            if let Some(idx) = options.iter().position(|(k, _)| *k == cur.as_str()) {
+                if row_c.selected() != idx as u32 {
+                    row_c.set_selected(idx as u32);
+                }
+            }
+        });
+    }
+    {
+        let s_c = settings.clone();
+        row.connect_selected_notify(move |r| {
+            if let Some((val, _)) = options.get(r.selected() as usize) {
+                if s_c.string(key) != *val {
+                    let _ = s_c.set_string(key, val);
+                }
+            }
+        });
+    }
     row
+}
+
+fn spin_int(settings: &gio::Settings, key: &str, title: &str, min: f64, max: f64, step: f64) -> adw::SpinRow {
+    let row = adw::SpinRow::with_range(min, max, step);
+    row.set_title(title);
+    settings.bind(key, &row, "value").build();
+    row
+}
+
+fn spin_double(
+    settings: &gio::Settings,
+    key: &str,
+    title: &str,
+    min: f64,
+    max: f64,
+    step: f64,
+    digits: u32,
+) -> adw::SpinRow {
+    let row = adw::SpinRow::with_range(min, max, step);
+    row.set_title(title);
+    row.set_digits(digits);
+    settings.bind(key, &row, "value").build();
+    row
+}
+
+/// Walk all built pages and index every PreferencesRow into the DSA SearchEngine.
+pub fn build_search_index(pages: &[Page]) -> SearchEngine {
+    let mut engine = SearchEngine::new();
+    for p in pages {
+        walk_widget(&p.widget.clone().upcast(), p.title, p.title, &mut engine);
+    }
+    engine
+}
+
+fn walk_widget(widget: &gtk::Widget, page_title: &str, current_group: &str, engine: &mut SearchEngine) {
+    let group_name = if let Some(grp) = widget.downcast_ref::<adw::PreferencesGroup>() {
+        let t = grp.title();
+        if t.is_empty() {
+            current_group.to_string()
+        } else {
+            t.to_string()
+        }
+    } else {
+        current_group.to_string()
+    };
+
+    if let Some(row) = widget.downcast_ref::<adw::PreferencesRow>() {
+        let raw_title = row.title();
+        let title = strip_markup(&raw_title);
+        if !title.is_empty() {
+            let kws = extra_keywords(&title, page_title);
+            engine.add(page_title, &group_name, &title, kws, Some(widget.clone()));
+        }
+        return;
+    }
+
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        walk_widget(&c, page_title, &group_name, engine);
+        child = c.next_sibling();
+    }
+}
+
+fn strip_markup(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_tag = false;
+    for ch in s.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
+
+fn extra_keywords(title: &str, page: &str) -> &'static [&'static str] {
+    match title {
+        "macKali" if page == "General" => &["pause", "resume", "turn off", "disable", "toggle", "stock gnome"],
+        "Style" => &["dark", "light", "theme", "mode", "color scheme"],
+        "Theme family" => &["mactahoe", "whitesur", "gtk"],
+        "GTK4 apps" => &["libadwaita", "flatpak", "apps"],
+        "Liquid Glass" => &["blur", "glass", "refraction", "frosted"],
+        "Window buttons" => &["traffic lights", "close", "minimize", "maximize", "left", "right"],
+        "Logo icon" => &["distro", "fedora", "ubuntu", "kali", "apple", "gnome", "brand"],
+        "Desktop name" => &["files", "finder", "top bar", "menu bar", "mackali"],
+        "Glass notifications" => &["notification", "banner", "popup", "blur", "frosted"],
+        "Time format" => &["clock", "12h", "24h", "date"],
+        "Dynamic Island" => &["notch", "pill", "status", "island"],
+        "Clipboard history" => &["copy", "paste", "super shift v"],
+        "System monitor" => &["cpu", "ram", "memory", "disk", "storage", "temp"],
+        "Desktop widgets" => &["clock", "calendar", "weather", "sun", "world clocks"],
+        "Dock" => &["glidedock", "panel", "taskbar", "launcher"],
+        "Magnify on hover" => &["zoom", "scale", "bounce"],
+        "Intellihide" => &["autohide", "auto hide", "hide dock"],
+        "Super as ⌘" => &["cmd", "command", "keyd", "shortcuts", "ctrl"],
+        "Login screen" => &["gdm", "wallpaper", "lock"],
+        "Backup desktop settings" => &["snapshot", "save"],
+        "Restore latest backup" => &["rollback", "undo", "recover"],
+        "Uninstall macKali" => &["remove", "delete", "reset"],
+        _ => &[],
+    }
 }
 
 // ---------------------------------------------------------------------------- Appearance
@@ -222,7 +354,6 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
 
         let libadw = adw::SwitchRow::builder()
             .title("GTK4 apps")
-            .subtitle("Applies to newly opened apps")
             .build();
         if desktop::libadwaita_assets_installed() {
             libadw.set_active(desktop::gtk4_libadwaita_is_enabled());
@@ -240,7 +371,6 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
 
     let glass = adw::SwitchRow::builder()
         .title("Liquid Glass")
-        .subtitle("Higher GPU usage")
         .build();
     let parts: Vec<gio::Settings> = GLASS_PARTS
         .iter()
@@ -543,11 +673,64 @@ fn menu_bar(shell: Option<&gio::Settings>, mackali: Option<&gio::Settings>) -> P
         }
     }
 
+    const CC_UUID: &str = "macos-control-center@keyunge.dev";
     let cc = group("Control Center");
-    cc.add(&extension_switch(shell, "macos-control-center@keyunge.dev", "Control Center", None));
-    cc.add(&prefs_row("macos-control-center@keyunge.dev", "Control Center settings"));
+    cc.add(&extension_switch(shell, CC_UUID, "Control Center", None));
+    let mut groups = vec![bar, cc];
 
-    page("Menu Bar", "view-app-grid-symbolic", &[bar, cc])
+    if let Some(cc_s) = ext::settings(CC_UUID, "org.gnome.shell.extensions.macos-control-center") {
+        let cc_g = groups.last().unwrap();
+        const TIME_FMTS: [(&str, &str); 2] = [("12h", "12-hour"), ("24h", "24-hour")];
+        if cc_s.settings_schema().is_some_and(|sc| sc.has_key("clock-time-format")) {
+            cc_g.add(&combo_str(&cc_s, "clock-time-format", "Time format", &TIME_FMTS));
+        }
+        if cc_s.settings_schema().is_some_and(|sc| sc.has_key("compact-macos-panel")) {
+            cc_g.add(&switch(&cc_s, "compact-macos-panel", "Compact panel (24px)", None));
+        }
+        if cc_s.settings_schema().is_some_and(|sc| sc.has_key("panel-icon-spacing")) {
+            cc_g.add(&spin_int(&cc_s, "panel-icon-spacing", "Icon spacing", 0.0, 24.0, 1.0));
+        }
+        if cc_s.settings_schema().is_some_and(|sc| sc.has_key("notifications-enabled")) {
+            cc_g.add(&switch(&cc_s, "notifications-enabled", "Notifications", None));
+        }
+        if cc_s.settings_schema().is_some_and(|sc| sc.has_key("notifications-glass")) {
+            cc_g.add(&switch(&cc_s, "notifications-glass", "Glass notifications", None));
+        }
+
+        let items = group("Panel Items");
+        for (key, title) in [
+            ("show-panel-control-center", "Control Center icon"),
+            ("show-panel-spotlight", "Spotlight"),
+            ("show-panel-wifi", "Wi-Fi"),
+            ("show-panel-bluetooth", "Bluetooth"),
+            ("show-panel-battery", "Battery"),
+            ("show-panel-battery-percentage", "Battery percentage"),
+        ] {
+            if cc_s.settings_schema().is_some_and(|sc| sc.has_key(key)) {
+                items.add(&switch(&cc_s, key, title, None));
+            }
+        }
+        groups.push(items);
+    }
+
+    if let Some(glass_s) = ext::settings(CC_UUID, "org.gnome.shell.extensions.macos-control-center.glass") {
+        let cg = group("Control Center Glass");
+        if glass_s.settings_schema().is_some_and(|sc| sc.has_key("menu-blur")) {
+            cg.add(&spin_double(&glass_s, "menu-blur", "Blur", 1.0, 40.0, 1.0, 0));
+        }
+        if glass_s.settings_schema().is_some_and(|sc| sc.has_key("menu-tint")) {
+            cg.add(&spin_double(&glass_s, "menu-tint", "Tint", 0.0, 1.0, 0.02, 2));
+        }
+        if glass_s.settings_schema().is_some_and(|sc| sc.has_key("menu-brightness")) {
+            cg.add(&spin_double(&glass_s, "menu-brightness", "Brightness", 0.5, 1.5, 0.02, 2));
+        }
+        if glass_s.settings_schema().is_some_and(|sc| sc.has_key("menu-saturation")) {
+            cg.add(&spin_double(&glass_s, "menu-saturation", "Saturation", 0.0, 2.5, 0.05, 2));
+        }
+        groups.push(cg);
+    }
+
+    page("Menu Bar", "view-app-grid-symbolic", &groups)
 }
 
 // ---------------------------------------------------------------------------- Dynamic Island
@@ -613,7 +796,7 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
         ("island-notifications", "Notifications", None),
         ("island-calendar", "Calendar", None),
         ("island-focus", "Focus", None),
-        ("island-listeners", "Listener connections", Some("nc, socat, pwncat, Metasploit")),
+        ("island-listeners", "Listener connections", None),
         ("island-downloads", "Downloads", None),
         ("island-screenshots", "Screenshots", None),
         ("island-keyboard", "Caps Lock and keyboard layout", None),
@@ -640,12 +823,7 @@ fn island(mackali: Option<&gio::Settings>) -> Page {
     tabs.add(&sys_row);
 
     // Clipboard remains available even when the Dynamic Island itself is turned off
-    let clip_row = switch(
-        s,
-        "island-clipboard",
-        "Clipboard history",
-        Some("In memory only, cleared on lock (Super+Shift+V or Alt+Shift+V)"),
-    );
+    let clip_row = switch(s, "island-clipboard", "Clipboard history", None);
     tabs.add(&clip_row);
 
     let size = adw::SpinRow::with_range(5.0, 50.0, 1.0);
@@ -995,10 +1173,80 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
 
 fn dock(shell: Option<&gio::Settings>) -> Page {
     const GLIDEDOCK: &str = "glidedock@bquangthien25.github.io";
-    let g = group("Dock");
-    g.add(&extension_switch(shell, GLIDEDOCK, "Dock", None));
-    g.add(&prefs_row(GLIDEDOCK, "Dock settings"));
-    page("Dock", "user-desktop-symbolic", &[g])
+    let main = group("Dock");
+    main.add(&extension_switch(shell, GLIDEDOCK, "Dock", None));
+    let mut groups = vec![main];
+
+    if let Some(ds) = ext::settings(GLIDEDOCK, "org.gnome.shell.extensions.glidedock") {
+        let g = groups.last().unwrap();
+        const POSITIONS: [(&str, &str); 3] = [("bottom", "Bottom"), ("left", "Left"), ("right", "Right")];
+        const ALIGNMENTS: [(&str, &str); 3] = [("center", "Center"), ("start", "Start"), ("end", "End")];
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("position")) {
+            g.add(&combo_str(&ds, "position", "Position", &POSITIONS));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("alignment")) {
+            g.add(&combo_str(&ds, "alignment", "Alignment", &ALIGNMENTS));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("show-in-overview")) {
+            g.add(&switch(&ds, "show-in-overview", "Show in overview", None));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("icon-size")) {
+            g.add(&spin_int(&ds, "icon-size", "Icon size", 24.0, 96.0, 2.0));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("icon-spacing")) {
+            g.add(&spin_int(&ds, "icon-spacing", "Icon spacing", 0.0, 24.0, 1.0));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("dock-padding")) {
+            g.add(&spin_int(&ds, "dock-padding", "Dock padding", 0.0, 24.0, 1.0));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("corner-radius")) {
+            g.add(&spin_int(&ds, "corner-radius", "Corner radius", 0.0, 48.0, 2.0));
+        }
+
+        let beh = group("Behavior & Magnification");
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("enable-magnification")) {
+            beh.add(&switch(&ds, "enable-magnification", "Magnify on hover", None));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("max-scale")) {
+            let ms = spin_double(&ds, "max-scale", "Maximum scale", 1.0, 2.0, 0.05, 2);
+            ds.bind("enable-magnification", &ms, "sensitive").get_only().build();
+            beh.add(&ms);
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("intellihide")) {
+            beh.add(&switch(&ds, "intellihide", "Intellihide", None));
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("hide-delay")) {
+            let hd = spin_int(&ds, "hide-delay", "Hide delay (ms)", 0.0, 1500.0, 50.0);
+            ds.bind("intellihide", &hd, "sensitive").get_only().build();
+            beh.add(&hd);
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("show-delay")) {
+            let sd = spin_int(&ds, "show-delay", "Show delay (ms)", 0.0, 1000.0, 50.0);
+            ds.bind("intellihide", &sd, "sensitive").get_only().build();
+            beh.add(&sd);
+        }
+        if ds.settings_schema().is_some_and(|sc| sc.has_key("scroll-to-switch")) {
+            beh.add(&switch(&ds, "scroll-to-switch", "Scroll to switch windows", None));
+        }
+        groups.push(beh);
+
+        let launchers = group("Launchers");
+        for (key, title) in [
+            ("show-apps-button", "Show Apps button"),
+            ("show-running-dots", "Running indicators"),
+            ("show-separator", "Separator"),
+            ("show-trash", "Show Trash"),
+            ("show-downloads", "Show Downloads"),
+            ("stacks-fan-view", "Stacks Fan View"),
+        ] {
+            if ds.settings_schema().is_some_and(|sc| sc.has_key(key)) {
+                launchers.add(&switch(&ds, key, title, None));
+            }
+        }
+        groups.push(launchers);
+    }
+
+    page("Dock", "user-desktop-symbolic", &groups)
 }
 
 // ---------------------------------------------------------------------------- Animations
@@ -1155,21 +1403,15 @@ fn keyboard() -> Page {
     let script = desktop::find_script("scripts/providers/cmd-shortcuts-provider.sh");
     let has_pkexec = glib::find_program_in_path("pkexec").is_some();
 
-    let subtitle = if !can_install_keyd {
-        "Requires keyd"
-    } else if !has_pkexec {
-        "Requires administrator access"
-    } else if !has_keyd {
-        "Installs keyd automatically; keeps Ctrl+C in terminals"
-    } else {
-        "Use Super for ⌘ shortcuts; keeps Ctrl+C in terminals"
-    };
-
-    let toggle = adw::SwitchRow::builder()
+    let mut toggle_b = adw::SwitchRow::builder()
         .title("Super as ⌘")
-        .subtitle(subtitle)
-        .active(active)
-        .build();
+        .active(active);
+    if !can_install_keyd {
+        toggle_b = toggle_b.subtitle("Requires keyd");
+    } else if !has_pkexec {
+        toggle_b = toggle_b.subtitle("Requires administrator access");
+    }
+    let toggle = toggle_b.build();
     toggle.set_sensitive(can_install_keyd && has_pkexec && script.is_some());
 
     if let Some(script_path) = script {
@@ -1199,9 +1441,6 @@ fn keyboard() -> Page {
                 move |res| {
                     let now_on = desktop::cmd_shortcuts_installed();
                     row_c.set_active(now_on);
-                    if desktop::keyd_installed() {
-                        row_c.set_subtitle("Use Super for ⌘ shortcuts; keeps Ctrl+C in terminals");
-                    }
                     row_c.set_sensitive(true);
                     busy_c.set(false);
                     if !res.success {
@@ -1419,7 +1658,6 @@ fn general(paused_banner: &adw::Banner) -> Page {
 
     let active_toggle = adw::SwitchRow::builder()
         .title("macKali")
-        .subtitle("Turn off to use stock GNOME without uninstalling")
         .active(!desktop::mackali_is_paused())
         .build();
     if let Some(toggle_script) = desktop::find_script("scripts/toggle.sh") {

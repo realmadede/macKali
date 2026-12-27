@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.3] - 2026-12-27
+
+### Added
+- **DSA-powered search engine in `macKali Settings` (`rust/mackali-settings/src/search.rs`, `main.rs`, `pages.rs`)**:
+  - Added a live macOS-style `Search` bar at the top of the sidebar (`Ctrl+F` focuses, `Esc` clears, Enter jumps to top hit) powered by a **Prefix Trie**, **Damerau-Levenshtein DP edit distance**, and **ordered subsequence fuzzy matching** with automatic widget indexing and direct scroll-to-row focus.
+- **Native Dock & Control Center settings directly inside `macKali Settings` (`rust/mackali-settings/src/pages.rs`)**:
+  - Brought clean Dock controls (position, alignment, icon size/spacing/padding, corner radius, magnification, intellihide, Trash/Downloads/Stacks) and Control Center controls (12/24-hour clock, compact 24px bar, panel items, **Glass notifications**, glass blur/tint/brightness/saturation) directly into `macKali Settings`.
+  - Removed the external `Control Center settings` and `GlideDock settings` launcher rows (preventing access to conflicting/unused third-party tabs like Control Center Widgets/Appearance and GlideDock Drop-to-install) and stripped unnecessary subtitles across all tabs.
+
+### Fixed
+- **Fedora & Ubuntu Distribution logos + default `"macKali"` name (`menubar.js`, `org.gnome.shell.extensions.mackali-shell.gschema.xml`)**:
+  - Resolved the actual OS logo directly via `GLib.get_os_info('ID')` / `GLib.get_os_info('LOGO')` and standard system icon/pixmap paths so Fedora and Ubuntu show their real logos when **Distribution logo** is selected (while keeping Kali's dragon on Kali).
+  - Changed the default top-left `desktop-app-name` from `'Files'` to `'macKali'` and recompiled `gschemas.compiled`.
+- **Incoming notification font sizes (`config/shell/mactahoe-overrides.css`, `stylesheet.css`)**:
+  - Replaced unsupported `!important` rules with 3-class specificity `(0,3,0)` for Control Center and GNOME notification banners and bumped Dynamic Island notification text/title/subtitle sizes so incoming notifications read comfortably.
+- **Reinstall / poisoned-snapshot guard & documentation (`scripts/toggle.sh`, `docs/troubleshooting.md`)**:
+  - Hardened `scripts/toggle.sh --off` to reset any poisoned macKali values (`MacTahoe*`, `WhiteSur*`, `macKali*`, left traffic lights) in stale snapshots back to stock GNOME defaults, and documented clean recovery after moving/deleting a previous clone folder.
+
+---
+
 ## [2.4.2] - 2026-12-27
 
 ### Added

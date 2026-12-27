@@ -26,25 +26,41 @@
   margin-right: 5px;
 }
 
-/* Comfortable notification text sizes for Control Center banners and list */
+/* Comfortable notification text sizes for Control Center banners, list, and GNOME banners.
+ * GNOME Shell's StTheme ignores !important, so we use 3-class specificity (0,3,0) to beat
+ * macOS Control Center's 1-class defaults cleanly. */
+.mac-nc-banner-host .mac-nc-banner-card .mac-nc-notif-app,
+.mac-nc-sidebar .mac-nc-notif-card .mac-nc-notif-app,
 .mac-nc-banner-card .mac-nc-notif-app,
 .mac-nc-notif-card .mac-nc-notif-app {
-  font-size: 13px !important;
+  font-size: 13px;
 }
+.mac-nc-banner-host .mac-nc-banner-card .mac-nc-notif-time,
+.mac-nc-sidebar .mac-nc-notif-card .mac-nc-notif-time,
 .mac-nc-banner-card .mac-nc-notif-time,
 .mac-nc-notif-card .mac-nc-notif-time {
-  font-size: 12px !important;
+  font-size: 12px;
 }
+.mac-nc-banner-host .mac-nc-banner-card .mac-nc-notif-title,
+.mac-nc-sidebar .mac-nc-notif-card .mac-nc-notif-title,
 .mac-nc-banner-card .mac-nc-notif-title,
 .mac-nc-notif-card .mac-nc-notif-title {
-  font-size: 16px !important;
+  font-size: 15px;
 }
+.mac-nc-banner-host .mac-nc-banner-card .mac-nc-notif-body,
+.mac-nc-sidebar .mac-nc-notif-card .mac-nc-notif-body,
 .mac-nc-banner-card .mac-nc-notif-body,
 .mac-nc-notif-card .mac-nc-notif-body {
-  font-size: 14.5px !important;
+  font-size: 13.5px;
 }
 .mac-nc-empty-card .mac-nc-empty-notif {
-  font-size: 14px !important;
+  font-size: 14px;
+}
+.notification-banner .message-box .message-title {
+  font-size: 15px;
+}
+.notification-banner .message-box .message-body {
+  font-size: 13.5px;
 }
 
 /* App Folders (Blur My Shell dark/light legibility & specular rim) */

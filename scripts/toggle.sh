@@ -231,6 +231,15 @@ PYEOF
   fi
 }
 
+# Guard against poisoned snapshots (e.g. if a user deleted an old clone without uninstalling
+# and reinstalled from a new folder over an already-themed macKali desktop).
+is_mackali_theme_val() {
+  case "${1:-}" in
+    MacTahoe*|WhiteSur*|macKali*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 revert_appearance_non_destructively() {
   # Prefer the original pre-macKali appearance snapshot (kept intact for future toggles & uninstall)
   local snap=""
@@ -248,27 +257,67 @@ revert_appearance_non_destructively() {
       local val
       val="$(jq -r '.color_scheme // empty' "$snap")"
       [ -n "$val" ] && gsettings set org.gnome.desktop.interface color-scheme "$val" 2>/dev/null || true
+
       val="$(jq -r '.button_layout // empty' "$snap")"
-      [ -n "$val" ] && gsettings set org.gnome.desktop.wm.preferences button-layout "$val" 2>/dev/null || true
+      if [ -n "$val" ] && [ "$val" != "close,minimize,maximize:" ]; then
+        gsettings set org.gnome.desktop.wm.preferences button-layout "$val" 2>/dev/null || true
+      else
+        gsettings reset org.gnome.desktop.wm.preferences button-layout 2>/dev/null || true
+      fi
+
       val="$(jq -r '.gtk_theme // empty' "$snap")"
-      if [ -n "$val" ]; then
+      if [ -n "$val" ] && ! is_mackali_theme_val "$val"; then
         gsettings set org.gnome.desktop.interface gtk-theme "$val" 2>/dev/null || true
         restore_ini_key "$GTK3_SETTINGS" "gtk-theme-name" "$val"
         restore_ini_key "$GTK4_SETTINGS" "gtk-theme-name" "$val"
+      else
+        gsettings reset org.gnome.desktop.interface gtk-theme 2>/dev/null || true
+        restore_ini_key "$GTK3_SETTINGS" "gtk-theme-name" ""
+        restore_ini_key "$GTK4_SETTINGS" "gtk-theme-name" ""
       fi
+
       val="$(jq -r '.wm_theme // empty' "$snap")"
-      [ -n "$val" ] && gsettings set org.gnome.desktop.wm.preferences theme "$val" 2>/dev/null || true
+      if [ -n "$val" ] && ! is_mackali_theme_val "$val"; then
+        gsettings set org.gnome.desktop.wm.preferences theme "$val" 2>/dev/null || true
+      else
+        gsettings reset org.gnome.desktop.wm.preferences theme 2>/dev/null || true
+      fi
+
       val="$(jq -r '.icon_theme // empty' "$snap")"
-      [ -n "$val" ] && gsettings set org.gnome.desktop.interface icon-theme "$val" 2>/dev/null || true
+      if [ -n "$val" ] && ! is_mackali_theme_val "$val"; then
+        gsettings set org.gnome.desktop.interface icon-theme "$val" 2>/dev/null || true
+      else
+        gsettings reset org.gnome.desktop.interface icon-theme 2>/dev/null || true
+      fi
+
       val="$(jq -r '.cursor_theme // empty' "$snap")"
-      [ -n "$val" ] && gsettings set org.gnome.desktop.interface cursor-theme "$val" 2>/dev/null || true
+      if [ -n "$val" ] && ! is_mackali_theme_val "$val"; then
+        gsettings set org.gnome.desktop.interface cursor-theme "$val" 2>/dev/null || true
+      else
+        gsettings reset org.gnome.desktop.interface cursor-theme 2>/dev/null || true
+      fi
+
       val="$(jq -r '.picture_uri // empty' "$snap")"
-      [ -n "$val" ] && gsettings set org.gnome.desktop.background picture-uri "$val" 2>/dev/null || true
+      if [ -n "$val" ] && [[ "$val" != *"/backgrounds/macKali/"* ]]; then
+        gsettings set org.gnome.desktop.background picture-uri "$val" 2>/dev/null || true
+      else
+        gsettings reset org.gnome.desktop.background picture-uri 2>/dev/null || true
+      fi
+
       val="$(jq -r '.picture_uri_dark // empty' "$snap")"
-      [ -n "$val" ] && gsettings set org.gnome.desktop.background picture-uri-dark "$val" 2>/dev/null || true
+      if [ -n "$val" ] && [[ "$val" != *"/backgrounds/macKali/"* ]]; then
+        gsettings set org.gnome.desktop.background picture-uri-dark "$val" 2>/dev/null || true
+      else
+        gsettings reset org.gnome.desktop.background picture-uri-dark 2>/dev/null || true
+      fi
+
       val="$(jq -r '.shell_theme // empty' "$snap")"
-      if [ -n "$val" ] && [ "$val" != "not_available" ] && gsettings list-schemas 2>/dev/null | grep -q "org.gnome.shell.extensions.user-theme"; then
-        gsettings set org.gnome.shell.extensions.user-theme name "$val" 2>/dev/null || true
+      if gsettings list-schemas 2>/dev/null | grep -q "org.gnome.shell.extensions.user-theme"; then
+        if [ -n "$val" ] && [ "$val" != "not_available" ] && ! is_mackali_theme_val "$val"; then
+          gsettings set org.gnome.shell.extensions.user-theme name "$val" 2>/dev/null || true
+        else
+          gsettings reset org.gnome.shell.extensions.user-theme name 2>/dev/null || true
+        fi
       fi
     else
       gsettings reset org.gnome.desktop.wm.preferences button-layout 2>/dev/null || true

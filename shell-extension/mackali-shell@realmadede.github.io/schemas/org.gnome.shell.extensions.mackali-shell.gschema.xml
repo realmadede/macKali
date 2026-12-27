@@ -22,7 +22,7 @@
       <summary>Hide GNOME's Activities button (Super and the hot corner still open the overview)</summary>
     </key>
     <key name="desktop-app-name" type="s">
-      <default>'Files'</default>
+      <default>'macKali'</default>
       <summary>Name shown when no app is focused (the Finder role on macOS)</summary>
     </key>
     <key name="island-enabled" type="b">

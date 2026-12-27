@@ -86,11 +86,3 @@ pub fn set_enabled(shell: &gio::Settings, uuid: &str, on: bool) {
 fn as_refs(v: &[String]) -> Vec<&str> {
     v.iter().map(String::as_str).collect()
 }
-
-/// Open an extension's own preferences window.
-pub fn open_prefs(uuid: &str) {
-    let args = [std::ffi::OsStr::new("gnome-extensions"), "prefs".as_ref(), uuid.as_ref()];
-    if let Err(e) = gio::Subprocess::newv(&args, gio::SubprocessFlags::NONE) {
-        eprintln!("mackali-settings: cannot open preferences for {uuid}: {e}");
-    }
-}

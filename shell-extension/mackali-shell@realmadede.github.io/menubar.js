@@ -1,5 +1,6 @@
 // macKali menu bar: the logo menu (the "Apple menu") and the focused app's name and menu.
 import GObject from 'gi://GObject';
+import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -80,10 +81,7 @@ class MacKaliLogoMenu extends PanelMenu.Button {
             }
         }
         if (style === 'distro') {
-            this._setFullColor(false);
-            // Prefer Kali's extracted dragon emblem when present; otherwise use the OS distro logo
-            this._icon.icon_name = 'mackali-logo-symbolic';
-            this._icon.fallback_icon_name = 'distributor-logo-symbolic';
+            this._applyDistroLogo();
             return;
         }
         // Default ('auto', macKali brand logo): full-color blue GNOME + silver-white Apple emblem
@@ -101,6 +99,53 @@ class MacKaliLogoMenu extends PanelMenu.Button {
         }
         this._setFullColor(false);
         this._icon.icon_name = 'mackali-logo-symbolic';
+        this._icon.fallback_icon_name = 'distributor-logo-symbolic';
+    }
+
+    _applyDistroLogo() {
+        const osId = (GLib.get_os_info('ID') || '').trim().toLowerCase();
+        const osLogo = (GLib.get_os_info('LOGO') || '').trim();
+
+        // On Kali, use macKali's extracted Kali dragon symbolic icon when available
+        if (osId === 'kali') {
+            this._setFullColor(false);
+            this._icon.icon_name = 'mackali-logo-symbolic';
+            this._icon.fallback_icon_name = 'distributor-logo-symbolic';
+            return;
+        }
+
+        // Look up the actual OS distro logo file directly so third-party icon themes
+        // (e.g. MacTahoe-dark) cannot replace Fedora's or Ubuntu's logo with a blank/generic icon.
+        const names = [];
+        if (osLogo) names.push(osLogo);
+        if (osId) {
+            names.push(`${osId}-logo-icon`, `${osId}-logo`, `${osId}-logo-small`, `distributor-logo-${osId}`);
+        }
+        const dirs = [
+            '/usr/share/icons/hicolor/scalable/apps',
+            '/usr/share/icons/hicolor/48x48/apps',
+            '/usr/share/icons/Yaru/scalable/apps',
+            '/usr/share/icons/Yaru/48x48/apps',
+            '/usr/share/icons/Adwaita/scalable/apps',
+            '/usr/share/pixmaps',
+        ];
+        const exts = ['.svg', '.png'];
+        for (const dir of dirs) {
+            for (const name of names) {
+                for (const ext of exts) {
+                    const f = Gio.File.new_for_path(`${dir}/${name}${ext}`);
+                    if (f.query_exists(null)) {
+                        this._setFullColor(!name.endsWith('-symbolic'));
+                        this._icon.gicon = new Gio.FileIcon({file: f});
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Fallback to icon theme lookup using os-release LOGO name, then generic distributor-logo
+        this._setFullColor(Boolean(osLogo && !osLogo.endsWith('-symbolic')));
+        this._icon.icon_name = osLogo || 'distributor-logo-symbolic';
         this._icon.fallback_icon_name = 'distributor-logo-symbolic';
     }
 

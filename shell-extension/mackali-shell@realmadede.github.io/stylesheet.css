@@ -57,7 +57,7 @@
 }
 
 .mackali-island-text {
-  font-size: 9.5pt;
+  font-size: 10.5pt;
   font-weight: 600;
   color: #fff;
 }
@@ -133,13 +133,14 @@
 }
 
 .mackali-island-title {
+  font-size: 11pt;
   font-weight: bold;
   color: #fff;
 }
 
 .mackali-island-subtitle {
-  color: rgba(255, 255, 255, 0.65);
-  font-size: 9.5pt;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10.5pt;
 }
 
 .mackali-island-controls {

@@ -7,10 +7,11 @@
 **Your Linux GNOME, with the macOS Tahoe experience.**  
 Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your system tools.
 
-[![Release](https://img.shields.io/github/v/release/realmadede/macKali?style=for-the-badge&color=2ea44f&logo=github)](https://github.com/realmadede/macKali/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/realmadede/macKali/ci.yml?style=for-the-badge&label=CI)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/RELEASE-v2.4.7-2ea44f?style=for-the-badge&logo=github&logoColor=white)](https://github.com/realmadede/macKali/releases/tag/v2.4.7)
 [![Website](https://img.shields.io/badge/WEBSITE-LIVE-0066eb?style=for-the-badge&logo=cloudflare&logoColor=white)](https://mackali.madede.workers.dev/)
+[![Docs](https://img.shields.io/badge/DOCS-GUIDES-24292f?style=for-the-badge&logo=bookstack&logoColor=white)](#documentation)
 
+[![macKali CI](https://github.com/realmadede/macKali/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 ![Linux GNOME](https://img.shields.io/badge/Linux-GNOME_46--51-367bf0?style=flat-square)
 ![Stack](https://img.shields.io/badge/built_with-Rust_%C2%B7_GJS_%C2%B7_Bash-e05d44?style=flat-square)
 ![Rootless](https://img.shields.io/badge/install-rootless_%C2%B7_reversible-2ea44f?style=flat-square)

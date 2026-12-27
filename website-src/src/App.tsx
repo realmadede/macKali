@@ -140,10 +140,10 @@ const FAQS = [
 
 const BASE_CLONE = 'git clone https://github.com/realmadede/macKali.git && cd macKali && ./install.sh';
 const UPGRADE_CMD = 'cd macKali && git pull origin main && ./install.sh --interactive';
-const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.3/macKali-v2.4.3.tar.gz
-curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.3/SHA256SUMS
+const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.4/macKali-v2.4.4.tar.gz
+curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.4/SHA256SUMS
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.4.3.tar.gz && cd macKali-v2.4.3
+tar -xzf macKali-v2.4.4.tar.gz && cd macKali-v2.4.4
 ./install.sh --interactive`;
 
 const OPEN_EXTERNAL = (url: string) =>
@@ -285,7 +285,7 @@ export function App() {
     { label: 'FAQ', onSelect: () => { setActiveNav('faq'); location.hash = '#faq'; } },
     'separator',
     { label: 'Safety & Rollback', onSelect: () => setSafetySheetOpen(true) },
-    { label: 'v2.4.3 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.3') },
+    { label: 'v2.4.4 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.4') },
     { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
     { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
   ];
@@ -332,7 +332,7 @@ export function App() {
               <a key="brand" href="#top" className="brand-link">
                 <Glass variant="regular" interactive className="brand-pill">
                   <img src="./favicon.svg" alt="" width={22} height={22} />
-                  <ToolbarTitle title="macKali" subtitle="v2.4.3 · Linux GNOME" />
+                  <ToolbarTitle title="macKali" subtitle="v2.4.4 · Linux GNOME" />
                 </Glass>
               </a>,
               'spacer',
@@ -401,9 +401,9 @@ export function App() {
                 <Button
                   size="md"
                   variant="glass"
-                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.3')}
+                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.4')}
                 >
-                  Download v2.4.3
+                  Download v2.4.4
                 </Button>
                 <Button
                   size="md"
@@ -430,8 +430,8 @@ export function App() {
                   },
                   'separator',
                   {
-                    label: 'Open v2.4.3 on GitHub',
-                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.3'),
+                    label: 'Open v2.4.4 on GitHub',
+                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.4'),
                   },
                 ]}
               >

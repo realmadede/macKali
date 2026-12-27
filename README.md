@@ -7,7 +7,7 @@
 **Your Linux GNOME, with the macOS Tahoe experience.**  
 Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your system tools.
 
-[![Release](https://img.shields.io/badge/RELEASE-v2.4.5-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.4.5)
+[![Release](https://img.shields.io/github/v/release/realmadede/macKali?style=for-the-badge&color=2ea44f&logo=github)](https://github.com/realmadede/macKali/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/realmadede/macKali/ci.yml?style=for-the-badge&label=CI)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/WEBSITE-LIVE-0066eb?style=for-the-badge&logo=cloudflare&logoColor=white)](https://mackali.madede.workers.dev/)
 
@@ -17,37 +17,13 @@ Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifyin
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/realmadede/macKali?style=flat-square)](https://github.com/realmadede/macKali/stargazers)
 
-[Install](#install) · [See it](#see-it) · [What gets installed](#what-gets-installed) · [Dynamic Island](docs/dynamic-island.md) · [Docs](#documentation) · [Website](https://mackali.madede.workers.dev/)
+[Install](#install) · [Compatibility](#compatibility--requirements) · [See it](#see-it) · [Shortcuts](#keyboard-shortcuts) · [Dynamic Island](docs/dynamic-island.md) · [Docs](#documentation) · [Website](https://mackali.madede.workers.dev/)
 
 <br />
 
 ![macKali v2 Desktop with Live Widgets, Dynamic Island, and GlideDock](assets/desktop-dark.png)
 
 </div>
-
-> [!NOTE]
-> **What a standard `./install.sh` includes vs. optional local assets:**
-> - **Wallpapers:** Bundled `macKali` Light/Dark pair plus 4 curated 4K wallpapers (*Obsidian Spheres*, *Dolomites Lake*, *Alpine Meadow*, *Faroe Coast*). macOS Tahoe/Sequoia wallpapers are **not** bundled unless you import your own local `apple/` folder.
-> - **Sounds & Icons:** Uses the bundled open-licensed `macKali` UI sound theme and the `MacTahoe` icon theme. macOS system sounds/alerts and the extra Apple app icon overlay are **not** bundled unless imported locally.
-> - **Fonts (`SF Pro` / `SF Mono`):** Downloaded automatically from Apple’s CDN during install **only when `7zip` is installed (`sudo apt install 7zip`) and you are online**; otherwise macKali falls back cleanly to `Inter` / `Cantarell` / `JetBrains Mono`.
-> - **Opt-in extras:** Login screen (`--with gdm`), Super as `⌘` shortcuts (`--with cmd-shortcuts`), and Liquid Glass (`--with liquid-glass`) stay off by default unless chosen in `--interactive` or **macKali Settings** (all user-level extensions including Wobbly windows and 3D Desktop Cube install by default).
-
-<details>
-<summary><b>Table of contents</b></summary>
-
-- [Why macKali](#why-mackali)
-- [See it](#see-it)
-- [Install](#install)
-- [What gets installed](#what-gets-installed)
-- [Apple Fonts & Optional Local Assets](#apple-fonts--optional-local-assets)
-- [Rollback & Uninstallation](#rollback--uninstallation)
-- [For developers & architecture](#for-developers--architecture)
-- [Documentation](#documentation)
-- [Safety guarantees](#safety-guarantees)
-- [Star history](#star-history)
-- [Attribution & License](#attribution--license)
-
-</details>
 
 ---
 
@@ -90,6 +66,30 @@ Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifyin
 
 ---
 
+## Compatibility & Requirements
+
+| Dimension | Supported |
+|---|---|
+| **Distributions** | Kali Linux, Ubuntu (24.04 LTS+), Fedora (40+), Debian (12/13/Sid), Arch Linux |
+| **Desktop** | GNOME Shell **46, 47, 48, 49, 50, 51** (Wayland & X11) |
+| **Architectures** | `x86_64` & `aarch64` (SHA-256 verified prebuilt Rust binaries, automatic source fallback) |
+| **Prerequisites** | `git`, `curl`, `jq`, `gnome-shell` · optional `7zip` to auto-fetch `SF Pro` & `SF Mono` |
+
+### Default vs. Opt-In Components
+
+Everything rootless downloads and installs automatically — then **macKali Settings** controls it all:
+
+| Component | Default Install | Controlled In |
+|---|---|---|
+| MacTahoe GTK/Shell themes, icons, cursors, traffic lights, Firefox & Terminal profiles | Yes (rootless) | **macKali Settings → Appearance** |
+| All GNOME extensions (Menu Bar, Dynamic Island, Widgets, GlideDock, Control Center, Blur, Rounded Corners, Magic Lamp, Wobbly Windows, 3D Cube, User Themes) | Yes (rootless) | **macKali Settings** |
+| `macKali Settings` app & `mackalid` auto-sync daemon | Yes (rootless) | **macKali Settings → General** |
+| Login Screen theme & live wallpaper sync (`--with gdm`) | Opt-in (`sudo` once) | **macKali Settings → Login Screen** |
+| Super as `⌘` shortcuts via `keyd` (`--with cmd-shortcuts`) | Opt-in (`sudo` once) | **macKali Settings → Keyboard** |
+| Liquid Glass shader preset (`--with liquid-glass`) | Opt-in | **macKali Settings → Appearance** |
+
+---
+
 ## See it
 
 <table>
@@ -119,7 +119,7 @@ Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifyin
       <b>macKali Settings</b> · Native Rust + GTK4/libadwaita control panel for every component
     </td>
     <td width="50%" valign="top">
-      <img src="assets/app-folder.png" alt="Kali App Overview and Frosted Folder" /><br />
+      <img src="assets/app-folder.png" alt="App Overview and Frosted Folder" /><br />
       <b>App Overview &amp; Folders</b> · Frosted glass folders and Spotlight search on <code>Alt+Space</code>
     </td>
   </tr>
@@ -137,7 +137,7 @@ cd macKali
 ./install.sh --interactive
 ```
 
-Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (includes prebuilt `x86_64` and `arm64` Rust binaries—no Rust toolchain needed):
+Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.5/macKali-v2.4.5.tar.gz"
@@ -160,7 +160,20 @@ tar -xzf macKali-v2.4.5.tar.gz && cd macKali-v2.4.5
 ./install.sh --update                              # Verify SHA-256 and update automatically
 ```
 
-> Upgrading from **macKali v1.0.0**? Run `./install.sh --interactive` directly—no uninstall needed. macKali automatically backs up your setup, migrates Dash to Dock → GlideDock (keeping your pinned Kali apps), and installs MacTahoe alongside WhiteSur. **Log out and log back in once** on Wayland so GNOME Shell loads the updated extensions.
+> [!TIP]
+> On Wayland, **log out and log back in once** after a fresh install so GNOME Shell loads the newly installed extensions. Upgrading from `v1.0.0`? See [Upgrading from v1.0.0](docs/installation.md#upgrading-from-mackali-v100) — no uninstall required.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Alt + Space` | Open macOS-style Spotlight search |
+| `Super + Shift + V` | Open memory-only Clipboard History (Dynamic Island or menu bar icon) |
+| `Space` (in Files) | Quick Look instant file preview (when `gnome-sushi` is installed) |
+| `Ctrl + F` (in macKali Settings) | Fuzzy search across every setting, toggle, and page |
+| `⌘` (`Super`) remaps *(opt-in)* | macOS-style `⌘C / ⌘V / ⌘Q / ⌘Tab` via `--with cmd-shortcuts` (`keyd`) |
 
 ---
 
@@ -185,7 +198,7 @@ tar -xzf macKali-v2.4.5.tar.gz && cd macKali-v2.4.5
 <br />
 
 - Installs pinned, SHA-256 verified **MacTahoe** Light/Dark GTK3, GTK4/libadwaita, Shell, icon, and cursor themes (with WhiteSur kept switchable).
-- Applies 14px circular red/yellow/green traffic lights (left-aligned, no glyphs, hover glow) to GTK3 (including GNOME Terminal's seamless headerbar), GTK4/libadwaita, and Firefox (`userChrome.css`).
+- Applies 14px circular red/yellow/green traffic lights (left-aligned, no glyphs, hover glow) to GTK3 (including GNOME Terminal's seamless headerbar), GTK4/libadwaita, Firefox (native, Snap, and Flatpak), and Flatpak apps.
 
 **What it changes:** Writes user themes/icons under `~/.local/share/{themes,icons}/`, appends marked CSS blocks to `~/.config/gtk-{3,4}.0/gtk.css`, and sets `org.gnome.desktop.wm.preferences button-layout` (all backed up and reversed on uninstall).
 
@@ -196,9 +209,9 @@ tar -xzf macKali-v2.4.5.tar.gz && cd macKali-v2.4.5
 
 <br />
 
-- **GlideDock:** Centered bottom dock with magnification that preserves your existing pinned Kali favorites.
-- **MacOs-CC-Gnome:** Top-right macOS Control Center + Spotlight search (`Alt+Space`).
-- **Blur My Shell &amp; Rounded Window Corners Reborn:** Subtle blur + 15px rounded corners (with panel/notification blur kept off to avoid dark top-bar artifacts).
+- **GlideDock:** Centered bottom dock with magnification and Stacks that preserves your existing pinned dock favorites.
+- **MacOs-CC-Gnome:** Top-right macOS Control Center + Glass Notification Center + Spotlight search (`Alt+Space`).
+- **Blur My Shell, Rounded Window Corners & Animations:** Subtle blur, 15px rounded corners, Magic Lamp, Wobbly Windows, and 3D Desktop Cube (resolved dynamically for GNOME 46–51).
 
 **What it changes:** Installs pinned, hash-verified extensions under `~/.local/share/gnome-shell/extensions/` and records a per-extension baseline in `~/.config/macKali/extensions-state.json`.
 
@@ -209,8 +222,8 @@ tar -xzf macKali-v2.4.5.tar.gz && cd macKali-v2.4.5
 
 <br />
 
-- **`mackalid`:** Lightweight systemd user service watching `color-scheme` to keep GTK3/GTK4/Shell themes, Terminal chrome, and icons synced on Light/Dark switches, plus a 24-hour GitHub Release update checker.
-- **`macKali Settings`:** Multi-page GTK4 + Libadwaita app for live configuration, wallpaper/sound pickers, backups, updates, and scoped uninstallation.
+- **`mackalid`:** Lightweight systemd user service watching `color-scheme` and background changes to keep GTK3/GTK4/Shell themes, Terminal chrome, icons, and GDM login wallpaper synced live, plus a 24-hour GitHub Release update checker.
+- **`macKali Settings`:** Multi-page GTK4 + Libadwaita app with Trie + typo-tolerant search, native Dock & Control Center tabs, wallpaper/sound pickers, Pause/Resume, backups, updates, and scoped uninstallation.
 
 **What it changes:** Installs binaries to `~/.local/bin/{mackalid,mackali-settings}`, a desktop entry to `~/.local/share/applications/`, and a user service to `~/.config/systemd/user/mackalid.service`.
 
@@ -220,10 +233,11 @@ tar -xzf macKali-v2.4.5.tar.gz && cd macKali-v2.4.5
 
 ## Apple Fonts & Optional Local Assets
 
-SF Pro and SF Mono are fetched automatically from Apple’s official CDN during install **when `7zip` is installed** (`sudo apt install 7zip` on Debian/Ubuntu/Kali, or `sudo dnf install 7zip` on Fedora) and you are online — otherwise macKali uses `Inter` / `Cantarell` / `JetBrains Mono`. **Most users do not need to do anything else here.**
+- **Wallpapers & Sounds:** Ships with the bundled `macKali` Light/Dark wallpaper pair, 4 curated 4K wallpapers (*Obsidian Spheres*, *Dolomites Lake*, *Alpine Meadow*, *Faroe Coast*), the open-licensed `macKali` UI sound theme, and the `MacTahoe` icon theme. Proprietary macOS wallpapers, system alerts, and Apple app icon overlays are **not** bundled unless you import your own local folder.
+- **Fonts (`SF Pro` / `SF Mono`):** Fetched automatically from Apple’s CDN during install when `7zip` is installed (`sudo apt install 7zip` on Debian/Ubuntu/Kali, `sudo dnf install 7zip` on Fedora) and you are online — otherwise macKali falls back cleanly to `Inter` / `Cantarell` / `JetBrains Mono`.
 
 <details>
-<summary><strong>Optional: using your own local <code>apple/</code> asset folder</strong> (skip if you don't have one)</summary>
+<summary><strong>Optional: importing your own local <code>apple/</code> asset folder</strong> (skip if you don't have one)</summary>
 
 If you already have your own local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`), move it once into `~/.local/share/macKali/apple` (replace `<YOUR_APPLE_FOLDER>` with its real path on your machine):
 
@@ -251,6 +265,8 @@ Already installed macKali? Import and apply your local folder in 4 steps:
 ## Rollback & Uninstallation
 
 ```bash
+./install.sh --pause                     # Turn macKali off temporarily (keeps everything installed)
+./install.sh --resume                    # Turn macKali back on with your saved settings
 ./scripts/uninstall.sh                   # Scoped uninstall (reverses only macKali changes)
 ./scripts/restore.sh                     # Restore full pre-installation GNOME snapshot
 ./scripts/uninstall.sh --restore-backup  # Uninstall + restore latest snapshot
@@ -272,18 +288,18 @@ flowchart LR
 
 | Entry / Script | What it does |
 |---|---|
-| `./install.sh` | Profile-driven installer (`--interactive`, `--all`, `--dry-run`, `--check`, `--update`) |
-| `scripts/appearance.sh` | Applies presets, traffic lights, fonts, sounds, and records baseline snapshots |
-| `scripts/extensions-manager.sh` | Installs pinned, SHA-256 verified EGO/GitHub/bundled GNOME extensions |
+| `./install.sh` | Profile-driven installer (`--interactive`, `--all`, `--pause`, `--resume`, `--dry-run`, `--check`, `--update`) |
+| `scripts/appearance.sh` | Applies presets, traffic lights, Flatpak overrides, fonts, sounds, and records baseline snapshots |
+| `scripts/extensions-manager.sh` | Installs pinned, SHA-256 verified EGO/GitHub/bundled GNOME extensions (GNOME 46–51) |
 | `scripts/pack-extension.sh` | Validates and packs the `extensions.gnome.org` `.shell-extension.zip` bundle |
 | `scripts/providers/` | Modular providers (`mactahoe`, `apple-assets`, `mackalid`, `wallpaper`, `terminal`, `gdm`, `qt`) |
-| `tests/run-tests.sh` | 90+ isolated sandbox tests covering dry-run, backups, rollback, and extension static checks |
+| `tests/run-tests.sh` | 95 isolated sandbox integration tests + 20 Rust unit tests covering dry-run, backups, rollback, and extension checks |
 
 ---
 
 ## Documentation
 
-- [Installation Guide](docs/installation.md) — Automated, interactive, dry-run, and release archive workflows
+- [Installation Guide](docs/installation.md) — Automated, interactive, dry-run, v1→v2 upgrade, and release archive workflows
 - [Dynamic Island Guide](docs/dynamic-island.md) — Activities, tabs, privacy guarantees, and known limits
 - [Customization Guide](docs/customization.md) — Tuning macKali Settings, themes, wallpapers, dock, and fonts
 - [Extensions & Compatibility](docs/extensions.md) — Pinned v2 extensions and 4-tier GNOME compatibility engine
@@ -296,8 +312,21 @@ flowchart LR
 ## Safety guarantees
 
 - **Rootless by Default:** Runs entirely in `~/.local/share`, `~/.config`, and user `dconf`. Only opt-in extras (`--with gdm`, `--with cmd-shortcuts`) ask for elevation once and keep byte-for-byte backups.
-- **Kali Tools Untouched:** Never modifies APT repositories, packages, network settings, or pentesting tools, and strictly preserves pinned dock favorites.
+- **System & Packages Untouched:** Never modifies system repositories (`APT`, `DNF`, `Pacman`), installed packages, network settings, or user tools, and strictly preserves pinned dock favorites.
 - **Automatic Backups & Hardened Dry-Run:** Takes a timestamped backup before every install; `--dry-run` is regression-tested to modify zero files and zero settings.
+
+---
+
+## Contributing & Changelog
+
+Bug reports, distro compatibility fixes, and pull requests are welcome! Before opening a PR, verify the test suites pass locally:
+
+```bash
+cargo test --manifest-path rust/Cargo.toml   # 20 Rust unit tests
+bash tests/run-tests.sh                      # 95 isolated sandbox integration tests
+```
+
+See [CHANGELOG.md](CHANGELOG.md) for full release history or open an issue on [GitHub Issues](https://github.com/realmadede/macKali/issues).
 
 ---
 

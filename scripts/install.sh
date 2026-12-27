@@ -470,7 +470,18 @@ log_success "macKali installation tasks completed!"
 if [ "$DRY_RUN" != true ]; then
   if [ -n "${XDG_CURRENT_DESKTOP:-}" ] && [[ "${XDG_CURRENT_DESKTOP,,}" != *gnome* ]]; then
     echo ""
-    log_warn "Detected desktop session '${XDG_CURRENT_DESKTOP}'. macKali is built for Kali GNOME — switch to a GNOME session at login for Dynamic Island, GlideDock, and circular traffic lights."
+    log_warn "Detected desktop session '${XDG_CURRENT_DESKTOP}'. macKali is built for Linux GNOME — switch to a GNOME session at login for Dynamic Island, GlideDock, and circular traffic lights."
+  fi
+  if [ ! -d "/usr/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com" ] \
+    && [ ! -d "$HOME/.local/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com" ]; then
+    echo ""
+    if command -v dnf >/dev/null 2>&1; then
+      log_warn "GNOME User Themes extension is not installed (needed for the macOS Shell theme). Install it with: sudo dnf install gnome-shell-extension-user-theme && gnome-extensions enable user-theme@gnome-shell-extensions.gcampax.github.com"
+    elif command -v pacman >/dev/null 2>&1; then
+      log_warn "GNOME User Themes extension is not installed (needed for the macOS Shell theme). Install it with: sudo pacman -S gnome-shell-extensions && gnome-extensions enable user-theme@gnome-shell-extensions.gcampax.github.com"
+    else
+      log_warn "GNOME User Themes extension is not installed (needed for the macOS Shell theme). Install it with: sudo apt install gnome-shell-extensions && gnome-extensions enable user-theme@gnome-shell-extensions.gcampax.github.com"
+    fi
   fi
   echo ""
   echo "Important — finish applying to every app:"
@@ -479,7 +490,11 @@ if [ "$DRY_RUN" != true ]; then
 fi
 echo ""
 echo "Next Steps:"
-echo "  - Open macKali Settings:   mackali-settings"
+if [ -x "$HOME/.local/bin/mackali-settings" ] && [[ ":${PATH}:" != *":$HOME/.local/bin:"* ]]; then
+  echo "  - Open macKali Settings:   ~/.local/bin/mackali-settings (or launch from the app grid)"
+else
+  echo "  - Open macKali Settings:   mackali-settings"
+fi
 echo "  - Check extension status:  ./scripts/extensions-manager.sh --status"
 echo "  - Check appearance status: ./scripts/appearance.sh --status"
 echo "  - Restore desktop anytime: ./scripts/restore.sh"

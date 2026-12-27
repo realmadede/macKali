@@ -66,7 +66,7 @@ Every installer workflow supports read-only inspection and simulation that modif
 Standalone release archives include prebuilt `x86_64` binaries for `mackalid` and `mackali-settings` (no Rust toolchain needed):
 
 ```bash
-VERSION="2.3.8"
+VERSION="2.3.9"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 
@@ -122,11 +122,11 @@ After installation finishes, **log out and log back in once** so GNOME Shell loa
 
 `scripts/providers/apple-assets-provider.sh` installs fonts, sounds, and wallpapers under `$HOME`:
 
-- **SF Pro & SF Mono fonts**: Downloaded automatically from `developer.apple.com/fonts` during install when `7zip` is installed (`sudo apt install -y 7zip`) and you are online (falls back to Inter / Cantarell / JetBrains Mono if `7zip` is missing or you are offline).
-- **Local `apple/` folder**: Move any local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`) into `~/.local/share/macKali/apple` so it survives `Downloads` cleanups and updates and is picked up automatically:
+- **SF Pro & SF Mono fonts**: Downloaded automatically from `developer.apple.com/fonts` during install when `7zip` is installed (`sudo apt install -y 7zip` on Debian/Ubuntu/Kali, or `sudo dnf install -y 7zip` on Fedora) and you are online (falls back to Inter / Cantarell / JetBrains Mono if `7zip` is missing or you are offline).
+- **Optional local `apple/` folder** *(skip this if you do not already have your own `apple/` folder)*: Move your existing `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`) into `~/.local/share/macKali/apple` so it survives `Downloads` cleanups and updates (replace `<YOUR_APPLE_FOLDER>` with its real path on your machine):
   ```bash
   mkdir -p ~/.local/share/macKali
-  mv /path/to/apple ~/.local/share/macKali/apple
+  mv "<YOUR_APPLE_FOLDER>" ~/.local/share/macKali/apple
   ```
 
 ### Fresh install with your local `apple/` folder (one command)
@@ -137,7 +137,7 @@ Once `~/.local/share/macKali/apple` is in place, run the normal installer:
 ```
 This automatically imports SF fonts, macOS sounds, and Tahoe day/night wallpapers, builds the `macKali-Dark` / `macKali-Light` Apple app icon overlay, registers the wallpapers in GNOME & macKali Settings, and applies the full MacTahoe preset.
 
-*(If you prefer to keep the folder somewhere else, prefix the command with `MACKALI_APPLE_ASSETS=/path/to/apple ./install.sh --full --yes` or place it at `local-assets/apple/` inside the repo.)*
+*(If you prefer to keep the folder somewhere else, prefix the command with `MACKALI_APPLE_ASSETS="<YOUR_APPLE_FOLDER>" ./install.sh --full --yes` or place it at `local-assets/apple/` inside the repo.)*
 
 ### Applying your local `apple/` folder to an existing macKali install
 

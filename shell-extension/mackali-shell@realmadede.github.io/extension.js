@@ -8,7 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {LogoMenu, AppMenu} from './menubar.js';
 import {Island} from './island/island.js';
-import {ControlCenterLast, MenuBarAutohide, BlurThemeSync, PanelGlyphTuner} from './topbar.js';
+import {ControlCenterLast, StandaloneClockRight, MenuBarAutohide, BlurThemeSync, PanelGlyphTuner} from './topbar.js';
 import {
     RecordingActivity, OsdActivity, MediaActivity, VpnActivity,
     BatteryActivity, TimerActivity, AudioActivity, NotificationActivity,
@@ -115,6 +115,12 @@ export default class MacKaliShell extends Extension {
         }
         // Optional extras must never take the menu bar and the island down with them
         try {
+            if (islandOn)
+                this._standaloneClock = new StandaloneClockRight();
+        } catch (e) {
+            console.error(`macKali Shell: standalone clock placement failed: ${e.message}`);
+        }
+        try {
             if (s.get_boolean('cc-icon-last'))
                 this._ccLast = new ControlCenterLast();
         } catch (e) {
@@ -161,7 +167,8 @@ export default class MacKaliShell extends Extension {
         this._blurSync?.destroy();
         this._autohide?.destroy();
         this._ccLast?.destroy();
-        this._glyphTuner = this._blurSync = this._autohide = this._ccLast = null;
+        this._standaloneClock?.destroy();
+        this._glyphTuner = this._blurSync = this._autohide = this._ccLast = this._standaloneClock = null;
         this._island?.destroy();
         this._clipboardMenu?.destroy();
         this._clipboardStore?.destroy();

@@ -8,6 +8,10 @@
     "author": "realmadede"
   },
   "supported_gnome_versions": [
+    "46",
+    "47",
+    "48",
+    "49",
     "50"
   ],
   "versions_verified": true,
@@ -36,7 +40,7 @@
   "license": "GPL-3.0-or-later",
   "wayland_compatible": true,
   "dconf_path": "/org/gnome/shell/extensions/mackali-shell/",
-  "min_gnome_version": "50",
+  "min_gnome_version": "46",
   "tested_gnome_versions": [
     "50"
   ],

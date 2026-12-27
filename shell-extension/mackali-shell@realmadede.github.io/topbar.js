@@ -11,6 +11,80 @@ const CC_ROLE = 'macos-control-center@keyunge.dev';
 const SLIDE_MS = 180;
 const CHECK_MS = 300;
 
+// Standalone clock placement: when Dynamic Island is enabled and macOS Control Center
+// is NOT active, move GNOME's clock from _centerBox to _rightBox so the island has the
+// center of the top bar to itself. Yields immediately if Control Center activates, and
+// restores the clock to _centerBox on destroy().
+export class StandaloneClockRight {
+    constructor() {
+        this._moved = false;
+        this._idle = 0;
+        this._rightBox = Main.panel._rightBox;
+        this._centerBox = Main.panel._centerBox;
+        this._boxIds = [
+            this._rightBox.connect('child-added', () => this._schedule()),
+            this._rightBox.connect('child-removed', () => this._schedule()),
+            this._centerBox.connect('child-added', () => this._schedule()),
+        ];
+        this._modeId = Main.sessionMode.connect('updated', () => this._schedule());
+        this._schedule();
+    }
+
+    _schedule() {
+        if (this._idle)
+            return;
+        this._idle = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            this._idle = 0;
+            this._sync();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _sync() {
+        if (Main.sessionMode.isLocked)
+            return;
+        // Yield whenever macOS Control Center is present (it owns top-right clock placement)
+        if (Main.panel.statusArea[CC_ROLE]) {
+            this._moved = false;
+            return;
+        }
+        const clock = Main.panel.statusArea.dateMenu?.container;
+        if (!clock)
+            return;
+        if (clock.get_parent() === this._centerBox) {
+            this._centerBox.remove_child(clock);
+            this._rightBox.insert_child_at_index(clock, 0);
+            this._moved = true;
+        }
+    }
+
+    destroy() {
+        if (this._idle)
+            GLib.source_remove(this._idle);
+        this._idle = 0;
+        for (const id of this._boxIds) {
+            try {
+                this._rightBox.disconnect(id);
+            } catch {}
+            try {
+                this._centerBox.disconnect(id);
+            } catch {}
+        }
+        this._boxIds = [];
+        if (this._modeId)
+            Main.sessionMode.disconnect(this._modeId);
+        this._modeId = 0;
+        if (this._moved && !Main.panel.statusArea[CC_ROLE]) {
+            const clock = Main.panel.statusArea.dateMenu?.container;
+            if (clock?.get_parent() === this._rightBox) {
+                this._rightBox.remove_child(clock);
+                this._centerBox.insert_child_at_index(clock, 0);
+            }
+        }
+        this._moved = false;
+    }
+}
+
 // Control Center puts its icon just left of the clock and re-applies that order (at idle priority)
 // when an icon is added, removed, hovered, or the session changes. Because set_child_above_sibling
 // reorders in place without firing child-added, we also watch child-removed, allocations and hover

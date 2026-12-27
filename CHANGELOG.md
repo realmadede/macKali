@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.9] - 2026-12-27
+
+### Fixed
+- **Cross-distro GNOME 46–50 support (`metadata.json`, `extensions/manifests/`, `scripts/extensions-manager.sh`)**:
+  - Unlocked GNOME `46`–`50` in `mackali-shell`, `rounded-window-corners`, and `compiz-windows-effect` so Fedora 41–43 and Ubuntu 24.04–25.10 users get `macKali`, Desktop Cube, Compiz Windows, and Rounded Window Corners out of the box.
+  - Added dynamic `extensions.gnome.org` version lookup for GNOME `46`–`49` in `install_from_ego()` while keeping verified pinned tags for GNOME `50`.
+  - Added a clear `glib-compile-schemas` warning in `finish_extension_install()` if schema compilation tools are missing.
+- **Standalone Dynamic Island top-bar layout (`topbar.js`, `extension.js`, `stylesheet.css`)**:
+  - Automatically moves GNOME's center clock to `_rightBox` when Dynamic Island is enabled without `macos-control-center@keyunge.dev` (yielding if Control Center loads and restoring cleanly on disable).
+  - Added a subtle `1px` light rim (`rgba(255, 255, 255, 0.14)`) to `#panel .mackali-island` so the black pill stays clearly visible on GNOME's default solid black top bar.
+- **Cross-distro Keyboard `⌘` shortcuts (`cmd-shortcuts-provider.sh`, `mackali-settings`)**:
+  - Added `dnf` and `pacman` support alongside `apt-get` in `scripts/providers/cmd-shortcuts-provider.sh` and enabled the **Keyboard → Super as ⌘** toggle in `macKali Settings` on Fedora and Arch.
+- **Installer hints & docs clarity (`scripts/install.sh`, `README.md`, `docs/installation.md`, `docs/customization.md`)**:
+  - Added distro-specific `user-theme` extension install hints and `~/.local/bin/mackali-settings` PATH hint at the end of `scripts/install.sh`.
+  - Collapsed the optional local `apple/` folder instructions and replaced `/path/to/apple` with `"<YOUR_APPLE_FOLDER>"` so new users do not copy-paste a placeholder path.
+
+---
+
 ## [2.3.8] - 2026-12-27
 
 ### Fixed

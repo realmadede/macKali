@@ -617,8 +617,16 @@ PYEOF
 # Compile schemas and record the install in macKali state
 finish_extension_install() {
   local uuid="$1" user_ext_dir="$2" version="$3"
-  if [ -d "$user_ext_dir/schemas" ] && has_cmd glib-compile-schemas; then
-    glib-compile-schemas "$user_ext_dir/schemas" 2>/dev/null || true
+  if [ -d "$user_ext_dir/schemas" ]; then
+    if has_cmd glib-compile-schemas; then
+      glib-compile-schemas "$user_ext_dir/schemas" 2>/dev/null || true
+    elif [ ! -f "$user_ext_dir/schemas/gschemas.compiled" ]; then
+      if has_cmd dnf; then
+        log_warn "glib-compile-schemas not found; install 'glib2' and re-run ./install.sh so settings for $uuid work."
+      else
+        log_warn "glib-compile-schemas not found; install 'libglib2.0-bin' and re-run ./install.sh so settings for $uuid work."
+      fi
+    fi
   fi
   track_file "$user_ext_dir"
   update_state "$uuid" "installed_by_mackali" "true"
@@ -629,6 +637,22 @@ finish_extension_install() {
 install_from_ego() {
   local uuid="$1" ego_tag="$2" ego_ver="$3" user_ext_dir="$4"
   local dl_url="https://extensions.gnome.org/download-extension/${uuid}.shell-extension.zip?version_tag=${ego_tag}"
+
+  # On GNOME 46-49 (e.g. Fedora 41-43, Ubuntu 24.04-25.10), resolve the official EGO build
+  # matching the installed GNOME Shell major version instead of forcing the GNOME 50 tag.
+  if [ "$DRY_RUN" != true ] && [ -n "${GNOME_MAJOR_VERSION:-}" ] && \
+     [[ "$GNOME_MAJOR_VERSION" =~ ^[0-9]+$ ]] && [ "$GNOME_MAJOR_VERSION" -lt 50 ] && \
+     [ "$GNOME_MAJOR_VERSION" -ge 45 ] && has_cmd curl && has_cmd jq; then
+    local info_json dyn_path dyn_ver
+    info_json="$(curl -fsSL --connect-timeout 10 --max-time 20 \
+      "https://extensions.gnome.org/extension-info/?uuid=${uuid}&shell_version=${GNOME_MAJOR_VERSION}" 2>/dev/null || true)"
+    dyn_path="$(printf '%s' "$info_json" | jq -r '.download_url // empty' 2>/dev/null || true)"
+    dyn_ver="$(printf '%s' "$info_json" | jq -r '.version // empty' 2>/dev/null || true)"
+    if [ -n "$dyn_path" ] && [[ "$dyn_path" == /download-extension/* ]]; then
+      dl_url="https://extensions.gnome.org${dyn_path}"
+      [ -n "$dyn_ver" ] && ego_ver="$dyn_ver"
+    fi
+  fi
 
   if [ "$DRY_RUN" = true ]; then
     log_info "[DRY-RUN] Would fetch official release bundle: $dl_url"

@@ -1113,7 +1113,7 @@ fn keyboard() -> Page {
     let g = group("Keyboard Shortcuts");
 
     let has_keyd = desktop::keyd_installed();
-    let can_install_keyd = has_keyd || desktop::apt_available();
+    let can_install_keyd = has_keyd || desktop::pkg_manager_available();
     let active = has_keyd && desktop::cmd_shortcuts_installed();
     let script = desktop::find_script("scripts/providers/cmd-shortcuts-provider.sh");
     let has_pkexec = glib::find_program_in_path("pkexec").is_some();

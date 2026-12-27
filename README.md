@@ -7,7 +7,7 @@
 **Your Linux GNOME, with the macOS Tahoe experience.**  
 Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifying GlideDock, and a GTK4 Settings app — rootless, reversible, and never touches your system tools.
 
-[![Release](https://img.shields.io/badge/RELEASE-v2.3.8-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.3.8)
+[![Release](https://img.shields.io/badge/RELEASE-v2.3.9-2ea44f?style=for-the-badge&logo=github)](https://github.com/realmadede/macKali/releases/tag/v2.3.9)
 [![Build](https://img.shields.io/github/actions/workflow/status/realmadede/macKali/ci.yml?style=for-the-badge&label=CI)](https://github.com/realmadede/macKali/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/WEBSITE-LIVE-0066eb?style=for-the-badge&logo=cloudflare&logoColor=white)](https://mackali.madede.workers.dev/)
 
@@ -140,10 +140,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (includes prebuilt `x86_64` Rust binaries—no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.8/macKali-v2.3.8.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.8/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.9/macKali-v2.3.9.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.3.9/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.3.8.tar.gz && cd macKali-v2.3.8
+tar -xzf macKali-v2.3.9.tar.gz && cd macKali-v2.3.9
 ./install.sh --interactive
 ```
 
@@ -218,13 +218,16 @@ tar -xzf macKali-v2.3.8.tar.gz && cd macKali-v2.3.8
 
 ## Apple Fonts & Optional Local Assets
 
-SF Pro and SF Mono are fetched automatically from Apple’s official CDN during install **when `7zip` is installed (`sudo apt install 7zip`) and you are online** (otherwise macKali uses `Inter` / `Cantarell` / `JetBrains Mono`).
+SF Pro and SF Mono are fetched automatically from Apple’s official CDN during install **when `7zip` is installed** (`sudo apt install 7zip` on Debian/Ubuntu/Kali, or `sudo dnf install 7zip` on Fedora) and you are online — otherwise macKali uses `Inter` / `Cantarell` / `JetBrains Mono`. **Most users do not need to do anything else here.**
 
-If you have your own local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`), move it once into macKali’s permanent user folder so it survives `Downloads` cleanup and future updates automatically:
+<details>
+<summary><strong>Optional: using your own local <code>apple/</code> asset folder</strong> (skip if you don't have one)</summary>
+
+If you already have your own local `apple/` folder (`fonts/`, `icons/`, `sounds/`, `wallpapers/`), move it once into `~/.local/share/macKali/apple` (replace `<YOUR_APPLE_FOLDER>` with its real path on your machine):
 
 ```bash
 mkdir -p ~/.local/share/macKali
-mv /path/to/apple ~/.local/share/macKali/apple
+mv "<YOUR_APPLE_FOLDER>" ~/.local/share/macKali/apple
 ./install.sh --full --yes
 ```
 
@@ -237,7 +240,9 @@ Already installed macKali? Import and apply your local folder in 4 steps:
 ./scripts/appearance.sh --preset mactahoe-dark --yes   # or --preset mactahoe-light
 ```
 
-*(Prefer another folder? Prefix with `MACKALI_APPLE_ASSETS=/path/to/apple` or place it at `local-assets/apple/`.)*
+*(Prefer another folder? Prefix with `MACKALI_APPLE_ASSETS="<YOUR_APPLE_FOLDER>"` or place it at `local-assets/apple/`.)*
+
+</details>
 
 ---
 

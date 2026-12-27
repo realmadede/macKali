@@ -675,6 +675,12 @@ pub fn apt_available() -> bool {
     glib::find_program_in_path("apt-get").is_some()
 }
 
+pub fn pkg_manager_available() -> bool {
+    apt_available()
+        || glib::find_program_in_path("dnf").is_some()
+        || glib::find_program_in_path("pacman").is_some()
+}
+
 pub fn mactahoe_shell_installed() -> bool {
     glib::user_data_dir()
         .join("themes/MacTahoe-Dark/gnome-shell/gnome-shell.css")

@@ -1362,14 +1362,15 @@ run_test "Dynamic GNOME compatibility: Current GNOME 50 (Verified Compatible)" t
 test_compat_older_gnome() {
   local out_46 out_40
   out_46="$("$REPO_ROOT/scripts/compat-check.sh" -g 46 2>&1)"
-  # Dash to Dock is reported compatible on GNOME 46
+  # Dash to Dock, macKali, and Compiz windows effect are reported compatible on GNOME 46
   echo "$out_46" | grep -q "Dash to Dock: Reported Compatible (GNOME 46)" || return 1
-  # Compiz windows effect requires GNOME 49+, so it must be marked Unsupported on 46
-  echo "$out_46" | grep -q "Compiz windows effect: Unsupported on GNOME 46" || return 1
+  echo "$out_46" | grep -q "macKali: Reported Compatible (GNOME 46)" || return 1
+  echo "$out_46" | grep -q "Compiz windows effect: Reported Compatible (GNOME 46)" || return 1
 
-  # GNOME 40 is below min_gnome_version (45) for all supported extensions
+  # GNOME 40 is below min_gnome_version (45/46) for all supported extensions
   out_40="$("$REPO_ROOT/scripts/compat-check.sh" -g 40 2>&1)"
   echo "$out_40" | grep -q "Dash to Dock: Unsupported on GNOME 40" || return 1
+  echo "$out_40" | grep -q "Compiz windows effect: Unsupported on GNOME 40" || return 1
   echo "$out_40" | grep -q "Wallpapers:          Universal" || return 1
   return 0
 }

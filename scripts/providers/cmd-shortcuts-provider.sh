@@ -123,7 +123,13 @@ EOF
 
 do_check() {
   if ! keyd_installed; then
-    log_info "macKali ⌘ shortcuts: not ready (install keyd first: sudo apt install -y keyd)"
+    if has_cmd dnf; then
+      log_info "macKali ⌘ shortcuts: not ready (install keyd first: sudo dnf install -y keyd)"
+    elif has_cmd pacman; then
+      log_info "macKali ⌘ shortcuts: not ready (install keyd first: sudo pacman -S --noconfirm keyd)"
+    else
+      log_info "macKali ⌘ shortcuts: not ready (install keyd first: sudo apt install -y keyd)"
+    fi
     return 0
   fi
   if is_installed; then
@@ -137,15 +143,21 @@ do_check() {
 do_install() {
   local need_pkg="0"
   if ! keyd_installed; then
-    if [ "$INSTALL_KEYD" = true ] && has_cmd apt-get; then
+    if [ "$INSTALL_KEYD" = true ] && { has_cmd apt-get || has_cmd dnf || has_cmd pacman; }; then
       need_pkg="1"
     else
-      log_error "'keyd' is not installed. Install it first with: sudo apt install -y keyd"
+      if has_cmd dnf; then
+        log_error "'keyd' is not installed. Install it first with: sudo dnf install -y keyd"
+      elif has_cmd pacman; then
+        log_error "'keyd' is not installed. Install it first with: sudo pacman -S --noconfirm keyd"
+      else
+        log_error "'keyd' is not installed. Install it first with: sudo apt install -y keyd"
+      fi
       return 1
     fi
   fi
   if [ "$DRY_RUN" = true ]; then
-    [ "$need_pkg" = "1" ] && log_info "[dry-run] Would install keyd via apt-get"
+    [ "$need_pkg" = "1" ] && log_info "[dry-run] Would install keyd via system package manager"
     log_info "[dry-run] Would write $CONF_FILE and reload keyd (elevation once)"
     return 0
   fi
@@ -160,8 +172,14 @@ do_install() {
     run_privileged sh -c '
       set -e
       if [ "$4" = "1" ]; then
-        DEBIAN_FRONTEND=noninteractive apt-get update -qq
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq keyd
+        if command -v apt-get >/dev/null 2>&1; then
+          DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq keyd
+        elif command -v dnf >/dev/null 2>&1; then
+          dnf install -y -q keyd
+        elif command -v pacman >/dev/null 2>&1; then
+          pacman -Sy --noconfirm keyd
+        fi
       fi
       mkdir -p "$1"
       install -m 0644 "$2" "$3"

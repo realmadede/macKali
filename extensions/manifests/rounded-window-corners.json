@@ -7,7 +7,7 @@
     "gnome_extensions_url": "https://extensions.gnome.org/extension/7048/rounded-window-corners-reborn/",
     "author": "flexagoon"
   },
-  "supported_gnome_versions": ["50", "51"],
+  "supported_gnome_versions": ["46", "47", "48", "49", "50", "51"],
   "versions_verified": true,
   "installation_method": "gnome_extensions_cli",
   "enabled_presets": ["default"],
@@ -24,7 +24,7 @@
   "ego_version": 25,
   "ego_download_tag": 73032,
   "dconf_path": "/org/gnome/shell/extensions/rounded-window-corners-reborn/",
-  "min_gnome_version": "50",
+  "min_gnome_version": "46",
   "tested_gnome_versions": [],
   "notes": "Mac-like rounded corners on every window, including GTK3, Qt and XWayland apps. GNOME 51 uses a different EGO release.",
   "unverified_fields": ["settings_schema", "tested_gnome_versions"]

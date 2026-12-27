@@ -60,7 +60,7 @@ If you have a local `apple/` folder containing `wallpapers/`, `sounds/`, `icons/
 ./scripts/appearance.sh --preset mactahoe-dark --yes
 ```
 
-*(Or point to another folder once with `--from /path/to/apple` / `MACKALI_APPLE_ASSETS=/path/to/apple`.)*
+*(Or point to another folder once with `--from "<YOUR_APPLE_FOLDER>"` / `MACKALI_APPLE_ASSETS="<YOUR_APPLE_FOLDER>"`.)*
 
 ---
 

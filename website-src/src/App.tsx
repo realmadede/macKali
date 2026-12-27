@@ -152,10 +152,10 @@ const FAQS = [
 
 const BASE_CLONE = 'git clone https://github.com/realmadede/macKali.git && cd macKali && ./install.sh';
 const UPGRADE_CMD = 'cd macKali && git pull origin main && ./install.sh --interactive';
-const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.6/macKali-v2.4.6.tar.gz
-curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.6/SHA256SUMS
+const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.7/macKali-v2.4.7.tar.gz
+curl -sLO https://github.com/realmadede/macKali/releases/download/v2.4.7/SHA256SUMS
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.4.6.tar.gz && cd macKali-v2.4.6
+tar -xzf macKali-v2.4.7.tar.gz && cd macKali-v2.4.7
 ./install.sh --interactive`;
 
 const OPEN_EXTERNAL = (url: string) =>
@@ -297,7 +297,7 @@ export function App() {
     { label: 'FAQ', onSelect: () => { setActiveNav('faq'); location.hash = '#faq'; } },
     'separator',
     { label: 'Safety & Rollback', onSelect: () => setSafetySheetOpen(true) },
-    { label: 'v2.4.6 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.6') },
+    { label: 'v2.4.7 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.7') },
     { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
     { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
   ];
@@ -344,7 +344,7 @@ export function App() {
               <a key="brand" href="#top" className="brand-link">
                 <Glass variant="regular" interactive className="brand-pill">
                   <img src="./favicon.svg" alt="" width={22} height={22} />
-                  <ToolbarTitle title="macKali" subtitle="v2.4.6 · Linux GNOME" />
+                  <ToolbarTitle title="macKali" subtitle="v2.4.7 · Linux GNOME" />
                 </Glass>
               </a>,
               'spacer',
@@ -413,9 +413,9 @@ export function App() {
                 <Button
                   size="md"
                   variant="glass"
-                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.6')}
+                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.7')}
                 >
-                  Download v2.4.6
+                  Download v2.4.7
                 </Button>
                 <Button
                   size="md"
@@ -442,8 +442,8 @@ export function App() {
                   },
                   'separator',
                   {
-                    label: 'Open v2.4.6 on GitHub',
-                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.6'),
+                    label: 'Open v2.4.7 on GitHub',
+                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.4.7'),
                   },
                 ]}
               >
@@ -637,7 +637,7 @@ export function App() {
                   <p className="note">
                     No need to uninstall v1.0.0 first. v2 backs up your current desktop, migrates Dash to
                     Dock → GlideDock while preserving pinned dock apps, and keeps WhiteSur switchable in
-                    Settings. Tarball users can download v2.4.6 or run <code>./install.sh --update</code>.
+                    Settings. Tarball users can download v2.4.7 or run <code>./install.sh --update</code>.
                   </p>
                 </div>
               )}

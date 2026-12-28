@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.1] - 2026-12-28
+
+### Added
+- **Plain-English "What's new" release notes**: Update notifications from `mackalid` and the **What's new** dialog in `macKali Settings → General → Updates & Recovery` summarize GitHub release highlights in plain, non-jargon bullet points.
+- **Dynamic Island screen recording completion notice**: Finishing a GNOME screen recording now flashes **"Recording saved"** in the Dynamic Island with **Open** and **Show in Files** actions in the expanded card.
+
+### Fixed
+- **Top-bar battery compatibility with Control Center v14+**: `PanelGlyphTuner` now skips legacy `24×10` battery trimming for newer embedded-percentage battery glyphs (`_stretch === false`) while keeping Wi-Fi tuning active.
+- **Upgrading from v1.0.0 documentation**: Updated `docs/installation.md` with clean `git fetch` + `git reset --hard` instructions for clones whose history diverged from v1.
+
+---
+
 ## [2.5.0] - 2026-12-28
 
 ### Changed

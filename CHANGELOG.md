@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.9] - 2026-12-28
+
+### Fixed
+- **Dynamic Island Screenshot vs Screen Recording (`shell-extension/.../island/extras.js`)**:
+  - Excluded GNOME Shell's `"Screencast recorded"` notifications from `ScreenshotActivity._watchTraySource()` so finishing a screen recording no longer triggers a false `"Screenshot saved"` / `"Screenshot copied"` pill flash.
+
+---
+
 ## [2.4.8] - 2026-12-28
 
 ### Fixed

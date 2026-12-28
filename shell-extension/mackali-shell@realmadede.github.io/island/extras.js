@@ -517,6 +517,7 @@ const SCREENSHOT_DIR_NAMES = [
 ];
 const SCREENSHOT_FILE_RE = /\.(png|jpe?g|webp)$/i;
 const SCREENSHOT_NOTIF_RE = /screenshot|screen\s*capture|captura|capture d.écran|bildschirmfoto/i;
+const SCREENCAST_NOTIF_RE = /screencast|screen\s*record|recording|grabaci[oó]n|enregistrement|bildschirmaufnahme|registrazione|grava[cç][aã]o|opname|запись/i;
 
 function picturesDirPath() {
     return GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ??
@@ -656,7 +657,7 @@ export class ScreenshotActivity extends Activity {
             return;
         const onNotif = (_s, n) => {
             const title = `${source.title ?? ''} ${n?.title ?? ''} ${n?.body ?? ''}`;
-            if (!SCREENSHOT_NOTIF_RE.test(title))
+            if (!SCREENSHOT_NOTIF_RE.test(title) || SCREENCAST_NOTIF_RE.test(title))
                 return;
             // Give the filesystem monitor ~220ms to pick up a saved file first;
             // if none arrives, show a clipboard-only capture confirmation.

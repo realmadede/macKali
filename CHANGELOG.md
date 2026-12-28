@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.8] - 2026-12-28
+
+### Fixed
+- **Desktop widget single-pass rounded corners (`shell-extension/.../widgets/cards.js`, `weather.js`)**:
+  - Moved Weather and Sunrise/Sunset backdrops into `_overlaySlot` inside `_blurHost` so a single GLSL `LiquidGlassEffect` SDF pass clips every widget cleanly with zero corner mismatch under fractional scaling (`1.25×` / `1.5×`).
+  - Removed the directional whitish Fresnel corner specular rim from `LiquidGlassEffect`, leaving clean uniform rounded corners.
+
+### Changed
+- **macKali Settings About & Legal (`rust/mackali-settings/src/pages.rs`, `scripts/providers/mackalid-provider.sh`)**:
+  - Replaced the legacy Kali dragon icon with the full-color `mackali-brand` logo (`assets/logo.svg`) in both the About dialog and the desktop launcher (`io.github.realmadede.macKali.Settings.desktop`), tracked reversibly in `file-manifest.json`.
+  - Added developer metadata, copyright, website link, and full Legal attribution sections for all 12 bundled/integrated upstream projects (MacTahoe, WhiteSur GTK/Icons/Cursors, Capitaine Cursors, GlideDock, macOS Control Center, Blur My Shell, Rounded Window Corners Reborn, Compiz magic lamp & windows effect, and Desktop Cube).
+- **Documentation (`README.md`)**:
+  - Updated the Attribution & License table to match all 12 active upstream projects and removed the retired Dash to Dock entry.
+
+---
+
 ## [2.4.7] - 2026-12-27
 
 ### Fixed

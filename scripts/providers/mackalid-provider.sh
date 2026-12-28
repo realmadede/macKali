@@ -26,6 +26,7 @@ DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 SETTINGS_ID="io.github.realmadede.macKali.Settings"
 SETTINGS_BIN_TARGET="$HOME/.local/bin/mackali-settings"
 SETTINGS_DESKTOP="$DATA_HOME/applications/$SETTINGS_ID.desktop"
+SETTINGS_ICON_TARGET="$DATA_HOME/icons/hicolor/scalable/apps/mackali-brand.svg"
 RUNTIME_DIR="$DATA_HOME/macKali/runtime"
 STATE_DIR="$CONFIG_HOME/macKali"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
@@ -196,6 +197,22 @@ install_settings_app() {
   mkdir -p "$(dirname "$SETTINGS_BIN_TARGET")" "$(dirname "$SETTINGS_DESKTOP")"
   install -m 0755 "$src" "$SETTINGS_BIN_TARGET.new"
   mv -f "$SETTINGS_BIN_TARGET.new" "$SETTINGS_BIN_TARGET"
+  local icon_src=""
+  if [ -f "$REPO_ROOT/assets/logo.svg" ]; then
+    icon_src="$REPO_ROOT/assets/logo.svg"
+  elif [ -f "$REPO_ROOT/shell-extension/mackali-shell@realmadede.github.io/icons/mackali-brand.svg" ]; then
+    icon_src="$REPO_ROOT/shell-extension/mackali-shell@realmadede.github.io/icons/mackali-brand.svg"
+  fi
+  local desktop_icon="preferences-system"
+  if [ -n "$icon_src" ]; then
+    mkdir -p "$(dirname "$SETTINGS_ICON_TARGET")"
+    install -m 0644 "$icon_src" "$SETTINGS_ICON_TARGET"
+    manifest_add "$SETTINGS_ICON_TARGET"
+    desktop_icon="mackali-brand"
+    if has_cmd gtk-update-icon-cache; then
+      gtk-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" 2>/dev/null || true
+    fi
+  fi
   # Absolute Exec: ~/.local/bin is not always on the session PATH.
   # Actions=new-window ensures GNOME Shell and GlideDock show "New Window" in the dock menu.
   cat > "$SETTINGS_DESKTOP" <<EOF
@@ -204,7 +221,7 @@ Type=Application
 Name=macKali Settings
 Comment=Menu bar, Dynamic Island, dock, animations and appearance
 Exec="$SETTINGS_BIN_TARGET"
-Icon=preferences-system
+Icon=$desktop_icon
 Categories=Settings;DesktopSettings;GTK;
 Keywords=mac;macos;island;dock;menu;bar;theme;glass;
 StartupNotify=true
@@ -237,18 +254,22 @@ EOF
 }
 
 uninstall_settings_app() {
-  [ -e "$SETTINGS_BIN_TARGET" ] || [ -e "$SETTINGS_DESKTOP" ] || [ -d "$RUNTIME_DIR" ] || return 0
+  [ -e "$SETTINGS_BIN_TARGET" ] || [ -e "$SETTINGS_DESKTOP" ] || [ -e "$SETTINGS_ICON_TARGET" ] || [ -d "$RUNTIME_DIR" ] || return 0
   if [ "$DRY_RUN" = true ]; then
     log_info "[DRY-RUN] Would remove $SETTINGS_BIN_TARGET and $SETTINGS_DESKTOP"
     return 0
   fi
-  rm -rf "$SETTINGS_BIN_TARGET" "$SETTINGS_DESKTOP" "$STATE_DIR/install-root" "$RUNTIME_DIR"
+  rm -rf "$SETTINGS_BIN_TARGET" "$SETTINGS_DESKTOP" "$SETTINGS_ICON_TARGET" "$STATE_DIR/install-root" "$RUNTIME_DIR"
   manifest_remove "$SETTINGS_BIN_TARGET"
   manifest_remove "$SETTINGS_DESKTOP"
+  manifest_remove "$SETTINGS_ICON_TARGET"
   manifest_remove "$STATE_DIR/install-root"
   manifest_remove "$RUNTIME_DIR"
   if has_cmd update-desktop-database; then
     update-desktop-database -q "$(dirname "$SETTINGS_DESKTOP")" 2>/dev/null || true
+  fi
+  if has_cmd gtk-update-icon-cache; then
+    gtk-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" 2>/dev/null || true
   fi
   log_success "Removed macKali Settings"
 }

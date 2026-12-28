@@ -74,14 +74,6 @@ vec4 mackali_liquid_glass(vec2 uv) {
         col = clamp(col + vec3(topSheen), 0.0, 1.0);
     }
 
-    // Crisp 1.5px directional Fresnel specular rim strictly inside the rounded border
-    float rim = 1.0 - smoothstep(0.0, 2.2, depthPx);
-    rim = rim * rim;
-    float diag = abs(dot(grad, normalize(vec2(-0.60, -0.80))));
-    float spec = rim * (0.48 + 0.52 * diag) * 0.34;
-    float bevelGlow = (1.0 - smoothstep(0.0, 10.0, depthPx)) * 0.05;
-    col = clamp(col + vec3(spec + bevelGlow), 0.0, 1.0);
-
     return vec4(col * cov, cov);
 }`;
 const LIQUID_GLASS_CODE =
@@ -269,14 +261,29 @@ export class GlassWidgetCard {
             layout_manager: new Clutter.BinLayout(),
         });
 
-        // Blurred wallpaper slice behind the translucent tint, clipped to 22px rounded corners
+        // Blurred wallpaper + optional widget backdrop clipped in a single GLSL SDF pass
         this._blurHost = new Clutter.Actor({
+            layout_manager: new Clutter.BinLayout(),
+            clip_to_allocation: true,
+            width,
+            height,
+            reactive: false,
+        });
+        this._backdropSlot = new Clutter.Actor({
             layout_manager: new Clutter.FixedLayout(),
             clip_to_allocation: true,
             width,
             height,
             reactive: false,
         });
+        this._overlaySlot = new Clutter.Actor({
+            layout_manager: new Clutter.BinLayout(),
+            width,
+            height,
+            reactive: false,
+        });
+        this._blurHost.add_child(this._backdropSlot);
+        this._blurHost.add_child(this._overlaySlot);
         this._blurClone = null;
         this._clipEffect = null;
         this._setupBlurBackdrop();
@@ -300,8 +307,15 @@ export class GlassWidgetCard {
         ];
     }
 
+    addBackdropOverlay(actor) {
+        if (this._clipEffect)
+            this._overlaySlot.add_child(actor);
+        else
+            this.surface.add_child(actor);
+    }
+
     _setupBlurBackdrop() {
-        this._blurHost.destroy_all_children();
+        this._backdropSlot.destroy_all_children();
         this._blurClone = null;
         if (this._clipEffect) {
             try {
@@ -324,7 +338,7 @@ export class GlassWidgetCard {
             });
             clone.add_effect(blur);
             this._blurClone = clone;
-            this._blurHost.add_child(clone);
+            this._backdropSlot.add_child(clone);
 
             if (LiquidGlassEffect) {
                 this._clipEffect = new LiquidGlassEffect();
@@ -617,8 +631,8 @@ export class WeatherWidget extends GlassWidgetCard {
         this._backdrop = new WeatherBackdrop(WIDE_W, WIDE_H, WIDGET_RADIUS, t => {
             this._iconPhase = t;
             this._mainIcon?.queue_repaint();
-        });
-        this.surface.add_child(this._backdrop.actor);
+        }, !this._clipEffect);
+        this.addBackdropOverlay(this._backdrop.actor);
 
         // Foreground content container
         const fg = new St.BoxLayout({
@@ -809,42 +823,60 @@ export class SunWidget extends GlassWidgetCard {
         super({...opts, id: 'sun', width: SQ_W, height: SQ_H, styleClass: 'mackali-widget-sun'});
         this._service = opts.weatherService;
 
-        this._canvas = new St.DrawingArea({width: SQ_W, height: SQ_H});
-        this._canvas.connect('repaint', area => this._draw(area));
-        this.surface.add_child(this._canvas);
+        // Twilight backdrop & solar arc live inside _blurHost so LiquidGlassEffect
+        // clips the exact same rounded corner & Fresnel rim as all other widgets.
+        this._bgCanvas = new St.DrawingArea({width: SQ_W, height: SQ_H, reactive: false});
+        this._bgCanvas.connect('repaint', area => this._drawBg(area));
+        this.addBackdropOverlay(this._bgCanvas);
+
+        // Foreground typography & glowing sun dot stay un-refracted on this.surface
+        this._fgCanvas = new St.DrawingArea({width: SQ_W, height: SQ_H, reactive: false});
+        this._fgCanvas.connect('repaint', area => this._drawFg(area));
+        this.surface.add_child(this._fgCanvas);
 
         this._unsub = this._service.subscribe(() => this.tick());
         this.tick();
     }
 
     tick() {
-        this._canvas?.queue_repaint();
+        this._bgCanvas?.queue_repaint();
+        this._fgCanvas?.queue_repaint();
     }
 
-    _draw(area) {
+    _sunState() {
+        const data = this._service?.data;
+        const sunrise = data?.sunriseMin ?? (6 * 60 + 27);
+        const sunset = data?.sunsetMin ?? (18 * 60 + 38);
+        const now = GLib.DateTime.new_now_local();
+        const curMin = now.get_hour() * 60 + now.get_minute();
+        const isDaytime = curMin >= sunrise && curMin < sunset;
+        return {
+            sunrise,
+            sunset,
+            curMin,
+            isDaytime,
+            heading: isDaytime ? 'SUNSET' : 'SUNRISE',
+            mainTime: formatHHMM(isDaytime ? sunset : sunrise),
+            footer: isDaytime
+                ? `Sunrise: ${formatHHMM(sunrise)}`
+                : `Sunset: ${formatHHMM(sunset)}`,
+        };
+    }
+
+    _drawBg(area) {
         const cr = area.get_context();
         const [sw, sh] = area.get_surface_size();
         const w = SQ_W;
         const h = SQ_H;
-        const data = this._service?.data;
-        const sunrise = data?.sunriseMin ?? (6 * 60 + 27);
-        const sunset = data?.sunsetMin ?? (18 * 60 + 38);
-
-        const now = GLib.DateTime.new_now_local();
-        const curMin = now.get_hour() * 60 + now.get_minute();
-        const isDaytime = curMin >= sunrise && curMin < sunset;
-
-        const heading = isDaytime ? 'SUNSET' : 'SUNRISE';
-        const mainTime = formatHHMM(isDaytime ? sunset : sunrise);
-        const footer = isDaytime
-            ? `Sunrise: ${formatHHMM(sunrise)}`
-            : `Sunset: ${formatHHMM(sunset)}`;
+        const {sunrise, sunset} = this._sunState();
 
         cr.save();
         if (sw > 0 && sh > 0)
             cr.scale(sw / w, sh / h);
-        roundedRectPath(cr, 0, 0, w, h, WIDGET_RADIUS);
-        cr.clip();
+        if (!this._clipEffect) {
+            roundedRectPath(cr, 0, 0, w, h, WIDGET_RADIUS);
+            cr.clip();
+        }
 
         // Twilight royal blue glass gradient matching macOS Sunset widget
         const bg = new cairo.LinearGradient(0, 0, 0, h);
@@ -855,38 +887,9 @@ export class SunWidget extends GlassWidgetCard {
         cr.rectangle(0, 0, w, h);
         cr.fill();
 
-        // Small sun icon + SUNSET / SUNRISE label
-        cr.save();
-        cr.translate(21, 23);
-        cr.setSourceRGBA(1, 1, 1, 0.88);
-        cr.arc(0, 0, 2.7, 0, Math.PI * 2);
-        cr.fill();
-        cr.setLineWidth(1.1);
-        for (let i = 0; i < 8; i++) {
-            const a = (i * Math.PI) / 4;
-            cr.moveTo(Math.cos(a) * 4.0, Math.sin(a) * 4.0);
-            cr.lineTo(Math.cos(a) * 5.4, Math.sin(a) * 5.4);
-        }
-        cr.stroke();
-        cr.restore();
-
-        cr.selectFontFace('SF Pro Text', cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD);
-        cr.setFontSize(10.5);
-        cr.setSourceRGBA(1, 1, 1, 0.86);
-        cr.moveTo(31, 27);
-        cr.showText(heading);
-
-        // Big bold time
-        cr.selectFontFace('SF Pro Display', cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD);
-        cr.setFontSize(30);
-        cr.setSourceRGBA(1, 1, 1, 0.98);
-        cr.moveTo(16, 61);
-        cr.showText(mainTime);
-
         // Solar arc curve across full card width
         const horizonY = 109;
         const amp = 21;
-        // Center solar noon right in the middle of the widget
         const noon = (sunrise + sunset) / 2;
         const curveY = x => {
             const minAtX = ((x / w) * 1440);
@@ -932,9 +935,55 @@ export class SunWidget extends GlassWidgetCard {
         cr.stroke();
         cr.restore();
 
+        cr.restore();
+        cr.$dispose();
+    }
+
+    _drawFg(area) {
+        const cr = area.get_context();
+        const [sw, sh] = area.get_surface_size();
+        const w = SQ_W;
+        const h = SQ_H;
+        const {sunrise, sunset, curMin, isDaytime, heading, mainTime, footer} = this._sunState();
+
+        cr.save();
+        if (sw > 0 && sh > 0)
+            cr.scale(sw / w, sh / h);
+
+        // Small sun icon + SUNSET / SUNRISE label
+        cr.save();
+        cr.translate(21, 23);
+        cr.setSourceRGBA(1, 1, 1, 0.88);
+        cr.arc(0, 0, 2.7, 0, Math.PI * 2);
+        cr.fill();
+        cr.setLineWidth(1.1);
+        for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            cr.moveTo(Math.cos(a) * 4.0, Math.sin(a) * 4.0);
+            cr.lineTo(Math.cos(a) * 5.4, Math.sin(a) * 5.4);
+        }
+        cr.stroke();
+        cr.restore();
+
+        cr.selectFontFace('SF Pro Text', cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD);
+        cr.setFontSize(10.5);
+        cr.setSourceRGBA(1, 1, 1, 0.86);
+        cr.moveTo(31, 27);
+        cr.showText(heading);
+
+        // Big bold time
+        cr.selectFontFace('SF Pro Display', cairo.FontSlant.NORMAL, cairo.FontWeight.BOLD);
+        cr.setFontSize(30);
+        cr.setSourceRGBA(1, 1, 1, 0.98);
+        cr.moveTo(16, 61);
+        cr.showText(mainTime);
+
         // Glowing sun dot at exact current time
+        const horizonY = 109;
+        const amp = 21;
+        const noon = (sunrise + sunset) / 2;
         const dotX = (curMin / 1440) * w;
-        const dotY = curveY(dotX);
+        const dotY = horizonY - Math.cos(((curMin - noon) / 1440) * Math.PI * 2) * amp;
         const halo = new cairo.RadialGradient(dotX, dotY, 1, dotX, dotY, 13);
         halo.addColorStopRGBA(0, 1, 1, 1, isDaytime ? 0.65 : 0.35);
         halo.addColorStopRGBA(1, 1, 1, 1, 0);
@@ -952,16 +1001,6 @@ export class SunWidget extends GlassWidgetCard {
         cr.setSourceRGBA(1, 1, 1, 0.90);
         cr.moveTo(16, h - 16);
         cr.showText(footer);
-
-        // Crisp 1px inner specular rim aligned to the exact same rounded corner path
-        roundedRectPath(cr, 0.5, 0.5, w - 1, h - 1, WIDGET_RADIUS - 0.5);
-        const rimGrad = new cairo.LinearGradient(0, 0, w, h);
-        rimGrad.addColorStopRGBA(0, 1, 1, 1, 0.34);
-        rimGrad.addColorStopRGBA(0.5, 1, 1, 1, 0.14);
-        rimGrad.addColorStopRGBA(1, 1, 1, 1, 0.28);
-        cr.setSource(rimGrad);
-        cr.setLineWidth(1.0);
-        cr.stroke();
 
         cr.restore();
         cr.$dispose();

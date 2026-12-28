@@ -141,10 +141,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.7/macKali-v2.4.7.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.7/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.8/macKali-v2.4.8.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.8/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.4.7.tar.gz && cd macKali-v2.4.7
+tar -xzf macKali-v2.4.8.tar.gz && cd macKali-v2.4.8
 ./install.sh --interactive
 ```
 
@@ -345,8 +345,8 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history or open an issue on [G
 
 ## Attribution & License
 
-- **Cursors:** MacTahoe cursors (default) and bundled WhiteSur cursors (based on `capitaine-cursors` by Keefer Rourke).
-- **Upstream Projects:** Built with pinned, verified releases of [MacTahoe GTK/Icons](https://github.com/vinceliuice/MacTahoe-gtk-theme), [GlideDock](https://github.com/bquangthien25-hub/GlideDock), [MacOs-CC-Gnome](https://github.com/Keyunge/MacOs-CC-Gnome), [Blur My Shell](https://github.com/aunetx/blur-my-shell), and [Rounded Window Corners Reborn](https://github.com/flexagoon/rounded-window-corners).
+- **Themes & Cursors:** [MacTahoe GTK](https://github.com/vinceliuice/MacTahoe-gtk-theme) (MIT), [MacTahoe Icons](https://github.com/vinceliuice/MacTahoe-icon-theme) (GPL-3.0), [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme) (MIT), [WhiteSur Icons](https://github.com/vinceliuice/WhiteSur-icon-theme) (GPL-3.0), and [WhiteSur Cursors](https://github.com/vinceliuice/WhiteSur-cursors) based on [capitaine-cursors](https://github.com/keeferrourke/capitaine-cursors) by Keefer Rourke.
+- **Upstream GNOME Extensions:** Built with pinned, verified releases of [GlideDock](https://github.com/bquangthien25-hub/GlideDock), [MacOs-CC-Gnome](https://github.com/Keyunge/MacOs-CC-Gnome), [Blur My Shell](https://github.com/aunetx/blur-my-shell), [Rounded Window Corners Reborn](https://github.com/flexagoon/rounded-window-corners), [Compiz alike magic lamp effect](https://github.com/hermes83/compiz-alike-magic-lamp-effect), [Compiz windows effect](https://github.com/hermes83/compiz-windows-effect), and [Desktop Cube](https://github.com/Schneegans/Desktop-Cube).
 - **License:** Released under the [GNU General Public License v3.0](LICENSE).
 
 ---

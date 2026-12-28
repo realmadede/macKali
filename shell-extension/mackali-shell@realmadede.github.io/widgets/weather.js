@@ -442,10 +442,11 @@ function makeLightningBolt(w, h) {
 }
 
 export class WeatherBackdrop {
-    constructor(width, height, radius = 22, onFrame = null) {
+    constructor(width, height, radius = 22, onFrame = null, clipCorners = true) {
         this._w = width;
         this._h = height;
         this._r = radius;
+        this._clipCorners = clipCorners;
         this._onFrame = onFrame;
         this._kind = 'drizzle';
         this._isDay = true;
@@ -761,8 +762,10 @@ export class WeatherBackdrop {
         cr.save();
         if (sw > 0 && sh > 0)
             cr.scale(sw / w, sh / h);
-        roundedRectPath(cr, 0, 0, w, h, this._r);
-        cr.clip();
+        if (this._clipCorners) {
+            roundedRectPath(cr, 0, 0, w, h, this._r);
+            cr.clip();
+        }
 
         // 1. Atmospheric sky gradient
         const grad = new cairo.LinearGradient(0, 0, w * 0.18, h);
@@ -1008,16 +1011,6 @@ export class WeatherBackdrop {
         cr.setSource(sheen);
         cr.rectangle(0, 0, w, h * 0.38);
         cr.fill();
-
-        // 9. Crisp 1px inner specular rim aligned to the exact same rounded corner path
-        roundedRectPath(cr, 0.5, 0.5, w - 1, h - 1, this._r - 0.5);
-        const rimGrad = new cairo.LinearGradient(0, 0, w, h);
-        rimGrad.addColorStopRGBA(0, 1, 1, 1, 0.34);
-        rimGrad.addColorStopRGBA(0.5, 1, 1, 1, 0.14);
-        rimGrad.addColorStopRGBA(1, 1, 1, 1, 0.28);
-        cr.setSource(rimGrad);
-        cr.setLineWidth(1.0);
-        cr.stroke();
 
         cr.restore();
         cr.$dispose();

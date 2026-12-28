@@ -1765,15 +1765,98 @@ fn general(paused_banner: &adw::Banner) -> Page {
     let credits = adw::ActionRow::builder().title("About macKali").activatable(true).build();
     credits.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     credits.connect_activated(|row| {
+        let icon_theme = gtk::IconTheme::for_display(&row.display());
+        if !icon_theme.has_icon("mackali-brand") {
+            let ext_icons = glib::user_data_dir()
+                .join("gnome-shell/extensions/mackali-shell@realmadede.github.io/icons");
+            if ext_icons.is_dir() {
+                icon_theme.add_search_path(&ext_icons);
+            }
+        }
         let dialog = adw::AboutDialog::builder()
             .application_name("macKali")
-            .application_icon("mackali-logo-symbolic")
+            .application_icon("mackali-brand")
+            .developer_name("realmadede")
             .version(env!("CARGO_PKG_VERSION"))
+            .copyright("© 2026 realmadede & macKali Contributors")
             .comments("macOS look and feel for Linux GNOME")
-            .website("https://github.com/realmadede/macKali")
+            .website("https://mackali.madede.workers.dev/")
             .issue_url("https://github.com/realmadede/macKali/issues")
             .license_type(gtk::License::Gpl30)
             .build();
+        dialog.set_developers(&["realmadede https://github.com/realmadede"]);
+        dialog.add_legal_section(
+            "MacTahoe GTK Theme",
+            Some("© vinceliuice — https://github.com/vinceliuice/MacTahoe-gtk-theme"),
+            gtk::License::MitX11,
+            None,
+        );
+        dialog.add_legal_section(
+            "MacTahoe Icon Theme",
+            Some("© vinceliuice — https://github.com/vinceliuice/MacTahoe-icon-theme"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "WhiteSur GTK Theme",
+            Some("© vinceliuice — https://github.com/vinceliuice/WhiteSur-gtk-theme"),
+            gtk::License::MitX11,
+            None,
+        );
+        dialog.add_legal_section(
+            "WhiteSur Icon Theme",
+            Some("© vinceliuice — https://github.com/vinceliuice/WhiteSur-icon-theme"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "WhiteSur & Capitaine Cursors",
+            Some("© vinceliuice & Keefer Rourke — https://github.com/vinceliuice/WhiteSur-cursors · https://github.com/keeferrourke/capitaine-cursors"),
+            gtk::License::Lgpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "GlideDock",
+            Some("© bquangthien25-hub — https://github.com/bquangthien25-hub/GlideDock"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "macOS Control Center + Notification Center",
+            Some("© Keyunge — https://github.com/Keyunge/MacOs-CC-Gnome"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "Blur My Shell",
+            Some("© aunetx — https://github.com/aunetx/blur-my-shell"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "Rounded Window Corners Reborn",
+            Some("© flexagoon — https://github.com/flexagoon/rounded-window-corners"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "Compiz alike magic lamp effect",
+            Some("© hermes83 — https://github.com/hermes83/compiz-alike-magic-lamp-effect"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "Compiz windows effect",
+            Some("© hermes83 — https://github.com/hermes83/compiz-windows-effect"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "Desktop Cube",
+            Some("© Schneegans — https://github.com/Schneegans/Desktop-Cube"),
+            gtk::License::Gpl30,
+            None,
+        );
         dialog.present(Some(row));
     });
     status_group.add(&credits);

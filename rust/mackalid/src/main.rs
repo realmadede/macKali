@@ -19,10 +19,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use gio::prelude::*;
 use glib::variant::ToVariant;
 use mackalid::{
-    extract_github_tag, is_newer_version, parse_terminal_mode, parse_update_state,
-    pending_notification, render_update_state, rewrite_gtk4_css, rewrite_settings_ini_theme,
-    rewrite_terminal_gtk3_css, should_check_now, terminal_palette, terminal_variant, themed_name,
-    UpdateState, Variant, TERMINAL_PROFILE_UUID,
+    extract_github_body, extract_github_tag, is_newer_version, parse_terminal_mode,
+    parse_update_state, pending_notification, render_update_state, rewrite_gtk4_css,
+    rewrite_settings_ini_theme, rewrite_terminal_gtk3_css, should_check_now,
+    summarize_release_notes, terminal_palette, terminal_variant, themed_name, UpdateState, Variant,
+    TERMINAL_PROFILE_UUID,
 };
 
 const INTERFACE: &str = "org.gnome.desktop.interface";
@@ -386,7 +387,7 @@ fn installed_version() -> String {
     best
 }
 
-fn fetch_latest_release_tag() -> Option<String> {
+fn fetch_latest_release() -> Option<(String, String)> {
     let ua = format!("macKali/{}", env!("CARGO_PKG_VERSION"));
     let out = Command::new("curl")
         .args([
@@ -405,16 +406,25 @@ fn fetch_latest_release_tag() -> Option<String> {
         return None;
     }
     let body = String::from_utf8_lossy(&out.stdout);
-    extract_github_tag(&body)
+    let tag = extract_github_tag(&body)?;
+    let notes = extract_github_body(&body)
+        .map(|b| summarize_release_notes(&b))
+        .unwrap_or_default();
+    Some((tag, notes))
 }
 
 /// Send a native GNOME desktop notification via `org.freedesktop.Notifications.Notify`.
 /// Returns the notification ID so `ActionInvoked` can open macKali Settings when clicked.
-fn send_update_notification(latest: &str) -> Option<u32> {
+fn send_update_notification(latest: &str, notes: &str) -> Option<u32> {
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
     let summary = format!("macKali {latest} is available");
-    let body = "Open macKali Settings to review and install the verified update.";
-    let actions: Vec<&str> = vec!["update", "Update…", "default", "Open macKali Settings"];
+    let preview: String = notes.lines().take(2).collect::<Vec<_>>().join("\n");
+    let body = if preview.is_empty() {
+        "Open macKali Settings to review and install the update.".to_string()
+    } else {
+        format!("{preview}\nOpen macKali Settings to see what's new and update.")
+    };
+    let actions: Vec<&str> = vec!["update", "What's New…", "default", "Open macKali Settings"];
     let mut hints: HashMap<&str, glib::Variant> = HashMap::new();
     hints.insert("desktop-entry", "io.github.realmadede.macKali.Settings".to_variant());
     hints.insert("urgency", (1u8).to_variant());
@@ -424,7 +434,7 @@ fn send_update_notification(latest: &str) -> Option<u32> {
         0u32,
         "mackali-logo-symbolic",
         summary.as_str(),
-        body,
+        body.as_str(),
         actions,
         hints,
         -1i32,
@@ -458,7 +468,7 @@ fn open_mackali_settings_general() {
 }
 
 enum UpdateCheckResult {
-    Available(String),
+    Available(String, String),
     UpToDate,
     Failed,
 }
@@ -469,14 +479,14 @@ fn check_updates_worker(force: bool) -> UpdateCheckResult {
     let now = now_unix_secs();
     if !force && !should_check_now(&state, now, UPDATE_CHECK_INTERVAL_SECS) {
         return match pending_notification(&state, &installed_version()) {
-            Some(v) => UpdateCheckResult::Available(v),
+            Some(v) => UpdateCheckResult::Available(v, state.release_notes),
             None => UpdateCheckResult::UpToDate,
         };
     }
     if !state.enabled && !force {
         return UpdateCheckResult::UpToDate;
     }
-    let Some(latest) = fetch_latest_release_tag() else {
+    let Some((latest, notes)) = fetch_latest_release() else {
         // Offline or GitHub unreachable: retry later without spamming
         return UpdateCheckResult::Failed;
     };
@@ -484,16 +494,17 @@ fn check_updates_worker(force: bool) -> UpdateCheckResult {
     let mut fresh = read_update_state();
     fresh.last_checked = now;
     fresh.latest_version = latest;
+    fresh.release_notes = notes;
     write_update_state(&fresh);
     if force {
         let cur = installed_version();
         if is_newer_version(&cur, &fresh.latest_version) {
-            return UpdateCheckResult::Available(fresh.latest_version);
+            return UpdateCheckResult::Available(fresh.latest_version, fresh.release_notes);
         }
         return UpdateCheckResult::UpToDate;
     }
     match pending_notification(&fresh, &installed_version()) {
-        Some(v) => UpdateCheckResult::Available(v),
+        Some(v) => UpdateCheckResult::Available(v, fresh.release_notes),
         None => UpdateCheckResult::UpToDate,
     }
 }
@@ -504,8 +515,8 @@ fn trigger_background_update_check(active_notif_id: Rc<RefCell<Option<u32>>>) {
         let _ = tx.send(check_updates_worker(false));
     });
     glib::timeout_add_local(Duration::from_millis(500), move || match rx.try_recv() {
-        Ok(UpdateCheckResult::Available(latest)) => {
-            if let Some(id) = send_update_notification(&latest) {
+        Ok(UpdateCheckResult::Available(latest, notes)) => {
+            if let Some(id) = send_update_notification(&latest, &notes) {
                 *active_notif_id.borrow_mut() = Some(id);
                 let mut state = read_update_state();
                 state.notified_version = latest;
@@ -531,9 +542,12 @@ fn main() {
 
     if check_updates {
         match check_updates_worker(true) {
-            UpdateCheckResult::Available(latest) => {
+            UpdateCheckResult::Available(latest, notes) => {
                 println!("Update available: {latest}");
-                if send_update_notification(&latest).is_some() {
+                if !notes.is_empty() {
+                    println!("{notes}");
+                }
+                if send_update_notification(&latest, &notes).is_some() {
                     let mut state = read_update_state();
                     state.notified_version = latest;
                     write_update_state(&state);

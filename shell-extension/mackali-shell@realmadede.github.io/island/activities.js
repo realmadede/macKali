@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gvc from 'gi://Gvc';
+import Pango from 'gi://Pango';
 import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 
@@ -16,14 +17,24 @@ import {Activity} from './island.js';
 // Priorities: higher wins the pill
 const PRIORITY = {recording: 100, vpn: 80, mic: 70, timer: 60, media: 50, battery: 40, notification: 30};
 
-function box(children, style = 'mackali-island-row') {
-    const b = new St.BoxLayout({style_class: style, y_align: Clutter.ActorAlign.CENTER});
+function box(children, style = 'mackali-island-row', vertical = false) {
+    const b = new St.BoxLayout({
+        style_class: style,
+        orientation: vertical ? Clutter.Orientation.VERTICAL : Clutter.Orientation.HORIZONTAL,
+        y_align: Clutter.ActorAlign.CENTER,
+    });
     children.forEach(c => b.add_child(c));
     return b;
 }
 
-function label(text, style) {
-    return new St.Label({text, style_class: style, y_align: Clutter.ActorAlign.CENTER});
+function label(text, style, ellipsize = false) {
+    const l = new St.Label({text, style_class: style, y_align: Clutter.ActorAlign.CENTER});
+    if (ellipsize) {
+        l.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
+        l.x_expand = true;
+        l.x_align = Clutter.ActorAlign.START;
+    }
+    return l;
 }
 
 function icon(name, style = 'mackali-island-icon') {
@@ -37,32 +48,126 @@ function button(iconName, callback) {
     return b;
 }
 
+function textButton(text, callback) {
+    const b = new St.Button({style_class: 'mackali-island-chip', label: text, can_focus: true});
+    b.connect('clicked', () => callback());
+    return b;
+}
+
+function openUri(uri) {
+    try {
+        Gio.AppInfo.launch_default_for_uri(uri, global.create_app_launch_context(0, -1));
+    } catch (e) {
+        console.error(`macKali island: cannot open ${uri}: ${e.message}`);
+    }
+}
+
+const SCREENCAST_DIR_NAMES = [
+    'Screencasts', 'Screencast',
+    'Grabaciones de pantalla', 'Enregistrements d’écran', "Enregistrements d'écran",
+    'Bildschirmaufnahmen', 'Registrazioni schermo', 'Gravações de tela', 'Gravações de ecrã',
+    'Schermopnamen', 'Nagrania ekranu', 'Записи экрана',
+    'スクリーンキャスト', '录屏', '화면 녹화',
+];
+const SCREENCAST_FILE_RE = /\.(mp4|webm|mkv)$/i;
+
+function screencastsDir() {
+    const videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) ??
+        GLib.build_filenamev([GLib.get_home_dir(), 'Videos']);
+    for (const name of SCREENCAST_DIR_NAMES) {
+        const path = GLib.build_filenamev([videos, name]);
+        if (GLib.file_test(path, GLib.FileTest.IS_DIR))
+            return path;
+    }
+    return GLib.file_test(videos, GLib.FileTest.IS_DIR) ? videos : null;
+}
+
+function findNewestScreencastAsync(dirPath, cancellable) {
+    return new Promise(resolve => {
+        if (!dirPath) {
+            resolve(null);
+            return;
+        }
+        try {
+            const dir = Gio.File.new_for_path(dirPath);
+            dir.enumerate_children_async(
+                'standard::name,time::modified,time::modified-usec',
+                Gio.FileQueryInfoFlags.NONE,
+                GLib.PRIORITY_LOW,
+                cancellable,
+                (d, res) => {
+                    let enumerator;
+                    try {
+                        enumerator = d.enumerate_children_finish(res);
+                    } catch {
+                        resolve(null);
+                        return;
+                    }
+                    const nowSec = GLib.get_real_time() / GLib.USEC_PER_SEC;
+                    let newest = null;
+                    let newestMtime = 0;
+                    const nextBatch = () => {
+                        enumerator.next_files_async(64, GLib.PRIORITY_LOW, cancellable, (en, r) => {
+                            let batch;
+                            try {
+                                batch = en.next_files_finish(r);
+                            } catch {
+                                en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                                resolve(newest ? Gio.File.new_for_path(GLib.build_filenamev([dirPath, newest])) : null);
+                                return;
+                            }
+                            if (!batch || batch.length === 0) {
+                                en.close_async(GLib.PRIORITY_LOW, null, () => {});
+                                resolve(newest ? Gio.File.new_for_path(GLib.build_filenamev([dirPath, newest])) : null);
+                                return;
+                            }
+                            for (const info of batch) {
+                                const name = info.get_name();
+                                if (!SCREENCAST_FILE_RE.test(name))
+                                    continue;
+                                const mtime = info.get_attribute_uint64('time::modified') +
+                                    info.get_attribute_uint32('time::modified-usec') / 1e6;
+                                if ((nowSec - mtime) <= 12 && mtime > newestMtime) {
+                                    newestMtime = mtime;
+                                    newest = name;
+                                }
+                            }
+                            nextBatch();
+                        });
+                    };
+                    nextBatch();
+                },
+            );
+        } catch {
+            resolve(null);
+        }
+    });
+}
+
 // ---------------------------------------------------------------------------
-// Screen recording (GNOME's screenshot UI screencast): red dot + timer, stop in the card
+// Screen recording (GNOME's screenshot UI screencast): red dot + timer while
+// recording, then flashes "Recording saved" with Open / Show in Files on stop.
 // ---------------------------------------------------------------------------
 export class RecordingActivity extends Activity {
     constructor() {
         super('island-recording', PRIORITY.recording);
+        this._wasRecording = false;
+        this._savedNotice = false;
+        this._savedFile = null;
+        this._savedDuration = '';
+        this._expireTimer = 0;
+        this._findTimer = 0;
+        this._cancel = null;
         // Keep Home sections (Tunnels / Timer / Focus) below the recording bar inside the expanded notch
         this.showHomeBelow = true;
-        this.expanded = () => {
-            const title = label('Screen recording', 'mackali-island-title');
-            title.x_expand = true;
-            title.x_align = Clutter.ActorAlign.START;
-            const stop = button('media-playback-stop-symbolic', () => Main.screenshotUI.stopScreencast());
-            stop.add_style_class_name('mackali-island-stop');
-            return box([
-                icon('media-record-symbolic', 'mackali-island-icon mackali-island-record'),
-                title,
-                this._timerLabel('mackali-island-subtitle'),
-                stop,
-            ], 'mackali-island-card-row');
-        };
+        this.expanded = () => this._card();
     }
 
     start() {
+        this._cancel = new Gio.Cancellable();
+        this._wasRecording = Boolean(Main.screenshotUI.screencast_in_progress);
         this._id = Main.screenshotUI.connect('notify::screencast-in-progress', () => this._sync());
-        this._sync();
+        this._sync(true);
     }
 
     stop() {
@@ -70,18 +175,90 @@ export class RecordingActivity extends Activity {
             Main.screenshotUI.disconnect(this._id);
         this._id = 0;
         this._stopTimer();
+        this._clearSaved();
+        this._cancel?.cancel();
+        this._cancel = null;
+        this._wasRecording = false;
     }
 
-    _sync() {
-        if (Main.screenshotUI.screencast_in_progress) {
+    _clearSaved() {
+        if (this._expireTimer)
+            GLib.source_remove(this._expireTimer);
+        this._expireTimer = 0;
+        if (this._findTimer)
+            GLib.source_remove(this._findTimer);
+        this._findTimer = 0;
+        this._savedNotice = false;
+        this._savedFile = null;
+        this._savedDuration = '';
+    }
+
+    _armExpire() {
+        if (this._expireTimer)
+            GLib.source_remove(this._expireTimer);
+        this._expireTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 6, () => {
+            const island = this.island;
+            if (island?._card && island._activeTab?.id === 'now' && island._current === this)
+                return GLib.SOURCE_CONTINUE;
+            this._expireTimer = 0;
+            this._savedNotice = false;
+            this._savedFile = null;
+            this._savedDuration = '';
+            this.changed();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    async _locateSavedFile(retry = true) {
+        const cancel = this._cancel;
+        if (!cancel || cancel.is_cancelled() || !this._savedNotice)
+            return;
+        const dirPath = screencastsDir();
+        const file = await findNewestScreencastAsync(dirPath, cancel);
+        if (cancel.is_cancelled() || !this._savedNotice || Main.screenshotUI.screencast_in_progress)
+            return;
+        if (file) {
+            this._savedFile = file;
+            this.island?.refresh(this);
+            return;
+        }
+        if (retry) {
+            if (this._findTimer)
+                GLib.source_remove(this._findTimer);
+            this._findTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
+                this._findTimer = 0;
+                this._locateSavedFile(false);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    _sync(initial = false) {
+        const recording = Boolean(Main.screenshotUI.screencast_in_progress);
+        if (recording) {
+            this._clearSaved();
             this._stopTimer();
             this._startedAt = GLib.get_monotonic_time();
             this._tick = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
                 this._labels?.forEach(l => (l.text = this._elapsed()));
                 return GLib.SOURCE_CONTINUE;
             });
-        } else {
-            this._stopTimer();
+            this._wasRecording = true;
+            this.changed();
+            return;
+        }
+        const finished = !initial && this._wasRecording;
+        this._wasRecording = false;
+        this._stopTimer();
+        if (finished) {
+            this._savedDuration = this._startedAt ? this._elapsed() : '';
+            this._savedNotice = true;
+            this._savedFile = null;
+            this._armExpire();
+            this.changed();
+            this.island?.flash(this, 6000);
+            this._locateSavedFile(true);
+            return;
         }
         this.changed();
     }
@@ -107,18 +284,71 @@ export class RecordingActivity extends Activity {
     }
 
     isActive() {
-        return Main.screenshotUI.screencast_in_progress;
+        return Boolean(Main.screenshotUI.screencast_in_progress) || this._savedNotice;
     }
 
     bubbleIcon() {
-        return icon('media-record-symbolic', 'mackali-island-record');
+        if (Main.screenshotUI.screencast_in_progress)
+            return icon('media-record-symbolic', 'mackali-island-record');
+        return icon('camera-video-symbolic', 'mackali-island-ok');
     }
 
     compact() {
+        if (Main.screenshotUI.screencast_in_progress) {
+            return box([
+                icon('media-record-symbolic', 'mackali-island-icon mackali-island-record'),
+                this._timerLabel('mackali-island-text'),
+            ]);
+        }
         return box([
-            icon('media-record-symbolic', 'mackali-island-icon mackali-island-record'),
-            this._timerLabel('mackali-island-text'),
+            icon('camera-video-symbolic', 'mackali-island-icon mackali-island-ok'),
+            label(_('Recording saved'), 'mackali-island-text'),
         ]);
+    }
+
+    _card() {
+        if (Main.screenshotUI.screencast_in_progress) {
+            const title = label(_('Screen recording'), 'mackali-island-title');
+            title.x_expand = true;
+            title.x_align = Clutter.ActorAlign.START;
+            const stop = button('media-playback-stop-symbolic', () => Main.screenshotUI.stopScreencast());
+            stop.add_style_class_name('mackali-island-stop');
+            return box([
+                icon('media-record-symbolic', 'mackali-island-icon mackali-island-record'),
+                title,
+                this._timerLabel('mackali-island-subtitle'),
+                stop,
+            ], 'mackali-island-card-row');
+        }
+        const file = this._savedFile;
+        const dirPath = screencastsDir();
+        const parentDir = file?.get_parent?.() ?? (dirPath ? Gio.File.new_for_path(dirPath) : null);
+        const buttons = [];
+        if (file) {
+            buttons.push(textButton(_('Open'), () => {
+                openUri(file.get_uri());
+                this.island?.closeCard();
+            }));
+        }
+        if (parentDir) {
+            buttons.push(textButton(_('Show in Files'), () => {
+                openUri(parentDir.get_uri());
+                this.island?.closeCard();
+            }));
+        }
+        const sub = file
+            ? file.get_basename()
+            : (this._savedDuration ? `${_('Saved to Screencasts')} · ${this._savedDuration}` : _('Saved to Screencasts'));
+        const colChildren = [
+            label(_('Recording saved'), 'mackali-island-title'),
+            label(sub, 'mackali-island-subtitle', true),
+        ];
+        if (buttons.length)
+            colChildren.push(box(buttons, 'mackali-island-controls'));
+        return box([
+            icon('camera-video-symbolic', 'mackali-island-icon mackali-island-ok'),
+            box(colChildren, 'mackali-island-card-col', true),
+        ], 'mackali-island-card-row');
     }
 }
 

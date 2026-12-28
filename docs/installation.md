@@ -181,17 +181,18 @@ You do **not** need to uninstall v1.0.0 before upgrading. Running the v2 install
 ### Option A: Upgrading a Git Clone
 ```bash
 cd macKali
-git pull origin main
+git fetch origin main && git reset --hard origin/main
 ./install.sh --interactive
 ```
+*(Uses `git fetch` + `git reset --hard` so clones from v1.0.0 update cleanly even when branch history diverged. If you edited files inside the repo yourself, back them up or use Option B.)*
 
 ### Option B: Upgrading from a v1.0.0 Release Archive
 ```bash
 # 1. (Optional) Check for the latest release from your existing v1 folder:
 ./install.sh --check-update
 
-# 2. Download and verify the v2.2.1 archive:
-VERSION="2.2.1"
+# 2. Download and verify the latest v2 archive:
+VERSION="2.5.0"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum -c SHA256SUMS

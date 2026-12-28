@@ -1011,11 +1011,12 @@ fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
-fn read_update_conf() -> (bool, String, String, String) {
+fn read_update_conf() -> (bool, String, String, String, String) {
     let mut enabled = true;
     let mut last_checked = String::from("0");
     let mut latest = String::new();
     let mut notified = String::new();
+    let mut notes = String::new();
     if let Ok(content) = std::fs::read_to_string(update_check_conf_path()) {
         for line in content.lines() {
             let Some((k, v)) = line.trim().split_once('=') else { continue };
@@ -1025,11 +1026,12 @@ fn read_update_conf() -> (bool, String, String, String) {
                 "last_checked" => last_checked = val.to_string(),
                 "latest_version" => latest = val.to_string(),
                 "notified_version" => notified = val.to_string(),
+                "release_notes" => notes = val.replace("||", "\n"),
                 _ => {}
             }
         }
     }
-    (enabled, last_checked, latest, notified)
+    (enabled, last_checked, latest, notified, notes)
 }
 
 pub fn auto_update_notify_enabled() -> bool {
@@ -1037,9 +1039,10 @@ pub fn auto_update_notify_enabled() -> bool {
 }
 
 pub fn set_auto_update_notify_enabled(enabled: bool) {
-    let (_, last_checked, latest, notified) = read_update_conf();
+    let (_, last_checked, latest, notified, notes) = read_update_conf();
+    let encoded_notes = notes.replace('\n', "||");
     let content = format!(
-        "enabled={}\nlast_checked={last_checked}\nlatest_version={latest}\nnotified_version={notified}\n",
+        "enabled={}\nlast_checked={last_checked}\nlatest_version={latest}\nnotified_version={notified}\nrelease_notes={encoded_notes}\n",
         if enabled { "true" } else { "false" }
     );
     write_atomic(&update_check_conf_path(), &content);
@@ -1047,16 +1050,24 @@ pub fn set_auto_update_notify_enabled(enabled: bool) {
 
 /// Returns `Some("vX.Y.Z")` when `mackalid` recorded a GitHub release newer than this binary.
 pub fn pending_update_version() -> Option<String> {
-    let (_, _, latest, _) = read_update_conf();
+    let (_, _, latest, _, _) = read_update_conf();
     let cur = parse_semver(env!("CARGO_PKG_VERSION"))?;
     let lat = parse_semver(&latest)?;
     (lat > cur).then_some(latest)
 }
 
+/// Returns plain-English "What's new" highlights for the pending release, if available.
+pub fn pending_update_notes() -> Option<String> {
+    let _ = pending_update_version()?;
+    let (_, _, _, _, notes) = read_update_conf();
+    let trimmed = notes.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
 pub fn clear_pending_update_version() {
-    let (enabled, last_checked, _, _) = read_update_conf();
+    let (enabled, last_checked, _, _, _) = read_update_conf();
     let content = format!(
-        "enabled={}\nlast_checked={last_checked}\nlatest_version=\nnotified_version=\n",
+        "enabled={}\nlast_checked={last_checked}\nlatest_version=\nnotified_version=\nrelease_notes=\n",
         if enabled { "true" } else { "false" }
     );
     write_atomic(&update_check_conf_path(), &content);

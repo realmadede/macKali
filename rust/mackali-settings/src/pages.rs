@@ -1886,25 +1886,52 @@ fn general(paused_banner: &adw::Banner) -> Page {
     maint.add(&auto_upd);
 
     let self_upd_row = adw::ActionRow::builder().title("Update macKali").build();
+    let whats_new_btn = gtk::Button::builder()
+        .label("What's new")
+        .valign(gtk::Align::Center)
+        .visible(desktop::pending_update_version().is_some())
+        .build();
     if let Some(latest) = desktop::pending_update_version() {
-        self_upd_row.set_subtitle(&format!("{latest} available — click Update to install"));
+        self_upd_row.set_subtitle(&format!("{latest} available — click What's new or Update"));
     }
+    whats_new_btn.connect_clicked(|btn| {
+        let ver = desktop::pending_update_version().unwrap_or_else(|| "the latest release".to_string());
+        let body = desktop::pending_update_notes().unwrap_or_else(|| {
+            "Bug fixes, polish, and compatibility improvements for your desktop.".to_string()
+        });
+        let dialog = adw::AlertDialog::builder()
+            .heading(&format!("What's new in macKali {ver}"))
+            .body(&body)
+            .build();
+        dialog.add_response("close", "Close");
+        dialog.set_default_response(Some("close"));
+        dialog.set_close_response("close");
+        dialog.present(Some(btn));
+    });
 
     let update_row = adw::ActionRow::builder().title("Check for updates").build();
     let update_btn = gtk::Button::builder().label("Check").valign(gtk::Align::Center).build();
     if let Some(script) = desktop::find_script("install.sh") {
         let self_upd_c = self_upd_row.clone();
+        let whats_new_c = whats_new_btn.clone();
         update_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
             let btn = btn.clone();
             let self_upd_d = self_upd_c.clone();
+            let whats_new_d = whats_new_c.clone();
             desktop::run_script_async(script.clone(), vec!["--check-update".to_string()], vec![], move |res| {
                 btn.set_sensitive(true);
                 let summary = if let Some(latest) = desktop::pending_update_version() {
-                    self_upd_d.set_subtitle(&format!("{latest} available — click Update to install"));
-                    format!("macKali {latest} is available. Click Update to install.")
+                    self_upd_d.set_subtitle(&format!("{latest} available — click What's new or Update"));
+                    whats_new_d.set_visible(true);
+                    if let Some(notes) = desktop::pending_update_notes() {
+                        format!("macKali {latest} is available.\n\n{notes}")
+                    } else {
+                        format!("macKali {latest} is available. Click Update to install.")
+                    }
                 } else if res.success {
                     self_upd_d.set_subtitle("Up to date");
+                    whats_new_d.set_visible(false);
                     "macKali is up to date.".to_string()
                 } else {
                     "Could not check for updates. Check your internet connection.".to_string()
@@ -1926,10 +1953,12 @@ fn general(paused_banner: &adw::Banner) -> Page {
         .build();
     if let Some(script) = desktop::find_script("scripts/update.sh") {
         let self_upd_c = self_upd_row.clone();
+        let whats_new_c = whats_new_btn.clone();
         self_upd_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
             let btn = btn.clone();
             let self_upd_d = self_upd_c.clone();
+            let whats_new_d = whats_new_c.clone();
             let env_vars = if glib::find_program_in_path("pkexec").is_some() {
                 vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())]
             } else {
@@ -1940,6 +1969,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
                 if res.success {
                     desktop::clear_pending_update_version();
                     self_upd_d.set_subtitle("Up to date");
+                    whats_new_d.set_visible(false);
                 }
                 show_result(
                     &btn,
@@ -1956,6 +1986,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
     } else {
         self_upd_btn.set_sensitive(false);
     }
+    self_upd_row.add_suffix(&whats_new_btn);
     self_upd_row.add_suffix(&self_upd_btn);
     maint.add(&self_upd_row);
 

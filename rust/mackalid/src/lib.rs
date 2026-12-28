@@ -279,12 +279,145 @@ pub fn extract_github_tag(json: &str) -> Option<String> {
     Some(format!("v{maj}.{min}.{pat}"))
 }
 
+/// Extract and unescape the `"body"` markdown string from GitHub's `/releases/latest` JSON payload.
+pub fn extract_github_body(json: &str) -> Option<String> {
+    let idx = json.find("\"body\"")?;
+    let after = &json[idx + "\"body\"".len()..];
+    let colon = after.find(':')?;
+    let rest = after[colon + 1..].trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('r') => {}
+                Some('t') => out.push(' '),
+                Some('"') => out.push('"'),
+                Some('\\') => out.push('\\'),
+                Some('/') => out.push('/'),
+                Some(other) => out.push(other),
+                None => break,
+            },
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+fn strip_markdown_links(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after_open = &rest[open + 1..];
+        if let Some(close) = after_open.find("](") {
+            let label = &after_open[..close];
+            let after_url = &after_open[close + 2..];
+            if let Some(end_paren) = after_url.find(')') {
+                out.push_str(label);
+                rest = &after_url[end_paren + 1..];
+                continue;
+            }
+        }
+        out.push('[');
+        rest = after_open;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn strip_technical_parens(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(open) = rest.find('(') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        if let Some(close) = after.find(')') {
+            let inner = &after[..close];
+            let is_jargon = inner.contains('/')
+                || inner.contains('@')
+                || inner.contains('`')
+                || inner.contains(".js")
+                || inner.contains(".rs")
+                || inner.contains(".sh")
+                || inner.contains(".json")
+                || inner.contains(".css")
+                || inner.contains(".dconf")
+                || inner.contains(".yml")
+                || inner.contains("EGO #");
+            if !is_jargon {
+                out.push('(');
+                out.push_str(inner);
+                out.push(')');
+            }
+            rest = &after[close + 1..];
+        } else {
+            out.push('(');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Turn raw GitHub markdown release notes into up to 5 plain-English, non-jargon bullet highlights.
+pub fn summarize_release_notes(body: &str) -> String {
+    let mut bullets: Vec<String> = Vec::new();
+    let mut in_code_block = false;
+    for raw_line in body.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with("```") {
+            in_code_block = !in_code_block;
+            continue;
+        }
+        if in_code_block {
+            continue;
+        }
+        if trimmed == "---" || trimmed.starts_with("### Download") || trimmed.starts_with("## Download") {
+            break;
+        }
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) else {
+            continue;
+        };
+        if item.trim_end().ends_with(':') {
+            continue;
+        }
+        let clean = strip_technical_parens(&strip_markdown_links(item))
+            .replace("**", "")
+            .replace('`', "");
+        let collapsed: String = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+        let collapsed = collapsed.trim().trim_end_matches(':').trim().to_string();
+        if collapsed.len() < 12 {
+            continue;
+        }
+        let line = if collapsed.chars().count() > 140 {
+            let cut: String = collapsed.chars().take(137).collect();
+            let cut = cut.rsplit_once(' ').map(|(a, _)| a).unwrap_or(&cut);
+            format!("• {cut}…")
+        } else {
+            format!("• {collapsed}")
+        };
+        bullets.push(line);
+        if bullets.len() >= 5 {
+            break;
+        }
+    }
+    bullets.join("\n")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateState {
     pub enabled: bool,
     pub last_checked: u64,
     pub latest_version: String,
     pub notified_version: String,
+    pub release_notes: String,
 }
 
 impl Default for UpdateState {
@@ -294,6 +427,7 @@ impl Default for UpdateState {
             last_checked: 0,
             latest_version: String::new(),
             notified_version: String::new(),
+            release_notes: String::new(),
         }
     }
 }
@@ -324,6 +458,9 @@ pub fn parse_update_state(content: &str) -> UpdateState {
                     st.notified_version = val.to_string();
                 }
             }
+            "release_notes" => {
+                st.release_notes = val.replace("||", "\n");
+            }
             _ => {}
         }
     }
@@ -331,12 +468,14 @@ pub fn parse_update_state(content: &str) -> UpdateState {
 }
 
 pub fn render_update_state(state: &UpdateState) -> String {
+    let encoded_notes = state.release_notes.replace('\n', "||");
     format!(
-        "enabled={}\nlast_checked={}\nlatest_version={}\nnotified_version={}\n",
+        "enabled={}\nlast_checked={}\nlatest_version={}\nnotified_version={}\nrelease_notes={}\n",
         if state.enabled { "true" } else { "false" },
         state.last_checked,
         state.latest_version,
         state.notified_version,
+        encoded_notes,
     )
 }
 
@@ -475,5 +614,17 @@ mod tests {
         let disabled = parse_update_state("enabled=false\nlatest_version=v2.5.0\n");
         assert!(!should_check_now(&disabled, 999_999, 86_400));
         assert_eq!(pending_notification(&disabled, "2.3.0"), None);
+    }
+
+    #[test]
+    fn release_notes_summarizer_strips_jargon_and_download_section() {
+        let json = r####"{"tag_name":"v2.5.0","body":"### Changed\n- **Rounded Corners (`extensions/manifests/rounded-window-corners.json`)**:\n  - Switched to [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners) (`rounded-window-corners@ztrahmet.github.io`, EGO `#10809`) for cleaner windows.\n  - Added automatic fallback for older GNOME desktops.\n---\n### Download & Verify\n```bash\ncurl -sLO https://example.com\n```"}"####;
+        let body = extract_github_body(json).unwrap();
+        let summary = summarize_release_notes(&body);
+        assert!(summary.contains("• Switched to Rounded Window Corners Native for cleaner windows."));
+        assert!(summary.contains("• Added automatic fallback for older GNOME desktops."));
+        assert!(!summary.contains("curl"));
+        assert!(!summary.contains(".json"));
+        assert!(!summary.contains("EGO #"));
     }
 }

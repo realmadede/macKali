@@ -501,7 +501,11 @@ export class PanelGlyphTuner {
             const battery = Main.panel.statusArea[CC_BATTERY_ROLE];
             if (battery && typeof battery.setGlyphSize === 'function') {
                 const glyph = battery._glyph;
-                if (glyph) {
+                // Only trim legacy stretched battery glyphs (v6.x, where percentage sits
+                // in a separate label outside the icon). Newer Control Center releases
+                // (v14+, _stretch === false) draw the percentage inside the capsule SVG;
+                // shrinking those to 24x10 makes the embedded digits unreadable.
+                if (glyph && glyph._stretch === true) {
                     this._watchGlyph(glyph);
                     if (glyph._boxWidth !== BATTERY_BOX_W || glyph._boxHeight !== BATTERY_BOX_H ||
                         glyph._iconSize !== BATTERY_ICON_SIZE) {

@@ -576,7 +576,14 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         side.connect_selected_notify(move |row| desktop::set_buttons_side(&wm, row.selected() == 0));
         windows.add(&side);
     }
-    windows.add(&extension_switch(shell, "rounded-window-corners@fxgn", "Rounded corners", None));
+    let rounded_uuid = if ext::installed("rounded-window-corners@ztrahmet.github.io")
+        || !ext::installed("rounded-window-corners@fxgn")
+    {
+        "rounded-window-corners@ztrahmet.github.io"
+    } else {
+        "rounded-window-corners@fxgn"
+    };
+    windows.add(&extension_switch(shell, rounded_uuid, "Rounded corners", None));
     windows.add(&extension_switch(shell, BLUR_UUID, "Blur", None));
     windows.add(&see_through_row());
     groups.push(windows);
@@ -1834,7 +1841,13 @@ fn general(paused_banner: &adw::Banner) -> Page {
             None,
         );
         dialog.add_legal_section(
-            "Rounded Window Corners Reborn",
+            "Rounded Window Corners Native",
+            Some("© ztrahmet — https://github.com/ztrahmet/rounded-window-corners"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "Rounded Window Corners Reborn (GNOME 46–47 fallback)",
             Some("© flexagoon — https://github.com/flexagoon/rounded-window-corners"),
             gtk::License::Gpl30,
             None,

@@ -1,31 +1,31 @@
 {
-  "name": "Rounded Window Corners Reborn",
-  "uuid": "rounded-window-corners@fxgn",
+  "name": "Rounded Window Corners Native",
+  "uuid": "rounded-window-corners@ztrahmet.github.io",
   "uuid_verified": true,
   "official_source": {
-    "repository": "https://github.com/flexagoon/rounded-window-corners",
-    "gnome_extensions_url": "https://extensions.gnome.org/extension/7048/rounded-window-corners-reborn/",
-    "author": "flexagoon"
+    "repository": "https://github.com/ztrahmet/rounded-window-corners",
+    "gnome_extensions_url": "https://extensions.gnome.org/extension/10809/rounded-window-corners-native/",
+    "author": "ztrahmet"
   },
-  "supported_gnome_versions": ["46", "47", "48", "49", "50", "51"],
+  "supported_gnome_versions": ["48", "49", "50", "51"],
   "versions_verified": true,
   "installation_method": "gnome_extensions_cli",
   "enabled_presets": ["default"],
-  "settings_schema": "org.gnome.shell.extensions.rounded-window-corners-reborn",
+  "settings_schema": "org.gnome.shell.extensions.rounded-window-corners-native",
   "known_conflicts": [
+    "rounded-window-corners@fxgn",
     "rounded-window-corners@yilozt",
-    "rounded-windows@marcosgt.github.io",
-    "rounded-window-corners@ztrahmet.github.io"
+    "rounded-windows@marcosgt.github.io"
   ],
   "installation_status": "installed",
   "license": "GPL-3.0-or-later",
   "wayland_compatible": true,
-  "ego_pk": 7048,
-  "ego_version": 25,
-  "ego_download_tag": 73032,
-  "dconf_path": "/org/gnome/shell/extensions/rounded-window-corners-reborn/",
-  "min_gnome_version": "46",
-  "tested_gnome_versions": [],
-  "notes": "Mac-like rounded corners on every window, including GTK3, Qt and XWayland apps. GNOME 51 uses a different EGO release.",
-  "unverified_fields": ["settings_schema", "tested_gnome_versions"]
+  "ego_pk": 10809,
+  "ego_version": 13,
+  "ego_download_tag": 80449,
+  "dconf_path": "/org/gnome/shell/extensions/rounded-window-corners-native/",
+  "min_gnome_version": "48",
+  "tested_gnome_versions": ["50"],
+  "notes": "Rounds GTK3, Qt, Electron, Java, Wine, and XWayland windows to match libadwaita and live gtk-4.0/gtk.css without patching GNOME Shell methods. GNOME 46-47 automatically falls back to rounded-window-corners@fxgn.",
+  "unverified_fields": []
 }

@@ -148,11 +148,16 @@ fi
 MANIFEST_DIR="$REPO_ROOT/extensions/manifests"
 EXT_COUNTER=6
 
+ROUNDED_UUID="rounded-window-corners@ztrahmet.github.io"
+if [ -n "${TARGET_MAJOR:-}" ] && [ "$TARGET_MAJOR" -lt 48 ] 2>/dev/null; then
+  ROUNDED_UUID="rounded-window-corners@fxgn"
+fi
+
 declare -a TARGET_UUIDS=(
   "mackali-shell@realmadede.github.io"
   "glidedock@bquangthien25.github.io"
   "macos-control-center@keyunge.dev"
-  "rounded-window-corners@fxgn"
+  "$ROUNDED_UUID"
   "dash-to-dock@micxgx.gmail.com"
   "blur-my-shell@aunetx"
   "compiz-alike-magic-lamp-effect@hermes83.github.com"
@@ -167,7 +172,8 @@ for uuid in "${TARGET_UUIDS[@]}"; do
     "mackali-shell@realmadede.github.io") manifest="$MANIFEST_DIR/mackali-shell.json" ;;
     "glidedock@bquangthien25.github.io") manifest="$MANIFEST_DIR/glidedock.json" ;;
     "macos-control-center@keyunge.dev") manifest="$MANIFEST_DIR/macos-control-center.json" ;;
-    "rounded-window-corners@fxgn") manifest="$MANIFEST_DIR/rounded-window-corners.json" ;;
+    "rounded-window-corners@ztrahmet.github.io") manifest="$MANIFEST_DIR/rounded-window-corners.json" ;;
+    "rounded-window-corners@fxgn") manifest="$MANIFEST_DIR/rounded-window-corners-legacy.json" ;;
     "dash-to-dock@micxgx.gmail.com") manifest="$MANIFEST_DIR/dash-to-dock.json" ;;
     "blur-my-shell@aunetx") manifest="$MANIFEST_DIR/blur-my-shell.json" ;;
     "compiz-alike-magic-lamp-effect@hermes83.github.com") manifest="$MANIFEST_DIR/compiz-alike-magic-lamp-effect.json" ;;

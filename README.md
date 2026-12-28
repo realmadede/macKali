@@ -141,10 +141,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.9/macKali-v2.4.9.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.4.9/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.0/macKali-v2.5.0.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.0/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.4.9.tar.gz && cd macKali-v2.4.9
+tar -xzf macKali-v2.5.0.tar.gz && cd macKali-v2.5.0
 ./install.sh --interactive
 ```
 
@@ -163,6 +163,23 @@ tar -xzf macKali-v2.4.9.tar.gz && cd macKali-v2.4.9
 
 > [!TIP]
 > On Wayland, **log out and log back in once** after a fresh install so GNOME Shell loads the newly installed extensions. Upgrading from `v1.0.0`? See [Upgrading from v1.0.0](docs/installation.md#upgrading-from-mackali-v100) — no uninstall required.
+
+### 3. Standalone `macKali` GNOME Shell Extension Only
+
+Want just the **macKali GNOME Shell extension** (Menu Bar, Dynamic Island, and Liquid Glass Desktop Widgets) without the full theme/dock installer?
+
+> [!NOTE]
+> Submission on **GNOME Extensions (`extensions.gnome.org`) is currently under review.** While the review is in progress, you can download and install the extension bundle directly from GitHub Releases:
+>
+> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.5.0)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
+
+```bash
+curl -sLO "https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip"
+gnome-extensions install --force mackali-shell@realmadede.github.io.shell-extension.zip
+gnome-extensions enable mackali-shell@realmadede.github.io
+```
+
+Log out and log back in once on Wayland to load the extension.
 
 ---
 
@@ -346,7 +363,7 @@ See [CHANGELOG.md](CHANGELOG.md) for full release history or open an issue on [G
 ## Attribution & License
 
 - **Themes & Cursors:** [MacTahoe GTK](https://github.com/vinceliuice/MacTahoe-gtk-theme) (MIT), [MacTahoe Icons](https://github.com/vinceliuice/MacTahoe-icon-theme) (GPL-3.0), [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme) (MIT), [WhiteSur Icons](https://github.com/vinceliuice/WhiteSur-icon-theme) (GPL-3.0), and [WhiteSur Cursors](https://github.com/vinceliuice/WhiteSur-cursors) based on [capitaine-cursors](https://github.com/keeferrourke/capitaine-cursors) by Keefer Rourke.
-- **Upstream GNOME Extensions:** Built with pinned, verified releases of [GlideDock](https://github.com/bquangthien25-hub/GlideDock), [MacOs-CC-Gnome](https://github.com/Keyunge/MacOs-CC-Gnome), [Blur My Shell](https://github.com/aunetx/blur-my-shell), [Rounded Window Corners Reborn](https://github.com/flexagoon/rounded-window-corners), [Compiz alike magic lamp effect](https://github.com/hermes83/compiz-alike-magic-lamp-effect), [Compiz windows effect](https://github.com/hermes83/compiz-windows-effect), and [Desktop Cube](https://github.com/Schneegans/Desktop-Cube).
+- **Upstream GNOME Extensions:** Built with pinned, verified releases of [GlideDock](https://github.com/bquangthien25-hub/GlideDock), [MacOs-CC-Gnome](https://github.com/Keyunge/MacOs-CC-Gnome), [Blur My Shell](https://github.com/aunetx/blur-my-shell), [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners) (with [Rounded Window Corners Reborn](https://github.com/flexagoon/rounded-window-corners) as automatic GNOME 46–47 fallback), [Compiz alike magic lamp effect](https://github.com/hermes83/compiz-alike-magic-lamp-effect), [Compiz windows effect](https://github.com/hermes83/compiz-windows-effect), and [Desktop Cube](https://github.com/Schneegans/Desktop-Cube).
 - **License:** Released under the [GNU General Public License v3.0](LICENSE).
 
 ---

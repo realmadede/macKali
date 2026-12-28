@@ -1,0 +1,31 @@
+{
+  "name": "Rounded Window Corners Reborn (GNOME 46-47 fallback)",
+  "uuid": "rounded-window-corners@fxgn",
+  "uuid_verified": true,
+  "official_source": {
+    "repository": "https://github.com/flexagoon/rounded-window-corners",
+    "gnome_extensions_url": "https://extensions.gnome.org/extension/7048/rounded-window-corners-reborn/",
+    "author": "flexagoon"
+  },
+  "supported_gnome_versions": ["46", "47", "48", "49", "50", "51"],
+  "versions_verified": true,
+  "installation_method": "gnome_extensions_cli",
+  "enabled_presets": [],
+  "settings_schema": "org.gnome.shell.extensions.rounded-window-corners-reborn",
+  "known_conflicts": [
+    "rounded-window-corners@ztrahmet.github.io",
+    "rounded-window-corners@yilozt",
+    "rounded-windows@marcosgt.github.io"
+  ],
+  "installation_status": "optional",
+  "license": "GPL-3.0-or-later",
+  "wayland_compatible": true,
+  "ego_pk": 7048,
+  "ego_version": 25,
+  "ego_download_tag": 73032,
+  "dconf_path": "/org/gnome/shell/extensions/rounded-window-corners-reborn/",
+  "min_gnome_version": "46",
+  "tested_gnome_versions": [],
+  "notes": "Automatic fallback for GNOME 46-47 (Ubuntu 24.04 LTS, Fedora 41) where Rounded Window Corners Native requires GNOME 48+.",
+  "unverified_fields": []
+}

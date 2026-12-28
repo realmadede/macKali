@@ -197,6 +197,8 @@ jobs:
       - name: Package release archive & generate checksums
         run: |
           ./scripts/package-release.sh --output-dir dist
+          glib-compile-schemas shell-extension/mackali-shell@realmadede.github.io/schemas
+          (cd shell-extension/mackali-shell@realmadede.github.io && zip -qr "../../dist/mackali-shell@realmadede.github.io.shell-extension.zip" . -x "mackali.md")
           ls -lh dist/
 
       - name: Upload release artifacts for inspection

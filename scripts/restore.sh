@@ -259,6 +259,7 @@ if [ -f "$SOURCE_DIR/enabled_extensions.txt" ] && { has_cmd gnome-extensions || 
     "mackali-shell@realmadede.github.io"
     "glidedock@bquangthien25.github.io"
     "macos-control-center@keyunge.dev"
+    "rounded-window-corners@ztrahmet.github.io"
     "rounded-window-corners@fxgn"
     "dash-to-dock@micxgx.gmail.com"
     "blur-my-shell@aunetx"

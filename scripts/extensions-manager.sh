@@ -980,18 +980,29 @@ cmd_profile() {
   done < <(jq -r '.components[] | [.id, .kind, .summary] | @tsv' "$pf")
   echo ""
 
-  local failed=0 uuid config
-  while IFS=$'\t' read -r id kind uuid config; do
+  local failed=0 uuid config fallback_uuid fallback_config mf
+  while IFS=$'\t' read -r id kind uuid config fallback_uuid fallback_config; do
     [ "$kind" = "extension" ] || continue
     [ "${selected[$id]}" = true ] || continue
     [ "$config" = "null" ] && config=""
+    [ "$fallback_uuid" = "null" ] && fallback_uuid=""
+    [ "$fallback_config" = "null" ] && fallback_config=""
+    if [ -n "$fallback_uuid" ]; then
+      mf="$(get_manifest_path "$uuid")"
+      evaluate_extension_compat "$uuid" "$mf" "$GNOME_MAJOR_VERSION" false
+      if [ "$COMPAT_STATUS" = "UNSUPPORTED" ]; then
+        log_info "$id ($uuid) requires a newer GNOME than $GNOME_MAJOR_VERSION; using fallback $fallback_uuid."
+        uuid="$fallback_uuid"
+        config="$fallback_config"
+      fi
+    fi
     if cmd_install "$uuid" && cmd_enable "$uuid"; then
       apply_extension_config "$uuid" "$config"
     else
       log_warn "Skipping $id ($uuid) on GNOME $GNOME_MAJOR_VERSION; the rest of macKali continues."
       failed=$((failed + 1))
     fi
-  done < <(jq -r '.components[] | [.id, .kind, (.uuid // "-"), (.config // "null")] | @tsv' "$pf")
+  done < <(jq -r '.components[] | [.id, .kind, (.uuid // "-"), (.config // "null"), (.fallback_uuid // "null"), (.fallback_config // "null")] | @tsv' "$pf")
 
   # Options layered on top of an extension (for example Liquid Glass on Blur my Shell)
   local requires

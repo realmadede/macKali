@@ -31,6 +31,7 @@ MACKALI_EXTENSIONS=(
   "glidedock@bquangthien25.github.io"
   "macos-control-center@keyunge.dev"
   "blur-my-shell@aunetx"
+  "rounded-window-corners@ztrahmet.github.io"
   "rounded-window-corners@fxgn"
   "compiz-alike-magic-lamp-effect@hermes83.github.io"
   "compiz-windows-effect@hermes83.github.io"

@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.0] - 2026-12-28
+
+### Changed
+- **Rounded Window Corners Native (`extensions/manifests/rounded-window-corners.json`, `profiles/default.json`)**:
+  - Switched the default rounded-corners extension on **GNOME 48–51** to [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners) (`rounded-window-corners@ztrahmet.github.io`, EGO `#10809`) — zero GNOME Shell monkey-patching, automatic Light/Dark & `gtk-4.0/gtk.css` outline/shadow matching, and clean rounding across GTK3, Qt (including ONLYOFFICE), Electron, Java, Wine, and XWayland apps.
+  - Added automatic GNOME 46–47 fallback (`rounded-window-corners-legacy.json` / `rounded-window-corners@fxgn`) so Ubuntu 24.04 LTS and Fedora 41 users keep rounded corners seamlessly, and auto-migrate to Native via `known_conflicts` when upgrading to GNOME 48+.
+  - Updated `macKali Settings` (`rust/mackali-settings/src/pages.rs`), `toggle.sh`, `restore.sh`, `compat-check.sh`, `package-release.sh`, and `README.md` for both engines and attributions.
+- **Standalone macKali Shell Extension releases (`.github/workflows/release.yml`, `README.md`)**:
+  - Attached `mackali-shell@realmadede.github.io.shell-extension.zip` directly to GitHub Releases so users can install the standalone GNOME Shell extension (Menu Bar, Dynamic Island, and Liquid Glass Widgets) while GNOME Extensions (`extensions.gnome.org`) review is in progress.
+
+---
+
 ## [2.4.9] - 2026-12-28
 
 ### Fixed

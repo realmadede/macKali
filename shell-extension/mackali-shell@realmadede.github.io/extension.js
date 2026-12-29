@@ -148,7 +148,7 @@ export default class MacKaliShell extends Extension {
         }
         try {
             if (s.get_boolean('widgets-enabled'))
-                this._widgets = new DesktopWidgets(s);
+                this._widgets = new DesktopWidgets(s, () => this.openPreferences());
         } catch (e) {
             console.error(`macKali Shell: desktop widgets failed: ${e.message}`);
         }

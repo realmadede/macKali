@@ -121,7 +121,8 @@ if has_cmd unzip; then
              icons/mackali-brand-symbolic.svg \
              schemas/org.gnome.shell.extensions.mackali-shell.gschema.xml \
              island/island.js island/activities.js island/tabs.js island/extras.js \
-             widgets/manager.js widgets/cards.js widgets/weather.js; do
+             widgets/manager.js widgets/cards.js widgets/glass.js widgets/clocks.js \
+             widgets/weatherCard.js widgets/calendar.js widgets/menu.js widgets/weather.js; do
     grep -qx "$req" <<< "$ZIP_LIST" || { log_error "Missing required file in extension bundle: $req"; exit 1; }
   done
 fi

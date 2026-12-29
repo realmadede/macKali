@@ -5,12 +5,14 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {WeatherService} from './weather.js';
 import {
     AnalogClockWidget, CalendarWidget, SunWidget, WeatherWidget, WorldClocksWidget,
+    WidgetContextMenu,
     SQ_H, SQ_W, WIDE_H, WIDE_W, WIDGET_GAP,
 } from './cards.js';
 
@@ -37,8 +39,9 @@ const DING_CELL_WIDTH = {tiny: 84, small: 108, standard: 128, large: 156};
 const DING_CELL_HEIGHT = {tiny: 84, small: 104, standard: 122, large: 148};
 
 export class DesktopWidgets {
-    constructor(settings) {
+    constructor(settings, openPrefs = null) {
         this._settings = settings;
+        this._contextMenu = new WidgetContextMenu(settings, openPrefs);
         this._widgets = new Map();
         this._bodies = new Map(); // id -> {x, y, vx, vy, w, h, mass, dragging}
         this._tickId = 0;
@@ -66,12 +69,16 @@ export class DesktopWidgets {
             source: global.stage,
             coordinate: Clutter.BindCoordinate.SIZE,
         }));
-        Main.layoutManager._backgroundGroup.add_child(this._layer);
+        // Mount in global.window_group strictly above Meta.WindowType.DESKTOP windows
+        // (such as Desktop Icons NG / DING) and strictly below all normal app windows,
+        // so native Wayland pointer hit-testing reaches widgets for right-click & drag.
+        global.window_group.add_child(this._layer);
+        this._restackLayer();
 
         this._weatherService = new WeatherService(settings);
 
         this._sigIds = [
-            ...REBUILD_KEYS.map(key => settings.connect(`changed::${key}`, () => this._rebuild())),
+            ...REBUILD_KEYS.map(key => settings.connect(`changed::${key}`, () => this._rebuild(true))),
             settings.connect('changed::widgets-positions', () => {
                 if (!this._savingPos && !this._isGravity())
                     this._layoutAll(true);
@@ -86,6 +93,24 @@ export class DesktopWidgets {
                     w.reloadCities?.();
             }),
         ];
+        if (settings.settings_schema?.has_key('widgets-style')) {
+            this._sigIds.push(settings.connect('changed::widgets-style', () => this._syncWidgetStyle(true)));
+        }
+
+        // Keep widget layer stacked right above DING desktop windows and below normal apps
+        this._restackId = global.display.connect('restacked', () => this._restackLayer());
+        this._wgChildAddedId = global.window_group.connect('child-added', (_g, child) => {
+            if (child !== this._layer)
+                this._restackLayer();
+        });
+
+        // macOS Sonoma/Tahoe focus-receding monochrome behavior
+        this._focusWinId = global.display.connect('notify::focus-window', () => this._syncWidgetStyle(true));
+        this._ovShowId = Main.overview.connect('showing', () => {
+            this._contextMenu?.close();
+            this._syncWidgetStyle(true);
+        });
+        this._ovHideId = Main.overview.connect('hidden', () => this._syncWidgetStyle(true));
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
             const nextPrimary = Main.layoutManager.primaryIndex ?? 0;
@@ -441,55 +466,99 @@ export class DesktopWidgets {
         return {left: 0, right: 0};
     }
 
+    _restackLayer() {
+        if (!this._layer || this._layer.get_parent() !== global.window_group)
+            return;
+        let anchor = Main.layoutManager._backgroundGroup;
+        const children = global.window_group.get_children();
+        for (const child of children) {
+            if (child === this._layer)
+                continue;
+            const metaWin = child.meta_window ?? child.get_meta_window?.();
+            if (metaWin && metaWin.window_type === Meta.WindowType.DESKTOP)
+                anchor = child;
+        }
+        if (anchor && anchor.get_parent() === global.window_group) {
+            const layerIdx = children.indexOf(this._layer);
+            const anchorIdx = children.indexOf(anchor);
+            if (layerIdx !== anchorIdx + 1)
+                global.window_group.set_child_above_sibling(this._layer, anchor);
+        } else if (children[0] !== this._layer) {
+            global.window_group.set_child_at_index(this._layer, 0);
+        }
+    }
+
     _defaultPositions(monitor = null) {
         const m = monitor ?? Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
         const isPrimary = !monitor || monitor === Main.layoutManager.primaryMonitor;
         const topY = m.y + (isPrimary ? (Main.panel.height || 24) : 0) + 28;
         const margin = Math.min(40, Math.max(20, Math.round(m.width * 0.025)));
         const insets = this._desktopIconInsets(m, isPrimary);
-        const row2Y = topY + WIDE_H + WIDGET_GAP;
         const align = this._settings.get_string('widgets-alignment') || 'right';
 
-        const row1Total = WIDE_W * 2 + WIDGET_GAP;
-        const row2Total = SQ_W * 3 + WIDGET_GAP * 2;
-
-        let worldX, weatherX, sunX, clockX, calX;
         const minX = m.x + Math.max(8, insets.left);
         const maxRight = m.x + m.width - Math.max(8, insets.right);
         const availW = Math.max(WIDE_W, maxRight - minX);
-        if (align === 'left') {
-            const leftEdge = m.x + Math.max(margin, insets.left);
-            worldX = leftEdge;
-            weatherX = worldX + WIDE_W + WIDGET_GAP;
-            sunX = leftEdge;
-            clockX = sunX + SQ_W + WIDGET_GAP;
-            calX = clockX + SQ_W + WIDGET_GAP;
-        } else if (align === 'center') {
-            const row1Left = Math.max(minX, Math.min(maxRight - row1Total, minX + Math.round((availW - row1Total) / 2)));
-            const row2Left = Math.max(minX, Math.min(maxRight - row2Total, minX + Math.round((availW - row2Total) / 2)));
-            worldX = row1Left;
-            weatherX = worldX + WIDE_W + WIDGET_GAP;
-            sunX = row2Left;
-            clockX = sunX + SQ_W + WIDGET_GAP;
-            calX = clockX + SQ_W + WIDGET_GAP;
-        } else {
-            // Default macOS right-aligned 2-row grid
-            const rightEdge = m.x + m.width - Math.max(margin, insets.right);
-            weatherX = rightEdge - WIDE_W;
-            worldX = weatherX - WIDGET_GAP - WIDE_W;
-            calX = rightEdge - SQ_W;
-            clockX = calX - WIDGET_GAP - SQ_W;
-            sunX = clockX - WIDGET_GAP - SQ_W;
-        }
-
         const clampX = (x, w) => Math.max(minX, Math.min(Math.max(minX, maxRight - w), x));
-        return {
-            'world-clocks': [clampX(worldX, WIDE_W), topY],
-            'weather': [clampX(weatherX, WIDE_W), topY],
-            'sun': [clampX(sunX, SQ_W), row2Y],
-            'clock': [clampX(clockX, SQ_W), row2Y],
-            'calendar': [clampX(calX, SQ_W), row2Y],
-        };
+
+        // Dynamic auto-packing grid: only enabled widgets consume slots so hiding
+        // any widget never leaves an awkward gap or broken row.
+        const catalog = [
+            {id: 'world-clocks', key: 'widget-world-clocks', span: 2, w: WIDE_W, h: WIDE_H},
+            {id: 'weather', key: 'widget-weather', span: 2, w: WIDE_W, h: WIDE_H},
+            {id: 'sun', key: 'widget-sun', span: 1, w: SQ_W, h: SQ_H},
+            {id: 'clock', key: 'widget-clock', span: 1, w: SQ_W, h: SQ_H},
+            {id: 'calendar', key: 'widget-calendar', span: 1, w: SQ_W, h: SQ_H},
+        ];
+        const enabled = catalog.filter(item => this._settings.get_boolean(item.key));
+        const wideCount = enabled.filter(item => item.span === 2).length;
+        const sqCount = enabled.length - wideCount;
+
+        // 2 wide -> 4-col grid (752px); 1 wide -> flush 2-col macOS sidebar (368px);
+        // squares only -> compact 2-col block (or 1-col when just 1 square).
+        let maxCols = wideCount >= 2 ? 4 : (wideCount === 1 ? 2 : (sqCount >= 2 ? 2 : 1));
+        while (maxCols > 2 && (maxCols * SQ_W + (maxCols - 1) * WIDGET_GAP) > availW)
+            maxCols -= 2;
+
+        const rows = [];
+        let curRow = [];
+        let curCols = 0;
+        for (const item of enabled) {
+            if (curCols > 0 && curCols + item.span > maxCols) {
+                rows.push({items: curRow, cols: curCols});
+                curRow = [];
+                curCols = 0;
+            }
+            curRow.push(item);
+            curCols += item.span;
+        }
+        if (curRow.length > 0)
+            rows.push({items: curRow, cols: curCols});
+
+        const positions = {};
+        const leftEdge = m.x + Math.max(margin, insets.left);
+        const rightEdge = m.x + m.width - Math.max(margin, insets.right);
+
+        for (let r = 0; r < rows.length; r++) {
+            const {items, cols} = rows[r];
+            const rowW = cols * SQ_W + (cols - 1) * WIDGET_GAP;
+            const y = topY + r * (SQ_H + WIDGET_GAP);
+            let startX;
+            if (align === 'left') {
+                startX = leftEdge;
+            } else if (align === 'center') {
+                startX = Math.max(minX, Math.min(maxRight - rowW, minX + Math.round((availW - rowW) / 2)));
+            } else {
+                startX = rightEdge - rowW;
+            }
+
+            let curX = startX;
+            for (const item of items) {
+                positions[item.id] = [clampX(curX, item.w), y];
+                curX += item.w + WIDGET_GAP;
+            }
+        }
+        return positions;
     }
 
     _savedPositions() {
@@ -586,8 +655,37 @@ export class DesktopWidgets {
         this._wakePhysics();
     }
 
-    _rebuild() {
+    _shouldBeMonochrome() {
+        const hasKey = this._settings.settings_schema?.has_key('widgets-style');
+        const mode = hasKey ? (this._settings.get_string('widgets-style') || 'auto') : 'auto';
+        if (mode === 'color')
+            return false;
+        if (mode === 'monochrome')
+            return true;
+        if (Main.overview.visible)
+            return false;
+        const win = global.display.focus_window;
+        if (!win)
+            return false;
+        return win.window_type !== Meta.WindowType.DESKTOP && !win.is_skip_taskbar();
+    }
+
+    _syncWidgetStyle(animate = true) {
+        const mono = this._shouldBeMonochrome();
+        for (const w of this._widgets.values())
+            w.setMonochrome?.(mono, animate);
+    }
+
+    _rebuild(animateReflow = false) {
+        this._contextMenu?.close();
         this._stopPhysics();
+        const prevCoords = new Map();
+        if (animateReflow) {
+            for (const [id, card] of this._widgets) {
+                if (card?.actor)
+                    prevCoords.set(id, [card.actor.x, card.actor.y]);
+            }
+        }
         for (const w of this._widgets.values())
             w.destroy();
         this._widgets.clear();
@@ -606,6 +704,7 @@ export class DesktopWidgets {
                 isGravity: () => this._isGravity(),
                 onDragStart: keyId => this._onCardDragStart(keyId),
                 onMoved: (keyId, x, y, vx, vy) => this._onCardMoved(keyId, x, y, vx, vy),
+                onContextMenu: (card, x, y) => this._contextMenu?.open(card, x, y),
                 getBackgroundActor: () => this._getBackgroundActor(monIdx),
                 getMonitor: () => Main.layoutManager.monitors?.[monIdx] ?? Main.layoutManager.primaryMonitor,
             };
@@ -634,7 +733,18 @@ export class DesktopWidgets {
                 }
             }
         }
-        this._layoutAll(false);
+        this._restackLayer();
+        if (animateReflow && prevCoords.size > 0 && !this._isGravity()) {
+            for (const [id, card] of this._widgets) {
+                const prev = prevCoords.get(id);
+                if (prev)
+                    card.setPosition(prev[0], prev[1], false);
+            }
+            this._layoutAll(true);
+        } else {
+            this._layoutAll(false);
+        }
+        this._syncWidgetStyle(false);
         if (this._isGravity()) {
             this._initBodiesFromCards(true);
             this._wakePhysics();
@@ -954,6 +1064,21 @@ export class DesktopWidgets {
     }
 
     destroy() {
+        this._contextMenu?.destroy();
+        this._contextMenu = null;
+        if (this._restackId)
+            global.display.disconnect(this._restackId);
+        if (this._wgChildAddedId)
+            global.window_group.disconnect(this._wgChildAddedId);
+        this._restackId = this._wgChildAddedId = 0;
+        if (this._focusWinId)
+            global.display.disconnect(this._focusWinId);
+        if (this._ovShowId)
+            Main.overview.disconnect(this._ovShowId);
+        if (this._ovHideId)
+            Main.overview.disconnect(this._ovHideId);
+        this._focusWinId = this._ovShowId = this._ovHideId = 0;
+
         this._stopPhysics();
         if (this._tickId)
             GLib.source_remove(this._tickId);

@@ -893,6 +893,47 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     s.bind("widgets-enabled", &align_row, "sensitive").get_only().build();
     main.add(&align_row);
 
+    if s.settings_schema().is_some_and(|sc| sc.has_key("widgets-style")) {
+        const WSTYLES: [(&str, &str); 3] = [
+            ("auto", "Automatic (macOS)"),
+            ("color", "Always full color"),
+            ("monochrome", "Always monochrome"),
+        ];
+        let labels: Vec<&str> = WSTYLES.iter().map(|(_, l)| *l).collect();
+        let style_row = adw::ComboRow::builder()
+            .title("Widget style")
+            .subtitle("Fade into calm frosted monochrome when an app window is focused")
+            .model(&gtk::StringList::new(&labels))
+            .build();
+        let cur = s.string("widgets-style");
+        if let Some(idx) = WSTYLES.iter().position(|(k, _)| *k == cur.as_str()) {
+            style_row.set_selected(idx as u32);
+        }
+        {
+            let row_c = style_row.clone();
+            s.connect_changed(Some("widgets-style"), move |st, _| {
+                let cur = st.string("widgets-style");
+                if let Some(idx) = WSTYLES.iter().position(|(k, _)| *k == cur.as_str()) {
+                    if row_c.selected() != idx as u32 {
+                        row_c.set_selected(idx as u32);
+                    }
+                }
+            });
+        }
+        {
+            let s_c = s.clone();
+            style_row.connect_selected_notify(move |r| {
+                if let Some((key, _)) = WSTYLES.get(r.selected() as usize) {
+                    if s_c.string("widgets-style") != *key {
+                        let _ = s_c.set_string("widgets-style", key);
+                    }
+                }
+            });
+        }
+        s.bind("widgets-enabled", &style_row, "sensitive").get_only().build();
+        main.add(&style_row);
+    }
+
     if s.settings_schema().is_some_and(|sc| sc.has_key("widgets-monitor")) {
         const WMONS: [(&str, &str); 2] = [("primary", "Primary monitor"), ("all", "All monitors")];
         let labels: Vec<&str> = WMONS.iter().map(|(_, l)| *l).collect();
@@ -1832,6 +1873,12 @@ fn general(paused_banner: &adw::Banner) -> Page {
             "macOS Control Center + Notification Center",
             Some("© Keyunge — https://github.com/Keyunge/MacOs-CC-Gnome"),
             gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "Liquid Glass Shader",
+            Some("© 2026 Ryosuke Watanabe — https://github.com/ryohsuke1231/liquid-glass"),
+            gtk::License::MitX11,
             None,
         );
         dialog.add_legal_section(

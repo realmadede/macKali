@@ -217,6 +217,10 @@
       <default>'right'</default>
       <summary>Default desktop widgets alignment: right, left, or center</summary>
     </key>
+    <key name="widgets-style" type="s">
+      <default>'auto'</default>
+      <summary>Desktop widgets color style: auto (monochrome when app windows are focused), color, or monochrome</summary>
+    </key>
     <key name="widgets-monitor" type="s">
       <default>'primary'</default>
       <summary>Which monitor displays desktop widgets: primary or all</summary>

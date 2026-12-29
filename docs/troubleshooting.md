@@ -269,6 +269,17 @@ Some apps bypass GNOME's GTK3/GTK4 headerbar and draw custom titlebars or run in
 - In the app's **Settings → Appearance / Window**, switch the window frame / titlebar style to **Native**.
 - If running on Wayland, launching with `--enable-features=UseOzonePlatform --ozone-platform=wayland` lets Mutter apply native decorations cleanly.
 
+#### Telegram Desktop (`telegram-desktop`)
+- Official Telegram Desktop draws its own custom Qt titlebar by default, placing window buttons on the top-right.
+- Open **Settings → Advanced → Use system window frame** to immediately switch to macOS left-side traffic lights.
+
+#### Proton VPN (`proton-vpn-gtk-app`)
+- Proton VPN's GTK3 app explicitly hardcodes `set_decoration_layout("menu:minimize,close")` in its Python `HeaderBar`, overriding GNOME's `org.gnome.desktop.wm.preferences button-layout` and `~/.config/gtk-3.0/settings.ini`.
+- Because this is hardcoded inside the upstream package (`/usr/lib/python3/dist-packages/proton/vpn/app/gtk/widgets/headerbar/headerbar.py`), macKali intentionally does not patch system package files; buttons stay on the top-right unless changed upstream.
+
+#### Seahorse (GNOME Passwords and Keys)
+- On GNOME with 3 left-side buttons (`close,minimize,maximize:`), Seahorse 47 (`libhandy`) can wobble horizontally at narrow default widths because its `HdyLeaflet` folds/unfolds rapidly. Widening the window once (or resizing past ~860 px) stops the wobble.
+
 #### Sandboxed Flatpak & Snap Applications
 Flatpak containers cannot read `~/.config/gtk-3.0` or `~/.config/gtk-4.0` by default. Grant read-only access:
 ```bash

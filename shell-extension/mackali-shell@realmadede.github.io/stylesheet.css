@@ -493,7 +493,7 @@
   background-color: rgba(255, 255, 255, 0.10);
 }
 
-/* ---- macOS Desktop Widgets (Liquid Glass frosted refraction behind windows) -------------------- */
+/* ---- macOS Desktop Widgets (Tahoe Liquid Glass frosted refraction behind windows) ------------- */
 .mackali-widget-card {
   background-color: transparent;
   border: none;
@@ -504,27 +504,28 @@
   background-color: transparent;
   border: none;
   box-shadow: none;
+  font-family: "SF Pro Text", "SF Pro Display", sans-serif;
 }
 
 /* Fallback CSS glass styling only when Shell.GLSLEffect is unavailable */
 .mackali-widget-surface.mackali-widget-fallback {
-  border-radius: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 .mackali-widget-surface.mackali-widget-fallback.mackali-widget-glass {
-  background-color: rgba(28, 32, 42, 0.34);
+  background-color: rgba(26, 30, 40, 0.32);
   background-gradient-direction: vertical;
   background-gradient-start: rgba(255, 255, 255, 0.14);
-  background-gradient-end: rgba(20, 24, 34, 0.28);
+  background-gradient-end: rgba(18, 22, 32, 0.26);
 }
 
 .mackali-widget-surface.mackali-widget-fallback.mackali-widget-dark {
-  background-color: rgba(20, 22, 30, 0.46);
+  background-color: rgba(18, 20, 28, 0.44);
   background-gradient-direction: vertical;
   background-gradient-start: rgba(255, 255, 255, 0.08);
-  background-gradient-end: rgba(14, 16, 24, 0.42);
+  background-gradient-end: rgba(12, 14, 22, 0.40);
 }
 
 .mackali-widget-surface.mackali-widget-weather,
@@ -533,31 +534,39 @@
 }
 
 .mackali-world-row {
-  padding: 16px 12px;
-  spacing: 6px;
+  padding: 16px 14px 14px 14px;
+  spacing: 4px;
 }
 
 .mackali-world-col {
-  spacing: 3px;
+  spacing: 2px;
 }
 
 .mackali-world-city {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.98);
-  margin-top: 4px;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  margin-top: 5px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.34);
 }
 
 .mackali-world-meta {
   font-size: 9.5px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.mackali-world-offset {
+  font-size: 9px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.62);
+  font-feature-settings: "tnum";
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
 }
 
 .mackali-weather-fg {
-  padding: 13px 16px 12px 16px;
+  padding: 14px 16px 13px 16px;
 }
 
 .mackali-weather-city-row {
@@ -568,14 +577,14 @@
   font-size: 13px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.98);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
 }
 
 .mackali-weather-temp {
-  font-size: 38px;
+  font-size: 36px;
   font-weight: 300;
   color: #ffffff;
-  margin-top: 2px;
+  margin-top: 1px;
   font-feature-settings: "tnum";
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
 }
@@ -589,10 +598,17 @@
 }
 
 .mackali-weather-hl {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.90);
+  color: rgba(255, 255, 255, 0.88);
   font-feature-settings: "tnum";
+}
+
+.mackali-weather-divider {
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.14);
+  margin-top: 6px;
+  margin-bottom: 6px;
 }
 
 .mackali-weather-hourly {
@@ -600,19 +616,86 @@
 }
 
 .mackali-weather-hour-col {
-  spacing: 3px;
+  spacing: 2px;
 }
 
 .mackali-weather-hour-lbl {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.76);
   font-feature-settings: "tnum";
 }
 
 .mackali-weather-hour-temp {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #ffffff;
   font-feature-settings: "tnum";
+}
+
+/* Native macOS Tahoe Liquid Glass right-click context menu for Desktop Widgets */
+.mackali-widget-menu {
+  min-width: 196px;
+  padding: 7px 6px;
+  border-radius: 16px;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  font-family: "SF Pro Text", "SF Pro Display", sans-serif;
+  spacing: 2px;
+}
+
+.mackali-widget-menu.mackali-widget-menu-fallback {
+  background-color: rgba(24, 26, 34, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
+}
+
+.mackali-widget-menu-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.56);
+  padding: 4px 10px 5px 10px;
+}
+
+.mackali-widget-menu-sep {
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.11);
+  margin: 4px 8px;
+}
+
+.mackali-widget-menu-item {
+  border-radius: 8px;
+  padding: 5px 8px;
+  background-color: transparent;
+}
+
+.mackali-widget-menu-item:hover,
+.mackali-widget-menu-item:focus {
+  background-color: rgba(10, 132, 255, 0.86);
+}
+
+.mackali-widget-menu-row {
+  spacing: 6px;
+}
+
+.mackali-widget-menu-check {
+  width: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.mackali-widget-menu-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.mackali-widget-menu-destructive {
+  color: #ff6961;
+}
+
+.mackali-widget-menu-item:hover .mackali-widget-menu-destructive {
+  color: #ffffff;
 }

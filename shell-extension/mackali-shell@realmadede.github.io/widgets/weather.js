@@ -767,30 +767,30 @@ export class WeatherBackdrop {
             cr.clip();
         }
 
-        // 1. Atmospheric sky gradient
+        // 1. Translucent atmospheric sky gradient (lets Tahoe glass refraction breathe through)
         const grad = new cairo.LinearGradient(0, 0, w * 0.18, h);
         if (this._kind === 'snow') {
-            grad.addColorStopRGBA(0, 0.20, 0.34, 0.54, 0.78);
-            grad.addColorStopRGBA(1, 0.38, 0.52, 0.70, 0.68);
+            grad.addColorStopRGBA(0, 0.20, 0.34, 0.54, 0.68);
+            grad.addColorStopRGBA(1, 0.38, 0.52, 0.70, 0.58);
         } else if (this._kind === 'drizzle' || this._kind === 'rain') {
-            grad.addColorStopRGBA(0, 0.16, 0.24, 0.36, 0.82);
-            grad.addColorStopRGBA(1, 0.28, 0.37, 0.49, 0.72);
+            grad.addColorStopRGBA(0, 0.15, 0.23, 0.36, 0.70);
+            grad.addColorStopRGBA(1, 0.26, 0.36, 0.49, 0.60);
         } else if (this._kind === 'thunderstorm') {
-            grad.addColorStopRGBA(0, 0.09, 0.13, 0.24, 0.88);
-            grad.addColorStopRGBA(1, 0.19, 0.24, 0.37, 0.78);
+            grad.addColorStopRGBA(0, 0.08, 0.12, 0.24, 0.76);
+            grad.addColorStopRGBA(1, 0.18, 0.24, 0.38, 0.66);
         } else if (this._kind === 'fog') {
-            grad.addColorStopRGBA(0, 0.32, 0.40, 0.50, 0.78);
-            grad.addColorStopRGBA(1, 0.46, 0.54, 0.62, 0.68);
+            grad.addColorStopRGBA(0, 0.32, 0.40, 0.50, 0.68);
+            grad.addColorStopRGBA(1, 0.46, 0.54, 0.62, 0.58);
         } else if ((this._kind === 'clear' || this._kind === 'partly-cloudy') && this._isDay) {
-            grad.addColorStopRGBA(0, 0.11, 0.45, 0.86, 0.80);
-            grad.addColorStopRGBA(1, 0.32, 0.65, 0.95, 0.68);
+            grad.addColorStopRGBA(0, 0.10, 0.44, 0.86, 0.70);
+            grad.addColorStopRGBA(1, 0.30, 0.64, 0.95, 0.58);
         } else if ((this._kind === 'clear' || this._kind === 'partly-cloudy') && !this._isDay) {
-            grad.addColorStopRGBA(0, 0.05, 0.09, 0.22, 0.86);
-            grad.addColorStopRGBA(1, 0.13, 0.21, 0.42, 0.76);
+            grad.addColorStopRGBA(0, 0.05, 0.09, 0.22, 0.74);
+            grad.addColorStopRGBA(1, 0.13, 0.21, 0.42, 0.64);
         } else {
             // Cloudy
-            grad.addColorStopRGBA(0, 0.21, 0.33, 0.50, 0.80);
-            grad.addColorStopRGBA(1, 0.34, 0.46, 0.62, 0.70);
+            grad.addColorStopRGBA(0, 0.20, 0.32, 0.50, 0.68);
+            grad.addColorStopRGBA(1, 0.34, 0.46, 0.62, 0.58);
         }
         cr.setSource(grad);
         cr.rectangle(0, 0, w, h);

@@ -368,6 +368,14 @@ export default class MacKaliPreferences extends ExtensionPreferences {
             [_('Left'), 'left'],
             [_('Center'), 'center'],
         ]);
+        if (settings.settings_schema?.has_key('widgets-style')) {
+            addCombo(widgetsMain, settings, 'widgets-style', _('Widget style'),
+                _('Automatically fade into calm frosted monochrome when an app window is focused'), [
+                    [_('Automatic (macOS)'), 'auto'],
+                    [_('Always full color'), 'color'],
+                    [_('Always monochrome'), 'monochrome'],
+                ]);
+        }
         addCombo(widgetsMain, settings, 'widgets-monitor', _('Display on'), null, [
             [_('Primary monitor'), 'primary'],
             [_('All monitors'), 'all'],

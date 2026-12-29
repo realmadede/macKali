@@ -79,8 +79,20 @@ const ALL_SHOTS: Shot[] = [
   {
     src: './assets/mackali-settings.png',
     title: 'macKali Settings (GTK4)',
-    caption: 'Native Rust + GTK4/libadwaita Settings app with circular traffic lights, live toggles, updates, backups, and uninstall',
-    alt: 'macKali Settings GTK4 app window',
+    caption: 'Native Rust + GTK4/libadwaita Settings app with circular traffic lights, About dialog, updates, Doctor, backups, and uninstall',
+    alt: 'macKali Settings GTK4 app window showing About macKali v2.6.0',
+  },
+  {
+    src: './assets/vpn-island-glass.jpg',
+    title: 'Live VPN Island & Crystal Tray Glass',
+    caption: 'Dynamic Island live VPN status (proton0), crystal Tahoe Liquid Glass tray menus, and all 6 desktop widgets including Notes',
+    alt: 'macKali desktop showing live VPN IP in Dynamic Island, crystal Liquid Glass Proton VPN menu, and Tahoe widgets',
+  },
+  {
+    src: './assets/accent-colors.jpg',
+    title: 'Live Accent Colors',
+    caption: '9-color macOS accent switcher tinting sidebar selections, switches, buttons, and wallpaper frames live across MacTahoe GTK4 apps',
+    alt: 'macKali Settings Appearance showing live green accent color across switches and sidebar',
   },
   {
     src: './assets/battery-menu.png',

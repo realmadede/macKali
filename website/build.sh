@@ -45,6 +45,8 @@ REQUIRED_FILES=(
   "assets/control-center.png"
   "assets/app-folder.png"
   "assets/mackali-settings.png"
+  "assets/vpn-island-glass.jpg"
+  "assets/accent-colors.jpg"
   "assets/battery-menu.png"
 )
 

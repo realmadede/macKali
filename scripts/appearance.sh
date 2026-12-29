@@ -286,9 +286,12 @@ revert_libadwaita_css() {
   python3 -I - "$target_file" <<'PYEOF'
 import re, sys, os
 path = sys.argv[1]
-begin = "/* === BEGIN MACKALI LIBADWAITA === */"
-end = "/* === END MACKALI LIBADWAITA === */"
-content = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", open(path).read(), flags=re.DOTALL)
+content = open(path).read()
+for begin, end in [
+    ("/* === BEGIN MACKALI LIBADWAITA === */", "/* === END MACKALI LIBADWAITA === */"),
+    ("/* === BEGIN MACKALI ACCENT === */", "/* === END MACKALI ACCENT === */"),
+]:
+    content = re.sub(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", "", content, flags=re.DOTALL)
 if content.strip():
     open(path, "w").write(content.lstrip("\n"))
 else:

@@ -511,6 +511,102 @@ pub fn pending_notification(state: &UpdateState, current_ver: &str) -> Option<St
     Some(state.latest_version.clone())
 }
 
+// ---------------------------------------------------------------------------- Auto Sunrise/Sunset Appearance
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AutoAppearanceConfig {
+    pub enabled: bool,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub light_hour: f64,
+    pub dark_hour: f64,
+}
+
+impl Default for AutoAppearanceConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            lat: None,
+            lon: None,
+            light_hour: 7.0,
+            dark_hour: 19.0,
+        }
+    }
+}
+
+pub fn parse_auto_appearance(content: &str) -> AutoAppearanceConfig {
+    let mut cfg = AutoAppearanceConfig::default();
+    for line in content.lines() {
+        let Some((k, v)) = line.trim().split_once('=') else { continue };
+        let val = v.trim();
+        match k.trim() {
+            "enabled" => cfg.enabled = val == "true" || val == "1",
+            "lat" => cfg.lat = val.parse::<f64>().ok().filter(|n| n.is_finite() && (-90.0..=90.0).contains(n)),
+            "lon" => cfg.lon = val.parse::<f64>().ok().filter(|n| n.is_finite() && (-180.0..=180.0).contains(n)),
+            "light_hour" => {
+                if let Ok(h) = val.parse::<f64>() {
+                    if (0.0..24.0).contains(&h) {
+                        cfg.light_hour = h;
+                    }
+                }
+            }
+            "dark_hour" => {
+                if let Ok(h) = val.parse::<f64>() {
+                    if (0.0..24.0).contains(&h) {
+                        cfg.dark_hour = h;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    cfg
+}
+
+/// Pure-Rust NOAA solar sunrise/sunset estimator returning local hours `(sunrise, sunset)`.
+/// Falls back to `None` at extreme polar latitudes (midnight sun / polar night).
+pub fn solar_sunrise_sunset_hours(day_of_year: u32, lat_deg: f64, lon_deg: f64, tz_offset_hours: f64) -> Option<(f64, f64)> {
+    let doy = day_of_year.clamp(1, 366) as f64;
+    let gamma = 2.0 * std::f64::consts::PI / 365.0 * (doy - 1.0);
+    let eqtime = 229.18
+        * (0.000075
+            + 0.001868 * gamma.cos()
+            - 0.032077 * gamma.sin()
+            - 0.014615 * (2.0 * gamma).cos()
+            - 0.040849 * (2.0 * gamma).sin());
+    let decl = 0.006918
+        - 0.399912 * gamma.cos()
+        + 0.070257 * gamma.sin()
+        - 0.006758 * (2.0 * gamma).cos()
+        + 0.000907 * (2.0 * gamma).sin()
+        - 0.002697 * (3.0 * gamma).cos()
+        + 0.00148 * (3.0 * gamma).sin();
+
+    let lat = lat_deg.to_radians();
+    let zenith = 90.833_f64.to_radians();
+    let cos_ha = (zenith.cos() / (lat.cos() * decl.cos())) - lat.tan() * decl.tan();
+    if !(-1.0..=1.0).contains(&cos_ha) {
+        return None;
+    }
+    let ha_deg = cos_ha.acos().to_degrees();
+    let sunrise_min = 720.0 - 4.0 * (lon_deg + ha_deg) - eqtime + tz_offset_hours * 60.0;
+    let sunset_min = 720.0 - 4.0 * (lon_deg - ha_deg) - eqtime + tz_offset_hours * 60.0;
+    Some(((sunrise_min / 60.0).rem_euclid(24.0), (sunset_min / 60.0).rem_euclid(24.0)))
+}
+
+pub fn scheduled_variant(cfg: &AutoAppearanceConfig, day_of_year: u32, local_hour: f64, tz_offset_hours: f64) -> Variant {
+    let (sunrise, sunset) = match (cfg.lat, cfg.lon) {
+        (Some(lat), Some(lon)) => solar_sunrise_sunset_hours(day_of_year, lat, lon, tz_offset_hours)
+            .unwrap_or((cfg.light_hour, cfg.dark_hour)),
+        _ => (cfg.light_hour, cfg.dark_hour),
+    };
+    if local_hour >= sunrise && local_hour < sunset {
+        Variant::Light
+    } else {
+        Variant::Dark
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -624,6 +720,22 @@ mod tests {
         let disabled = parse_update_state("enabled=false\nlatest_version=v2.5.0\n");
         assert!(!should_check_now(&disabled, 999_999, 86_400));
         assert_eq!(pending_notification(&disabled, "2.3.0"), None);
+    }
+
+    #[test]
+    fn auto_appearance_solar_schedule() {
+        let cfg = parse_auto_appearance("enabled=true\nlat=-6.79\nlon=39.20\n");
+        assert!(cfg.enabled);
+        assert_eq!(cfg.lat, Some(-6.79));
+        let (sr, ss) = solar_sunrise_sunset_hours(172, -6.79, 39.20, 3.0).expect("valid sunrise/sunset");
+        assert!((5.5..=7.5).contains(&sr), "sunrise={sr}");
+        assert!((17.5..=19.5).contains(&ss), "sunset={ss}");
+        assert_eq!(scheduled_variant(&cfg, 172, 12.0, 3.0), Variant::Light);
+        assert_eq!(scheduled_variant(&cfg, 172, 22.0, 3.0), Variant::Dark);
+
+        let fallback = parse_auto_appearance("enabled=true\nlight_hour=7\ndark_hour=19\n");
+        assert_eq!(scheduled_variant(&fallback, 100, 8.5, 0.0), Variant::Light);
+        assert_eq!(scheduled_variant(&fallback, 100, 20.5, 0.0), Variant::Dark);
     }
 
     #[test]

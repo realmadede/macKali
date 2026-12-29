@@ -211,7 +211,7 @@
     </key>
     <key name="widgets-weather-effect" type="s">
       <default>'auto'</default>
-      <summary>Weather animation style: auto (live weather), snow, rain, drizzle, clear, or cloudy</summary>
+      <summary>Weather animation style: auto (live weather), snow, rain, drizzle, thunderstorm, clear, or cloudy</summary>
     </key>
     <key name="widgets-world-cities" type="as">
       <default><![CDATA[['Cupertino|America/Los_Angeles', 'Tokyo|Asia/Tokyo', 'Sydney|Australia/Sydney', 'Paris|Europe/Paris']]]></default>
@@ -257,6 +257,22 @@
     <key name="widgets-reset-seq" type="i">
       <default>0</default>
       <summary>Counter incremented to trigger an immediate desktop widgets layout reset</summary>
+    </key>
+    <key name="hot-corner-tl" type="s">
+      <default>'none'</default>
+      <summary>Top-left Hot Corner action: none, overview, quick-note, show-desktop, clipboard, lock, or settings</summary>
+    </key>
+    <key name="hot-corner-tr" type="s">
+      <default>'none'</default>
+      <summary>Top-right Hot Corner action: none, overview, quick-note, show-desktop, clipboard, lock, or settings</summary>
+    </key>
+    <key name="hot-corner-bl" type="s">
+      <default>'none'</default>
+      <summary>Bottom-left Hot Corner action: none, overview, quick-note, show-desktop, clipboard, lock, or settings</summary>
+    </key>
+    <key name="hot-corner-br" type="s">
+      <default>'none'</default>
+      <summary>Bottom-right Hot Corner action: none, overview, quick-note, show-desktop, clipboard, lock, or settings</summary>
     </key>
   </schema>
 </schemalist>

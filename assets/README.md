@@ -6,7 +6,7 @@ This directory stores visual assets, logos, app icons, and desktop screenshots f
 
 - `logo.svg` — Full-color macKali brand logo (used in README, website, and `macKali Settings`)
 - `notes.svg` — App icon for `macKali Notes`
-- `desktop-dark.png`, `notes-widget.jpg`, `dynamic-island.png`, `control-center.png`, `island-calendar.png`, `island-notes.png`, `mackali-settings.png`, `app-folder.png` — Documentation and release showcase screenshots
+- `desktop-dark.png`, `notes-app.jpg`, `notes-widget.jpg`, `dynamic-island.png`, `control-center.png`, `island-calendar.png`, `island-notes.png`, `mackali-settings.png`, `app-folder.png` — Documentation and release showcase screenshots
 
 ## Naming Convention
 

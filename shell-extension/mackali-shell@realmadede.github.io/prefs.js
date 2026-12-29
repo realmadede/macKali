@@ -542,6 +542,90 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         gravityGroup.add(angleRow);
 
         widgetsPage.add(gravityGroup);
+
+        const notesGroup = new Adw.PreferencesGroup({title: _('Notes Widget')});
+        const notesSizeVals = ['small', 'medium'];
+        const notesSizeRow = new Adw.ComboRow({
+            title: _('Notes widget size'),
+            model: Gtk.StringList.new([_('Small (1×1)'), _('Medium (2×1)')]),
+        });
+        const syncNotesSize = () => {
+            const idx = notesSizeVals.indexOf(settings.get_string('widgets-notes-size'));
+            if (idx >= 0 && notesSizeRow.selected !== idx)
+                notesSizeRow.selected = idx;
+        };
+        syncNotesSize();
+        notesSizeRow.connect('notify::selected', () => {
+            const v = notesSizeVals[notesSizeRow.selected];
+            if (v && settings.get_string('widgets-notes-size') !== v)
+                settings.set_string('widgets-notes-size', v);
+        });
+        const notesSizeSig = settings.connect('changed::widgets-notes-size', syncNotesSize);
+        notesSizeRow.connect('destroy', () => settings.disconnect(notesSizeSig));
+        notesGroup.add(notesSizeRow);
+
+        const notesModeVals = ['pinned', 'list'];
+        const notesModeRow = new Adw.ComboRow({
+            title: _('Notes display mode'),
+            model: Gtk.StringList.new([_('Pinned note / checklist'), _('Recent notes list')]),
+        });
+        const syncNotesMode = () => {
+            const idx = notesModeVals.indexOf(settings.get_string('widgets-notes-mode'));
+            if (idx >= 0 && notesModeRow.selected !== idx)
+                notesModeRow.selected = idx;
+        };
+        syncNotesMode();
+        notesModeRow.connect('notify::selected', () => {
+            const v = notesModeVals[notesModeRow.selected];
+            if (v && settings.get_string('widgets-notes-mode') !== v)
+                settings.set_string('widgets-notes-mode', v);
+        });
+        const notesModeSig = settings.connect('changed::widgets-notes-mode', syncNotesMode);
+        notesModeRow.connect('destroy', () => settings.disconnect(notesModeSig));
+        notesGroup.add(notesModeRow);
+        widgetsPage.add(notesGroup);
+
+        const hotGroup = new Adw.PreferencesGroup({
+            title: _('Hot Corners'),
+            description: _('Trigger quick actions by moving the pointer to a screen corner.'),
+        });
+        const hotVals = ['none', 'overview', 'quick-note', 'show-desktop', 'clipboard', 'lock', 'settings'];
+        const hotLabels = [
+            _('Off'),
+            _('Activities Overview'),
+            _('New Quick Note'),
+            _('Show Desktop'),
+            _('Clipboard History'),
+            _('Lock Screen'),
+            _('macKali Settings'),
+        ];
+        for (const [key, title] of [
+            ['hot-corner-tl', _('Top-left corner')],
+            ['hot-corner-tr', _('Top-right corner')],
+            ['hot-corner-bl', _('Bottom-left corner')],
+            ['hot-corner-br', _('Bottom-right corner')],
+        ]) {
+            const row = new Adw.ComboRow({
+                title,
+                model: Gtk.StringList.new(hotLabels),
+            });
+            const syncHot = () => {
+                const idx = hotVals.indexOf(settings.get_string(key));
+                if (idx >= 0 && row.selected !== idx)
+                    row.selected = idx;
+            };
+            syncHot();
+            row.connect('notify::selected', () => {
+                const v = hotVals[row.selected];
+                if (v && settings.get_string(key) !== v)
+                    settings.set_string(key, v);
+            });
+            const sig = settings.connect(`changed::${key}`, syncHot);
+            row.connect('destroy', () => settings.disconnect(sig));
+            hotGroup.add(row);
+        }
+        widgetsPage.add(hotGroup);
+
         window.add(widgetsPage);
     }
 }

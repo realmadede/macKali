@@ -15,6 +15,12 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {Activity} from './island.js';
+import {
+    createQuickNoteAsync,
+    listNotesAsync,
+    openNotesApp,
+    trashNoteAsync,
+} from '../notesStore.js';
 
 const decoder = new TextDecoder();
 
@@ -1364,54 +1370,61 @@ export class CalendarActivity extends Activity {
 }
 
 // ---------------------------------------------------------------------------
-// Notes: quick scratchpad / copyable snippets inside the notch (target IPs,
-// commands, flags, quick notes). Persisted in GSettings so it writes nothing
-// to disk and survives restarts cleanly.
+// Notes: unified with macKali Notes & Desktop Notes Widget (~/.local/share/macKali/notes/*.md).
+// Uses async Gio.File via notesStore.js; migrates any legacy GSettings island-notes-items once.
 // ---------------------------------------------------------------------------
 export class NotesTab extends Activity {
     constructor() {
         super('island-notes', 0);
         this._notes = [];
+        this._cancel = null;
+        this._migrated = false;
         this.tab = {id: 'notes', icon: 'document-edit-symbolic', title: 'Notes',
             build: () => this._view(), close: () => {}};
     }
 
-    _load() {
+    stop() {
+        if (this._cancel)
+            this._cancel.cancel();
+        this._cancel = null;
+    }
+
+    _migrateLegacyOnce(onDone) {
+        if (this._migrated) {
+            onDone();
+            return;
+        }
+        this._migrated = true;
+        let legacy = [];
         try {
             const raw = this.island?._settings?.get_string('island-notes-items') || '[]';
             const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
-        }
-    }
-
-    _save() {
-        try {
-            this.island?._settings?.set_string('island-notes-items', JSON.stringify(this._notes.slice(0, 20)));
-        } catch (e) {
-            console.warn(`macKali notes: could not save notes: ${e.message}`);
-        }
-    }
-
-    _add(text) {
-        const clean = text.trim();
-        if (!clean)
+            if (Array.isArray(parsed))
+                legacy = parsed.filter(x => x && typeof x.text === 'string' && x.text.trim());
+        } catch {}
+        if (legacy.length === 0) {
+            onDone();
             return;
-        this._notes.unshift({
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            text: clean,
-        });
-        this._save();
-    }
-
-    _remove(id) {
-        this._notes = this._notes.filter(n => n.id !== id);
-        this._save();
+        }
+        try {
+            this.island?._settings?.set_string('island-notes-items', '[]');
+        } catch {}
+        let left = legacy.length;
+        for (const item of legacy.reverse()) {
+            createQuickNoteAsync(item.text, this._cancel, () => {
+                left -= 1;
+                if (left <= 0)
+                    onDone();
+            });
+        }
     }
 
     _view() {
-        this._notes = this._load();
+        if (this._cancel)
+            this._cancel.cancel();
+        this._cancel = new Gio.Cancellable();
+        const cancel = this._cancel;
+
         const root = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             style_class: 'mackali-island-tab-body',
@@ -1419,25 +1432,31 @@ export class NotesTab extends Activity {
         let copiedId = null;
         let copyTimer = 0;
 
+        const reload = () => {
+            listNotesAsync(cancel, notes => {
+                if (cancel.is_cancelled() || !root.get_stage())
+                    return;
+                this._notes = notes;
+                rebuild();
+            });
+        };
+
         const rebuild = () => {
             this.island?.releaseKeyboard();
             root.destroy_all_children();
             const head = box([
-                label('Quick Notes', 'mackali-island-title'),
+                label('Notes', 'mackali-island-title'),
                 spacer(),
+                textButton('Open Notes', () => {
+                    this.island?.collapse?.();
+                    openNotesApp([]);
+                }),
             ], 'mackali-island-row');
-            if (this._notes.length > 0) {
-                head.add_child(textButton('Clear', () => {
-                    this._notes = [];
-                    this._save();
-                    rebuild();
-                }));
-            }
             root.add_child(head);
 
             const entry = new St.Entry({
                 style_class: 'mackali-cal-entry',
-                hint_text: 'Jot an IP, command, or note…',
+                hint_text: 'Jot a quick note, IP, or command…',
                 x_expand: true,
                 can_focus: true,
                 reactive: true,
@@ -1451,8 +1470,8 @@ export class NotesTab extends Activity {
                 this.island?.releaseKeyboard();
                 if (!val.trim())
                     return;
-                this._add(val);
-                rebuild();
+                entry.set_text('');
+                createQuickNoteAsync(val, cancel, () => reload());
             };
             entry.clutter_text.connect('activate', submit);
             const addBtn = new St.Button({
@@ -1468,23 +1487,26 @@ export class NotesTab extends Activity {
                 style_class: 'mackali-island-list',
             });
             if (this._notes.length === 0) {
-                list.add_child(emptyNote('Click any saved note to copy it to your clipboard.'));
+                list.add_child(emptyNote('Synced with macKali Notes & Desktop Widget. Click any note to copy.'));
             } else {
-                for (const note of this._notes.slice(0, 7)) {
-                    const isCopied = copiedId === note.id;
+                for (const note of this._notes.slice(0, 6)) {
+                    const isCopied = copiedId === note.fileName;
+                    const copyPayload = note.body.trim()
+                        ? (note.title.trim() ? `${note.title.trim()}\n${note.body.trim()}` : note.body.trim())
+                        : note.displayTitle;
                     const copyBtn = new St.Button({
                         style_class: 'mackali-notes-copy',
                         x_expand: true,
                         x_align: Clutter.ActorAlign.FILL,
                         can_focus: true,
                         child: box([
-                            label(note.text, 'mackali-island-text', true),
+                            label(note.displayTitle, 'mackali-island-text', true),
                             label(isCopied ? 'Copied' : 'Copy', isCopied ? 'mackali-notes-copied' : 'mackali-notes-hint'),
                         ], 'mackali-notes-inner'),
                     });
                     copyBtn.connect('clicked', () => {
-                        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, note.text);
-                        copiedId = note.id;
+                        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, copyPayload);
+                        copiedId = note.fileName;
                         if (copyTimer)
                             GLib.source_remove(copyTimer);
                         copyTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200, () => {
@@ -1496,28 +1518,38 @@ export class NotesTab extends Activity {
                         });
                         rebuild();
                     });
+                    const openBtn = new St.Button({
+                        style_class: 'mackali-cal-del',
+                        child: new St.Icon({icon_name: 'document-edit-symbolic', icon_size: 12}),
+                        can_focus: true,
+                    });
+                    openBtn.connect('clicked', () => {
+                        this.island?.collapse?.();
+                        openNotesApp(['--open', note.fileName]);
+                    });
                     const delBtn = new St.Button({
                         style_class: 'mackali-cal-del',
                         child: new St.Icon({icon_name: 'window-close-symbolic', icon_size: 12}),
                         can_focus: true,
                     });
                     delBtn.connect('clicked', () => {
-                        this._remove(note.id);
-                        rebuild();
+                        trashNoteAsync(note, cancel, () => reload());
                     });
-                    list.add_child(box([copyBtn, delBtn], 'mackali-island-list-row'));
+                    list.add_child(box([copyBtn, openBtn, delBtn], 'mackali-island-list-row'));
                 }
             }
             root.add_child(list);
         };
 
         root.connect('destroy', () => {
+            cancel.cancel();
             if (copyTimer)
                 GLib.source_remove(copyTimer);
             copyTimer = 0;
         });
 
         rebuild();
+        this._migrateLegacyOnce(() => reload());
         return root;
     }
 }

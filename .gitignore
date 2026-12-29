@@ -8,6 +8,7 @@
 SHA256SUMS
 release-notes.md
 shell-extension/*/locale/
+shell-extension/*/schemas/gschemas.compiled
 
 # Apple assets imported for personal use only (never commit)
 /local-assets/

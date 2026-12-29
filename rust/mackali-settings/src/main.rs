@@ -130,13 +130,26 @@ fn install_css() {
             .mackali-wall-preview {
                 border-radius: 8px;
             }
+            button.mackali-accent-btn,
+            button.mackali-accent-btn:hover,
+            button.mackali-accent-btn:active {
+                min-width: 24px;
+                min-height: 24px;
+                padding: 0;
+                margin: 0;
+                border: none;
+                border-radius: 999px;
+                background: transparent;
+                background-image: none;
+                box-shadow: none;
+            }
             ",
         );
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::style_context_add_provider_for_display(
                 &display,
                 &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+                gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
             );
         }
     });

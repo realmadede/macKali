@@ -106,32 +106,32 @@ Everything rootless downloads and installs automatically — then **macKali Sett
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <img src="assets/notes-app.jpg" alt="macKali Notes Native GTK4 App" /><br />
+      <b>macKali Notes App</b> · Native 3-pane Rust + GTK4 offline Markdown notes with circular traffic lights, folders &amp; checklists
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/notes-widget.jpg" alt="macOS Tahoe Notes Desktop Widget" /><br />
+      <b>Tahoe Notes Desktop Widget</b> · Crystal Liquid Glass widget synced live with <code>macKali Notes</code> &amp; Dynamic Island
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="assets/island-calendar.png" alt="Dynamic Island Calendar" /><br />
       <b>Calendar &amp; Reminders</b> · Monthly grid, GNOME Calendar events, and quick local reminders
     </td>
     <td width="50%" valign="top">
-      <img src="assets/desktop-dark.png" alt="Full Desktop with Live Widgets" /><br />
-      <b>Tahoe Liquid Glass Widgets</b> · Auto-packing glass grid, right-click menu, and glass top-bar popovers
+      <img src="assets/island-notes.png" alt="Dynamic Island Quick Notes" /><br />
+      <b>Dynamic Island Quick Notes</b> · Instant scratchpad synced directly with your local Markdown notes folder
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <img src="assets/notes-widget.jpg" alt="macOS Tahoe Notes Desktop Widget" /><br />
-      <b>Offline Notes App &amp; Tahoe Widget</b> · Local Markdown notes (<code>~/.local/share/macKali/notes/</code>) with crystal Liquid Glass widget &amp; live checklists
-    </td>
     <td width="50%" valign="top">
       <img src="assets/mackali-settings.png" alt="macKali Settings GTK4 App" /><br />
-      <b>macKali Settings</b> · Native Rust + GTK4/libadwaita control panel for every component, plus 1-click Low-RAM mode
+      <b>macKali Settings</b> · Native Rust + GTK4/libadwaita control panel with Accent Colors, Hot Corners, Low-RAM mode &amp; Doctor
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <img src="assets/app-folder.png" alt="App Overview and Frosted Folder" /><br />
       <b>App Overview &amp; Folders</b> · Frosted glass folders and Spotlight search on <code>Alt+Space</code>
-    </td>
-    <td width="50%" valign="top">
-      <img src="assets/island-notes.png" alt="Dynamic Island Quick Notes" /><br />
-      <b>Dynamic Island Quick Notes</b> · Instant scratchpad with one-click copy right from the notch
     </td>
   </tr>
 </table>
@@ -151,10 +151,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.2/macKali-v2.5.2.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.2/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.0/macKali-v2.6.0.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.0/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.5.2.tar.gz && cd macKali-v2.5.2
+tar -xzf macKali-v2.6.0.tar.gz && cd macKali-v2.6.0
 ./install.sh --interactive
 ```
 
@@ -181,7 +181,7 @@ Want just the **macKali GNOME Shell extension** (Menu Bar, Dynamic Island, and L
 > [!NOTE]
 > Submission on **GNOME Extensions (`extensions.gnome.org`) is currently under review.** While the review is in progress, you can download and install the extension bundle directly from GitHub Releases:
 >
-> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.5.2)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
+> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.6.0)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
 
 ```bash
 curl -sLO "https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip"

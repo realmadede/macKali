@@ -33,6 +33,10 @@ case "$1" in
   --reset-defaults|--purge|--restore-backup)
     exec "$SCRIPT_DIR/scripts/uninstall.sh" "$@"
     ;;
+  --doctor)
+    shift
+    exec "$SCRIPT_DIR/scripts/doctor.sh" "$@"
+    ;;
   --pause|--off)
     shift
     exec "$SCRIPT_DIR/scripts/toggle.sh" --off "$@"
@@ -61,6 +65,7 @@ case "$1" in
     echo "  $0 --with-liquid-glass   Install with Liquid Glass enabled"
     echo "  $0 --mode <dark|light>   Start in dark (default) or light mode"
     echo "  $0 --check               Check system and GNOME extension compatibility"
+  echo "  $0 --doctor [--fix]      Run macKali Doctor diagnostics (optional safe auto-fix)"
     echo "  $0 --check-update        Check official GitHub releases for newer version"
     echo "  $0 --update              Download, verify SHA-256, and update macKali"
     echo "  $0 --no-update-check     Skip online release update check"

@@ -234,12 +234,12 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/uninstall.sh"
     "$REPO_ROOT/scripts/update.sh"
     "$REPO_ROOT/scripts/toggle.sh"
+    "$REPO_ROOT/scripts/doctor.sh"
     "$REPO_ROOT/scripts/pack-extension.sh"
     "$REPO_ROOT/scripts/lib/common.sh"
     "$REPO_ROOT/scripts/package-release.sh"
     "$REPO_ROOT/scripts/providers/wallpaper-provider.sh"
     "$REPO_ROOT/scripts/providers/gtk-provider.sh"
-    "$REPO_ROOT/scripts/providers/icon-provider.sh"
     "$REPO_ROOT/scripts/providers/qt-provider.sh"
     "$REPO_ROOT/scripts/providers/apple-assets-provider.sh"
     "$REPO_ROOT/scripts/providers/mactahoe-provider.sh"
@@ -306,9 +306,9 @@ test_cli_help() {
   "$REPO_ROOT/scripts/backup.sh" --help >/dev/null
   "$REPO_ROOT/scripts/restore.sh" --help >/dev/null
   "$REPO_ROOT/scripts/uninstall.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/doctor.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/wallpaper-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/gtk-provider.sh" --help >/dev/null
-  "$REPO_ROOT/scripts/providers/icon-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/apple-assets-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/mactahoe-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/logo-provider.sh" --help >/dev/null
@@ -618,10 +618,8 @@ run_test "Wallpaper provider bundled assets and dry-run" test_wallpaper_provider
 # Test 9: Theme and Icon providers non-destructive checks
 test_providers_check() {
   "$REPO_ROOT/scripts/providers/gtk-provider.sh" --check >/dev/null
-  "$REPO_ROOT/scripts/providers/icon-provider.sh" --check >/dev/null
   "$REPO_ROOT/scripts/providers/qt-provider.sh" --check >/dev/null
   "$REPO_ROOT/scripts/providers/gtk-provider.sh" --install --dry-run >/dev/null
-  "$REPO_ROOT/scripts/providers/icon-provider.sh" --install --dry-run >/dev/null
   "$REPO_ROOT/scripts/providers/qt-provider.sh" --install --dry-run >/dev/null
 }
 run_test "GTK, Icon, and Qt providers non-destructive checks and dry-runs" test_providers_check
@@ -1133,7 +1131,7 @@ test_shell_extension_static() {
   local key
   while IFS= read -r key; do
     case "$key" in
-      show-banners|show-home|show-trash) continue ;;  # GNOME / DING own keys
+      show-banners|show-home|show-trash|show-desktop) continue ;;  # GNOME / DING own keys & hot-corner action enum
       cc-panel-button|cc-battery-indicator|cc-siri-panel-button|cc-spotlight-panel-button|cc-quick-toggle-panel-button|cc-menu|cc-menu-popup|cc-bubbles|cc-status-menu|cc-panel|cc-siri-menu-box) continue ;;  # panelGlass.js CSS skip-list classes
     esac
     grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
@@ -1439,7 +1437,8 @@ run_test "Partial component compatibility & preset resilience" test_partial_comp
 # Test 22: Safe Recovery Audit & User Configuration Preservation
 test_safe_recovery_audit() {
   # 1. Verify uninstall dry-run / help flags work
-  "$REPO_ROOT/scripts/uninstall.sh" --help >/dev/null || return 1
+  "$REPO_ROOT/scripts/uninstall.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/doctor.sh" --help >/dev/null || return 1
   # 2. Verify restore dry-run does not alter live settings
   local orig_wp orig_theme
   if command -v gsettings >/dev/null 2>&1 && gsettings list-schemas 2>/dev/null | grep -qx "org.gnome.desktop.background"; then
@@ -1703,7 +1702,6 @@ test_archive_contents() {
     "scripts/extensions-manager.sh"
     "scripts/lib/common.sh"
     "scripts/providers/gtk-provider.sh"
-    "scripts/providers/icon-provider.sh"
     "scripts/providers/qt-provider.sh"
     "scripts/providers/apple-assets-provider.sh"
     "scripts/providers/mactahoe-provider.sh"
@@ -1713,6 +1711,8 @@ test_archive_contents() {
     "scripts/providers/mackalid-provider.sh"
     "shell-extension/mackali-shell@realmadede.github.io/extension.js"
     "shell-extension/mackali-shell@realmadede.github.io/panelGlass.js"
+    "shell-extension/mackali-shell@realmadede.github.io/notesStore.js"
+    "shell-extension/mackali-shell@realmadede.github.io/hotcorners.js"
     "shell-extension/mackali-shell@realmadede.github.io/widgets/notes.js"
     "rust/mackali-notes/Cargo.toml"
     "assets/logo.svg"
@@ -1740,9 +1740,6 @@ test_archive_contents() {
     "config/dock/dash-to-dock.dconf"
     "config/gnome/traffic-lights-gtk4.css"
     "config/gnome/traffic-lights-gtk3.css"
-    "config/gnome/assets/titlebutton-close.svg"
-    "config/gnome/assets/titlebutton-minimize.svg"
-    "config/gnome/assets/titlebutton-maximize.svg"
     "docs/installation.md"
     "docs/architecture.md"
   )
@@ -2125,57 +2122,12 @@ test_traffic_lights_button_order() {
 }
 run_test "Traffic lights correct button order (close,minimize,maximize:) and left placement" test_traffic_lights_button_order
 
-# Test 52: Circular control asset integrity and SVG geometry (Requirement 6)
+# Test 52: Circular control CSS integrity (pure radial-gradient geometry)
 test_circular_assets_integrity() {
-  local asset_dir="$REPO_ROOT/config/gnome/assets"
-  [ -d "$asset_dir" ] || return 1
-
-  local required_svgs=(
-    "titlebutton-close.svg"
-    "titlebutton-close-hover.svg"
-    "titlebutton-close-active.svg"
-    "titlebutton-minimize.svg"
-    "titlebutton-minimize-hover.svg"
-    "titlebutton-minimize-active.svg"
-    "titlebutton-maximize.svg"
-    "titlebutton-maximize-hover.svg"
-    "titlebutton-maximize-active.svg"
-    "titlebutton-close-backdrop.svg"
-    "titlebutton-minimize-backdrop.svg"
-    "titlebutton-maximize-backdrop.svg"
-  )
-  for svg in "${required_svgs[@]}"; do
-    [ -s "$asset_dir/$svg" ] || return 1
-  done
-
-  # Validate circular geometry: SVGs must define a circle (cx, cy, r) or equal-aspect circular path
-  python3 - <<'PYEOF' || return 1
-import xml.etree.ElementTree as ET
-import glob, sys
-
-svg_files = glob.glob('config/gnome/assets/*.svg')
-if not svg_files:
-    sys.exit(1)
-
-for f in svg_files:
-    tree = ET.parse(f)
-    root = tree.getroot()
-    vb = root.attrib.get('viewBox', '').split()
-    if vb and len(vb) == 4:
-        w, h = float(vb[2]), float(vb[3])
-        if w != h:
-            sys.exit(f"{f}: Non-square viewBox {vb} violates circular design")
-    circles = root.findall('.//{http://www.w3.org/2000/svg}circle')
-    if circles:
-        for c in circles:
-            r = float(c.attrib.get('r', 0))
-            if r <= 0:
-                sys.exit(f"{f}: Invalid circle radius {r}")
-PYEOF
-
   # v2: stylesheets paint centred 14px circles (radius 7px gradient) on transparent buttons
   local css
   for css in "$REPO_ROOT/config/gnome/traffic-lights-gtk4.css" "$REPO_ROOT/config/gnome/traffic-lights-gtk3.css"; do
+    [ -s "$css" ] || return 1
     grep -q "radial-gradient(circle 10px at center" "$css" || return 1
     grep -q "background-color: transparent;" "$css" || return 1
     grep -q "border: none;" "$css" || return 1
@@ -2324,12 +2276,11 @@ test_release_archive_assets_inclusion() {
     fi
   fi
   [ -d "$payload" ] || return 1
-  [ -d "$payload/config/gnome/assets" ] || return 1
-  [ -s "$payload/config/gnome/assets/titlebutton-close.svg" ] || return 1
-  [ -s "$payload/config/gnome/assets/titlebutton-minimize.svg" ] || return 1
-  [ -s "$payload/config/gnome/assets/titlebutton-maximize.svg" ] || return 1
   [ -s "$payload/config/gnome/traffic-lights-gtk4.css" ] || return 1
   [ -s "$payload/config/gnome/traffic-lights-gtk3.css" ] || return 1
+  [ -s "$payload/config/firefox/mackali-traffic-lights.css" ] || return 1
+  # Verify README showcase PNGs are NOT bloated into the release tarball
+  ! compgen -G "$payload/assets/*.png" >/dev/null || return 1
 
   return 0
 }

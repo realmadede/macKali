@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.6.0] - 2026-12-29
+
+### Added
+- **Unified Notes across Dynamic Island, Desktop Widget, and `macKali Notes` (`notesStore.js`, `island/tabs.js`)**: Dynamic Island Quick Notes now reads and writes the exact same `~/.local/share/macKali/notes/*.md` folder as `macKali Notes` and the desktop Notes widget (with automatic one-time migration of legacy GSettings items).
+- **Automatic Sunrise → Sunset Light/Dark Scheduling (`rust/mackalid`, `macKali Settings → Appearance`)**: Pure-Rust NOAA solar scheduler in `mackalid` with a toggle under Appearance → Look.
+- **One-Click `macKali Doctor` (`scripts/doctor.sh`, `./install.sh --doctor`, `macKali Settings → General`)**: Non-destructive health check and `--fix` self-healer for GNOME's extension kill-switch, compiled schemas, GPU/RAM checks, `mackalid.service`, traffic-light layout, and Flatpak GTK4 CSS overrides.
+- **macOS Hot Corners & Native Accent Color Sync (`hotcorners.js`, `macKali Settings → Appearance`, `prefs.js`)**: Configurable 4-corner actions (Overview, New Quick Note, Show Desktop, Clipboard, Lock, Settings) and circular GNOME 47+ accent color swatches.
+- **Enhanced Wallpaper Picker & Notes Widget Controls (`macKali Settings`)**: Full-frame 4K wallpaper previews with a **Choose Image…** picker, Notes widget size (`1×1`/`2×1`) and mode (`Pinned`/`Recent list`) controls, and **Open Notes** launchers.
+
+### Removed
+- **Trimmed release tarball bloat & retired v1 dead weight**: Excluded README showcase PNGs from release tarballs (shrinking archives from ~28 MB to ~11 MB), removed unused `scripts/providers/icon-provider.sh` and legacy `config/gnome/assets/titlebutton-*.svg` files, and untracked compiled `schemas/gschemas.compiled`.
+
+---
+
 ## [2.5.2] - 2026-12-29
 
 ### Added

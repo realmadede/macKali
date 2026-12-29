@@ -180,9 +180,8 @@ cp -rp "$REPO_ROOT/themes/shell/"* "$STAGE_DIR/themes/shell/" 2>/dev/null || tru
 cp -rp "$REPO_ROOT/themes/qt/"* "$STAGE_DIR/themes/qt/" 2>/dev/null || true
 cp -rp "$REPO_ROOT/themes/sounds/"* "$STAGE_DIR/themes/sounds/" 2>/dev/null || true
 
-# Assets & Documentation
+# Assets & Documentation (keep lightweight SVG icons; skip README showcase screenshots from tarballs)
 mkdir -p "$STAGE_DIR/assets" "$STAGE_DIR/docs"
-compgen -G "$REPO_ROOT/assets/*.png" >/dev/null && cp -p "$REPO_ROOT/assets/"*.png "$STAGE_DIR/assets/"
 compgen -G "$REPO_ROOT/assets/*.svg" >/dev/null && cp -p "$REPO_ROOT/assets/"*.svg "$STAGE_DIR/assets/"
 [ -f "$REPO_ROOT/assets/README.md" ] && cp -p "$REPO_ROOT/assets/README.md" "$STAGE_DIR/assets/"
 cp -p "$REPO_ROOT/docs/"*.md "$STAGE_DIR/docs/"
@@ -285,10 +284,10 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/uninstall.sh"
     "scripts/update.sh"
     "scripts/toggle.sh"
+    "scripts/doctor.sh"
     "scripts/extensions-manager.sh"
     "scripts/lib/common.sh"
     "scripts/providers/gtk-provider.sh"
-    "scripts/providers/icon-provider.sh"
     "scripts/providers/mactahoe-provider.sh"
     "scripts/providers/mackalid-provider.sh"
     "scripts/providers/gdm-provider.sh"
@@ -320,6 +319,8 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "config/blur/liquid-glass.dconf"
     "shell-extension/mackali-shell@realmadede.github.io/extension.js"
     "shell-extension/mackali-shell@realmadede.github.io/panelGlass.js"
+    "shell-extension/mackali-shell@realmadede.github.io/notesStore.js"
+    "shell-extension/mackali-shell@realmadede.github.io/hotcorners.js"
     "shell-extension/mackali-shell@realmadede.github.io/widgets/notes.js"
     "rust/mackali-notes/Cargo.toml"
     "assets/logo.svg"
@@ -369,6 +370,7 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/uninstall.sh"
     "scripts/update.sh"
     "scripts/toggle.sh"
+    "scripts/doctor.sh"
     "scripts/extensions-manager.sh"
     "scripts/providers/gdm-provider.sh"
     "scripts/providers/cmd-shortcuts-provider.sh"

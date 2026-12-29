@@ -92,6 +92,7 @@ except OSError:
     sys.exit(0)
 patterns = [
     r"/\* === BEGIN MACKALI LIBADWAITA === \*/.*?/\* === END MACKALI LIBADWAITA === \*/\n?",
+    r"/\* === BEGIN MACKALI ACCENT === \*/.*?/\* === END MACKALI ACCENT === \*/\n?",
     r"/\* === BEGIN MACKALI TRAFFIC LIGHTS === \*/.*?/\* === END MACKALI TRAFFIC LIGHTS === \*/\n?",
     r"/\* === BEGIN MACKALI TERMINAL === \*/.*?/\* === END MACKALI TERMINAL === \*/\n?",
 ]

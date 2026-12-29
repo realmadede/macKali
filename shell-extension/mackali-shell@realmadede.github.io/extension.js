@@ -22,6 +22,7 @@ import {
 } from './island/extras.js';
 import {DesktopWidgets} from './widgets/manager.js';
 import {PanelMenuGlass} from './panelGlass.js';
+import {HotCorners} from './hotcorners.js';
 
 export default class MacKaliShell extends Extension {
     enable() {
@@ -158,6 +159,16 @@ export default class MacKaliShell extends Extension {
         } catch (e) {
             console.error(`macKali Shell: panel menu glass failed: ${e.message}`);
         }
+        try {
+            this._hotCorners = new HotCorners(s, () => {
+                if (this._island)
+                    this._island.openTab?.('clipboard');
+                else if (this._clipboardMenu)
+                    this._clipboardMenu.menu?.toggle?.();
+            });
+        } catch (e) {
+            console.error(`macKali Shell: hot corners failed: ${e.message}`);
+        }
     }
 
     _setActivitiesVisible(visible) {
@@ -167,6 +178,8 @@ export default class MacKaliShell extends Extension {
     }
 
     _teardown() {
+        this._hotCorners?.destroy();
+        this._hotCorners = null;
         this._panelGlass?.destroy();
         this._panelGlass = null;
         this._widgets?.destroy();

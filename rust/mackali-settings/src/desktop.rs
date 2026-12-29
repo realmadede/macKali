@@ -404,6 +404,175 @@ pub fn set_wallpaper(background: &gio::Settings, pair: &WallpaperPair) {
     }
 }
 
+pub fn set_custom_wallpaper(background: &gio::Settings, path: &Path) {
+    let uri = glib::filename_to_uri(path, None)
+        .map(|s| s.to_string())
+        .unwrap_or_else(|_| format!("file://{}", path.display()));
+    let pair = WallpaperPair {
+        name: "Custom".to_string(),
+        light: uri.clone(),
+        dark: uri,
+        light_path: path.to_path_buf(),
+        dark_path: path.to_path_buf(),
+    };
+    set_wallpaper(background, &pair);
+}
+
+fn auto_appearance_conf_path() -> PathBuf {
+    glib::user_config_dir().join("macKali").join("auto-appearance.conf")
+}
+
+pub fn auto_appearance_enabled() -> bool {
+    let Ok(text) = std::fs::read_to_string(auto_appearance_conf_path()) else {
+        return false;
+    };
+    text.lines().any(|l| {
+        let t = l.trim();
+        t == "enabled=true" || t == "enabled=1"
+    })
+}
+
+pub fn set_auto_appearance_enabled(on: bool) {
+    let path = auto_appearance_conf_path();
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut kept: Vec<String> = existing
+        .lines()
+        .filter(|l| !l.trim().starts_with("enabled="))
+        .map(|l| l.to_string())
+        .collect();
+    if kept.is_empty() {
+        kept.push("light_hour=7".to_string());
+        kept.push("dark_hour=19".to_string());
+    }
+    let mut out = format!("enabled={}\n", if on { "true" } else { "false" });
+    for line in kept {
+        if !line.trim().is_empty() {
+            out.push_str(&line);
+            out.push('\n');
+        }
+    }
+    write_atomic(&path, &out);
+}
+
+const ACCENT_BEGIN: &str = "/* === BEGIN MACKALI ACCENT === */";
+const ACCENT_END: &str = "/* === END MACKALI ACCENT === */";
+
+pub fn accent_hex(name: &str) -> &'static str {
+    match name {
+        "teal" => "#2190a4",
+        "green" => "#34c759",
+        "yellow" => "#ffcc00",
+        "orange" => "#ff9500",
+        "red" => "#ff3b30",
+        "pink" => "#ff2d55",
+        "purple" => "#af52de",
+        "slate" => "#8e8e93",
+        _ => "#0088ff",
+    }
+}
+
+pub fn accent_rgb(name: &str) -> (f64, f64, f64) {
+    match name {
+        "teal" => (0.129, 0.565, 0.643),
+        "green" => (0.204, 0.780, 0.349),
+        "yellow" => (1.000, 0.800, 0.000),
+        "orange" => (1.000, 0.584, 0.000),
+        "red" => (1.000, 0.231, 0.188),
+        "pink" => (1.000, 0.176, 0.333),
+        "purple" => (0.686, 0.322, 0.871),
+        "slate" => (0.557, 0.557, 0.576),
+        _ => (0.000, 0.533, 1.000),
+    }
+}
+
+pub fn accent_css_rules(name: &str) -> String {
+    let hex = accent_hex(name);
+    let fg = if name == "yellow" { "#1d1d1f" } else { "#ffffff" };
+    format!(
+        "@define-color accent_bg_color {hex};\n\
+         @define-color accent_color {hex};\n\
+         @define-color accent_fg_color {fg};\n\
+         @define-color theme_selected_bg_color {hex};\n\
+         @define-color theme_selected_fg_color {fg};\n\
+         .accent {{ color: {hex}; }}\n\
+         switch:checked,\n\
+         switch:checked:hover,\n\
+         switch:checked:active {{\n\
+           background-color: {hex};\n\
+         }}\n\
+         .navigation-sidebar > row:selected,\n\
+         .navigation-sidebar > row:selected:hover,\n\
+         .navigation-sidebar > row:selected:active,\n\
+         popover > contents listview > row:selected,\n\
+         popover > contents list > row:selected,\n\
+         gridview > child:selected,\n\
+         flowbox > flowboxchild:selected,\n\
+         .view:selected,\n\
+         .view:selected:focus {{\n\
+           background-color: {hex};\n\
+           color: {fg};\n\
+         }}\n\
+         button.suggested-action,\n\
+         button.suggested-action:hover,\n\
+         button.suggested-action:active,\n\
+         button.suggested-action:checked {{\n\
+           background-color: {hex};\n\
+           color: {fg};\n\
+         }}\n\
+         button.suggested-action.flat {{ color: {hex}; }}\n\
+         check:checked,\n\
+         check:indeterminate,\n\
+         radio:checked,\n\
+         radio:indeterminate {{\n\
+           background-color: {hex};\n\
+           color: {fg};\n\
+         }}\n\
+         scale > trough > highlight,\n\
+         scale > trough > highlight:hover,\n\
+         scale > trough > highlight:active,\n\
+         progressbar > trough > progress {{\n\
+           background-color: {hex};\n\
+         }}\n\
+         entry:focus-within,\n\
+         spinbutton > text:focus-within {{\n\
+           box-shadow: inset 0 0 0 2px alpha({hex}, 0.72);\n\
+         }}\n\
+         spinbutton > text > selection,\n\
+         entry > text > selection,\n\
+         label > selection,\n\
+         textview > text selection {{\n\
+           background-color: alpha({hex}, 0.28);\n\
+         }}\n"
+    )
+}
+
+fn strip_marked_block(content: &str, begin: &str, end: &str) -> String {
+    if let Some(start) = content.find(begin) {
+        if let Some(rel_end) = content[start..].find(end) {
+            let after = start + rel_end + end.len();
+            let after = content[after..].strip_prefix('\n').map_or(after, |_| after + 1);
+            return format!("{}{}", &content[..start], &content[after..]);
+        }
+    }
+    content.to_string()
+}
+
+pub fn apply_accent_color_css(name: &str) {
+    let gtk4 = glib::user_config_dir().join("gtk-4.0").join("gtk.css");
+    let existing = std::fs::read_to_string(&gtk4).unwrap_or_default();
+    let stripped = strip_marked_block(&existing, ACCENT_BEGIN, ACCENT_END);
+    let mut out = stripped.trim_end().to_string();
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    out.push_str(ACCENT_BEGIN);
+    out.push('\n');
+    out.push_str(&accent_css_rules(name));
+    out.push_str(ACCENT_END);
+    out.push('\n');
+    write_atomic(&gtk4, &out);
+}
+
 // ---------------------------------------------------------------------------- Fonts & Sounds
 
 fn installed_font_families() -> &'static [String] {

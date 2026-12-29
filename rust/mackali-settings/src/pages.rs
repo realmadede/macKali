@@ -269,9 +269,13 @@ fn extra_keywords(title: &str, page: &str) -> &'static [&'static str] {
     match title {
         "macKali" if page == "General" => &["pause", "resume", "turn off", "disable", "toggle", "stock gnome"],
         "Style" => &["dark", "light", "theme", "mode", "color scheme"],
+        "Auto Light/Dark" => &["sunrise", "sunset", "schedule", "automatic", "day", "night"],
+        "Accent color" => &["tint", "highlight", "blue", "purple", "pink", "green", "orange", "red"],
+        "Low-RAM mode" => &["lag", "slow", "8gb", "memory", "performance", "gpu", "llvmpipe"],
         "Theme family" => &["mactahoe", "whitesur", "gtk"],
         "GTK4 apps" => &["libadwaita", "flatpak", "apps"],
         "Liquid Glass" => &["blur", "glass", "refraction", "frosted"],
+        "Top-left corner" | "Top-right corner" | "Bottom-left corner" | "Bottom-right corner" => &["hot corners", "quick note", "show desktop", "overview", "lock"],
         "Window buttons" => &["traffic lights", "close", "minimize", "maximize", "left", "right"],
         "Logo icon" => &["distro", "fedora", "ubuntu", "kali", "apple", "gnome", "brand"],
         "Desktop name" => &["files", "finder", "top bar", "menu bar", "mackali"],
@@ -280,12 +284,14 @@ fn extra_keywords(title: &str, page: &str) -> &'static [&'static str] {
         "Dynamic Island" => &["notch", "pill", "status", "island"],
         "Clipboard history" => &["copy", "paste", "super shift v"],
         "System monitor" => &["cpu", "ram", "memory", "disk", "storage", "temp"],
-        "Desktop widgets" => &["clock", "calendar", "weather", "sun", "world clocks"],
+        "Desktop widgets" => &["clock", "calendar", "weather", "sun", "world clocks", "notes"],
+        "Notes widget size" | "Notes display mode" | "macKali Notes" => &["notes", "markdown", "checklist", "widget"],
         "Dock" => &["glidedock", "panel", "taskbar", "launcher"],
         "Magnify on hover" => &["zoom", "scale", "bounce"],
         "Intellihide" => &["autohide", "auto hide", "hide dock"],
         "Super as ⌘" => &["cmd", "command", "keyd", "shortcuts", "ctrl"],
         "Login screen" => &["gdm", "wallpaper", "lock"],
+        "macKali Doctor" => &["health", "diagnose", "repair", "fix", "troubleshoot", "doctor"],
         "Backup desktop settings" => &["snapshot", "save"],
         "Restore latest backup" => &["rollback", "undo", "recover"],
         "Uninstall macKali" => &["remove", "delete", "reset"],
@@ -330,6 +336,115 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
             });
         }
         look.add(&style);
+
+        // Automatic Sunrise -> Sunset Light/Dark scheduling
+        let auto_theme = adw::SwitchRow::builder()
+            .title("Auto Light/Dark")
+            .active(desktop::auto_appearance_enabled())
+            .build();
+        auto_theme.connect_active_notify(|row| {
+            desktop::set_auto_appearance_enabled(row.is_active());
+        });
+        look.add(&auto_theme);
+
+        // Native GNOME 47+ Accent Color swatches (Cairo-drawn circles + live MacTahoe GTK4 tint)
+        if iface.settings_schema().is_some_and(|sc| sc.has_key("accent-color")) {
+            const ACCENTS: [(&str, &str); 9] = [
+                ("blue", "Blue"),
+                ("teal", "Teal"),
+                ("green", "Green"),
+                ("yellow", "Yellow"),
+                ("orange", "Orange"),
+                ("red", "Red"),
+                ("pink", "Pink"),
+                ("purple", "Purple"),
+                ("slate", "Slate"),
+            ];
+            let live_accent_css = gtk::CssProvider::new();
+            let cur_accent = iface.string("accent-color").to_string();
+            live_accent_css.load_from_data(&desktop::accent_css_rules(&cur_accent));
+            if let Some(display) = gtk::gdk::Display::default() {
+                gtk::style_context_add_provider_for_display(
+                    &display,
+                    &live_accent_css,
+                    gtk::STYLE_PROVIDER_PRIORITY_USER + 2,
+                );
+            }
+
+            let accent_row = adw::ActionRow::builder().title("Accent color").build();
+            let dots = gtk::Box::builder()
+                .orientation(gtk::Orientation::Horizontal)
+                .spacing(6)
+                .valign(gtk::Align::Center)
+                .build();
+            let selected_accent = std::rc::Rc::new(std::cell::RefCell::new(cur_accent));
+            let draw_areas: std::rc::Rc<std::cell::RefCell<Vec<gtk::DrawingArea>>> =
+                std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+
+            for (key, label) in ACCENTS {
+                let da = gtk::DrawingArea::builder()
+                    .content_width(22)
+                    .content_height(22)
+                    .build();
+                let sel_c = selected_accent.clone();
+                da.set_draw_func(move |_, cr, w, h| {
+                    let cx = f64::from(w) / 2.0;
+                    let cy = f64::from(h) / 2.0;
+                    let r = (f64::from(w.min(h)) / 2.0) - 2.0;
+                    let (rr, gg, bb) = desktop::accent_rgb(key);
+                    cr.arc(cx, cy, r, 0.0, std::f64::consts::TAU);
+                    cr.set_source_rgb(rr, gg, bb);
+                    let _ = cr.fill_preserve();
+                    cr.set_source_rgba(1.0, 1.0, 1.0, 0.28);
+                    cr.set_line_width(1.0);
+                    let _ = cr.stroke();
+                    if sel_c.borrow().as_str() == key {
+                        cr.arc(cx, cy, 3.2, 0.0, std::f64::consts::TAU);
+                        if key == "yellow" {
+                            cr.set_source_rgb(0.12, 0.12, 0.13);
+                        } else {
+                            cr.set_source_rgb(1.0, 1.0, 1.0);
+                        }
+                        let _ = cr.fill();
+                    }
+                });
+                let b = gtk::Button::builder()
+                    .child(&da)
+                    .tooltip_text(label)
+                    .css_classes(["flat", "mackali-accent-btn"])
+                    .build();
+                let iface_c = iface.clone();
+                let sel_c2 = selected_accent.clone();
+                let das_c = draw_areas.clone();
+                let css_c = live_accent_css.clone();
+                b.connect_clicked(move |_| {
+                    let _ = iface_c.set_string("accent-color", key);
+                    desktop::apply_accent_color_css(key);
+                    css_c.load_from_data(&desktop::accent_css_rules(key));
+                    *sel_c2.borrow_mut() = key.to_string();
+                    for area in das_c.borrow().iter() {
+                        area.queue_draw();
+                    }
+                });
+                draw_areas.borrow_mut().push(da);
+                dots.append(&b);
+            }
+            {
+                let sel_c = selected_accent.clone();
+                let das_c = draw_areas.clone();
+                let css_c = live_accent_css.clone();
+                iface.connect_changed(Some("accent-color"), move |s, _| {
+                    let cur = s.string("accent-color").to_string();
+                    css_c.load_from_data(&desktop::accent_css_rules(&cur));
+                    *sel_c.borrow_mut() = cur;
+                    for area in das_c.borrow().iter() {
+                        area.queue_draw();
+                    }
+                });
+            }
+            accent_row.add_suffix(&dots);
+            look.add(&accent_row);
+        }
 
         let families = desktop::installed_theme_families();
         if !families.is_empty() {
@@ -417,8 +532,7 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         bms_off && rwc_off && anim_off
     };
     let low_ram = adw::SwitchRow::builder()
-        .title("Low-RAM / Performance mode")
-        .subtitle("Disables GPU blur, window corner shaders, desktop widgets, and animations while keeping macOS theme, menu bar, and dock")
+        .title("Low-RAM mode")
         .active(is_low_ram_now())
         .build();
     {
@@ -515,6 +629,37 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         let pairs = std::rc::Rc::new(desktop::wallpaper_pairs());
         if !pairs.is_empty() {
             let wp_group = group("Wallpaper");
+            let choose_wp_btn = gtk::Button::builder()
+                .label("Choose Image…")
+                .valign(gtk::Align::Center)
+                .build();
+            {
+                let bg_c = background.clone();
+                choose_wp_btn.connect_clicked(move |btn| {
+                    let filter = gtk::FileFilter::new();
+                    filter.set_name(Some("Images"));
+                    filter.add_mime_type("image/png");
+                    filter.add_mime_type("image/jpeg");
+                    filter.add_mime_type("image/webp");
+                    let filters = gio::ListStore::new::<gtk::FileFilter>();
+                    filters.append(&filter);
+                    let dialog = gtk::FileDialog::builder()
+                        .title("Choose Wallpaper")
+                        .filters(&filters)
+                        .build();
+                    let parent = btn.root().and_then(|r| r.downcast::<gtk::Window>().ok());
+                    let bg_d = bg_c.clone();
+                    dialog.open(parent.as_ref(), gio::Cancellable::NONE, move |res| {
+                        if let Ok(file) = res {
+                            if let Some(path) = file.path() {
+                                desktop::set_custom_wallpaper(&bg_d, &path);
+                            }
+                        }
+                    });
+                });
+            }
+            wp_group.set_header_suffix(Some(&choose_wp_btn));
+
             let strip = gtk::Box::builder()
                 .orientation(gtk::Orientation::Horizontal)
                 .spacing(12)
@@ -536,18 +681,26 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                     .height_request(102)
                     .build();
 
-                let light_pic = gtk::Picture::for_filename(&pair.light_path);
-                light_pic.set_content_fit(gtk::ContentFit::Cover);
-                light_pic.set_hexpand(true);
-                light_pic.set_vexpand(true);
+                if pair.light_path == pair.dark_path {
+                    let pic = gtk::Picture::for_filename(&pair.light_path);
+                    pic.set_content_fit(gtk::ContentFit::Cover);
+                    pic.set_hexpand(true);
+                    pic.set_vexpand(true);
+                    preview.append(&pic);
+                } else {
+                    let light_pic = gtk::Picture::for_filename(&pair.light_path);
+                    light_pic.set_content_fit(gtk::ContentFit::Cover);
+                    light_pic.set_hexpand(true);
+                    light_pic.set_vexpand(true);
 
-                let dark_pic = gtk::Picture::for_filename(&pair.dark_path);
-                dark_pic.set_content_fit(gtk::ContentFit::Cover);
-                dark_pic.set_hexpand(true);
-                dark_pic.set_vexpand(true);
+                    let dark_pic = gtk::Picture::for_filename(&pair.dark_path);
+                    dark_pic.set_content_fit(gtk::ContentFit::Cover);
+                    dark_pic.set_hexpand(true);
+                    dark_pic.set_vexpand(true);
 
-                preview.append(&light_pic);
-                preview.append(&dark_pic);
+                    preview.append(&light_pic);
+                    preview.append(&dark_pic);
+                }
 
                 let caption = gtk::Label::builder()
                     .label(&pair.name)
@@ -611,6 +764,31 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                 .build();
             wp_group.add(&scroller);
             groups.push(wp_group);
+        }
+    }
+
+    // macOS-style Hot Corners (stored in mackali-shell GSettings)
+    if let Some(mk) = ext::settings(ext::SHELL_UUID, "org.gnome.shell.extensions.mackali-shell") {
+        if mk.settings_schema().is_some_and(|sc| sc.has_key("hot-corner-tl")) {
+            let hc = group("Hot Corners");
+            const HC_OPTS: [(&str, &str); 7] = [
+                ("none", "Off"),
+                ("overview", "Activities Overview"),
+                ("quick-note", "New Quick Note"),
+                ("show-desktop", "Show Desktop"),
+                ("clipboard", "Clipboard History"),
+                ("lock", "Lock Screen"),
+                ("settings", "macKali Settings"),
+            ];
+            for (key, title) in [
+                ("hot-corner-tl", "Top-left corner"),
+                ("hot-corner-tr", "Top-right corner"),
+                ("hot-corner-bl", "Bottom-left corner"),
+                ("hot-corner-br", "Bottom-right corner"),
+            ] {
+                hc.add(&combo_str(&mk, key, title, &HC_OPTS));
+            }
+            groups.push(hc);
         }
     }
 
@@ -1276,7 +1454,47 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     s.bind("widgets-enabled", &effect_row, "sensitive").get_only().build();
     weather.add(&effect_row);
 
-    page("Widgets", "view-grid-symbolic", &[main, physics, items, weather])
+    // Offline Notes widget controls & launcher
+    let notes_grp = group("Notes Widget");
+    if s.settings_schema().is_some_and(|sc| sc.has_key("widgets-notes-size")) {
+        let size_row = combo_str(
+            s,
+            "widgets-notes-size",
+            "Notes widget size",
+            &[("small", "Small (1×1)"), ("medium", "Medium (2×1)")],
+        );
+        s.bind("widgets-enabled", &size_row, "sensitive").get_only().build();
+        notes_grp.add(&size_row);
+    }
+    if s.settings_schema().is_some_and(|sc| sc.has_key("widgets-notes-mode")) {
+        let mode_row = combo_str(
+            s,
+            "widgets-notes-mode",
+            "Notes display mode",
+            &[("pinned", "Pinned note"), ("list", "Recent notes list")],
+        );
+        s.bind("widgets-enabled", &mode_row, "sensitive").get_only().build();
+        notes_grp.add(&mode_row);
+    }
+    let notes_bin = glib_home_bin("mackali-notes");
+    let open_notes_row = adw::ActionRow::builder()
+        .title("macKali Notes")
+        .build();
+    let open_notes_btn = gtk::Button::builder()
+        .label("Open")
+        .valign(gtk::Align::Center)
+        .sensitive(notes_bin.is_file())
+        .build();
+    {
+        let bin_c = notes_bin.clone();
+        open_notes_btn.connect_clicked(move |_| {
+            let _ = std::process::Command::new(&bin_c).spawn();
+        });
+    }
+    open_notes_row.add_suffix(&open_notes_btn);
+    notes_grp.add(&open_notes_row);
+
+    page("Widgets", "view-grid-symbolic", &[main, physics, items, notes_grp, weather])
 }
 
 // ---------------------------------------------------------------------------- Dock
@@ -1868,6 +2086,21 @@ fn general(paused_banner: &adw::Banner) -> Page {
     };
     status_group.add(&info_row("Quick Look", quick_look));
 
+    let notes_bin_gen = glib_home_bin("mackali-notes");
+    let notes_status = adw::ActionRow::builder()
+        .title("macKali Notes")
+        .subtitle(if notes_bin_gen.is_file() { "Installed" } else { "Not installed" })
+        .build();
+    if notes_bin_gen.is_file() {
+        let btn = gtk::Button::builder().label("Open").valign(gtk::Align::Center).build();
+        let bin_c = notes_bin_gen.clone();
+        btn.connect_clicked(move |_| {
+            let _ = std::process::Command::new(&bin_c).spawn();
+        });
+        notes_status.add_suffix(&btn);
+    }
+    status_group.add(&notes_status);
+
     let credits = adw::ActionRow::builder().title("About macKali").activatable(true).build();
     credits.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     credits.connect_activated(|row| {
@@ -2106,6 +2339,41 @@ fn general(paused_banner: &adw::Banner) -> Page {
     self_upd_row.add_suffix(&whats_new_btn);
     self_upd_row.add_suffix(&self_upd_btn);
     maint.add(&self_upd_row);
+
+    let doctor_row = adw::ActionRow::builder()
+        .title("macKali Doctor")
+        .build();
+    let diag_btn = gtk::Button::builder().label("Diagnose").valign(gtk::Align::Center).build();
+    let fix_btn = gtk::Button::builder()
+        .label("Auto-Fix")
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    if let Some(doc_script) = desktop::find_script("scripts/doctor.sh") {
+        let s1 = doc_script.clone();
+        diag_btn.connect_clicked(move |btn| {
+            btn.set_sensitive(false);
+            let btn = btn.clone();
+            desktop::run_script_async(s1.clone(), vec![], vec![], move |res| {
+                btn.set_sensitive(true);
+                show_result(&btn, "macKali Doctor", "Diagnostic check complete.", &res.text);
+            });
+        });
+        fix_btn.connect_clicked(move |btn| {
+            btn.set_sensitive(false);
+            let btn = btn.clone();
+            desktop::run_script_async(doc_script.clone(), vec!["--fix".to_string()], vec![], move |res| {
+                btn.set_sensitive(true);
+                show_result(&btn, "macKali Doctor — Auto-Fix", "Automatic repair finished.", &res.text);
+            });
+        });
+    } else {
+        diag_btn.set_sensitive(false);
+        fix_btn.set_sensitive(false);
+    }
+    doctor_row.add_suffix(&diag_btn);
+    doctor_row.add_suffix(&fix_btn);
+    maint.add(&doctor_row);
 
     let backup_row = adw::ActionRow::builder().title("Backup desktop settings").build();
     let backup_btn = gtk::Button::builder().label("Backup").valign(gtk::Align::Center).build();

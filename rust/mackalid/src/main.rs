@@ -624,6 +624,46 @@ fn main() {
         glib::ControlFlow::Continue
     });
 
+    // Optional Auto Light/Dark (Sunrise → Sunset) appearance scheduler
+    let last_auto_variant: Rc<RefCell<Option<mackalid::Variant>>> = Rc::new(RefCell::new(None));
+    let auto_check = {
+        let iface = helper.interface.clone();
+        let last_v = last_auto_variant.clone();
+        move || {
+            let cfg_path = glib::user_config_dir().join("macKali").join("auto-appearance.conf");
+            let Ok(text) = std::fs::read_to_string(&cfg_path) else {
+                *last_v.borrow_mut() = None;
+                return;
+            };
+            let cfg = mackalid::parse_auto_appearance(&text);
+            if !cfg.enabled {
+                *last_v.borrow_mut() = None;
+                return;
+            }
+            let Ok(now) = glib::DateTime::now_local() else { return };
+            let doy = now.day_of_year().max(1) as u32;
+            let local_hour = now.hour() as f64 + (now.minute() as f64) / 60.0;
+            let tz_hours = (now.utc_offset().as_seconds() as f64) / 3600.0;
+            let want = mackalid::scheduled_variant(&cfg, doy, local_hour, tz_hours);
+            let mut prev = last_v.borrow_mut();
+            if *prev != Some(want) {
+                *prev = Some(want);
+                let target = match want {
+                    mackalid::Variant::Light => "prefer-light",
+                    mackalid::Variant::Dark => "prefer-dark",
+                };
+                if iface.string("color-scheme") != target {
+                    let _ = iface.set_string("color-scheme", target);
+                }
+            }
+        }
+    };
+    auto_check();
+    glib::timeout_add_seconds_local(60, move || {
+        auto_check();
+        glib::ControlFlow::Continue
+    });
+
     let ml = main_loop.clone();
     glib::unix_signal_add_local(libc_sigterm(), move || {
         ml.quit();

@@ -35,6 +35,12 @@ const ALL_SHOTS: Shot[] = [
     alt: 'macKali desktop on Kali Linux GNOME with live widgets and GlideDock',
   },
   {
+    src: './assets/notes-widget.jpg',
+    title: 'Tahoe Liquid Glass Notes Widget',
+    caption: 'Offline zero-telemetry Markdown Notes app paired with a macOS Tahoe Liquid Glass desktop widget, live checkboxes, and smart auto-packing grid',
+    alt: 'macKali desktop showing macOS Tahoe Liquid Glass Notes widget with Dynamic Island and GlideDock',
+  },
+  {
     src: './assets/dynamic-island.png',
     title: 'Dynamic Island · Now Playing',
     caption: 'Seamless top-bar notch Dynamic Island with live media artwork, playback controls, and glassy tab bar',
@@ -88,10 +94,10 @@ const FEATURES = [
     tags: ['VPN & Listeners', 'System Stats', 'Super+Shift+V'],
   },
   {
-    kicker: 'Desktop & Theme',
-    title: 'Liquid Glass Widgets & Sync',
-    body: 'Curved-bevel widgets (Clocks, Weather, Sunset, Calendar) that dodge desktop icons, paired with live Light/Dark and login-screen wallpaper sync.',
-    tags: ['Liquid Glass', 'MacTahoe', 'mackalid'],
+    kicker: 'Desktop & Notes',
+    title: 'Tahoe Glass Widgets & Notes',
+    body: 'Curved-bevel Liquid Glass widgets (Notes, Clocks, Weather, Sunset, Calendar) with smart auto-packing, offline Markdown Notes app, and crystal glass top-bar & tray menus.',
+    tags: ['Offline Notes', 'Liquid Glass', 'Auto-Pack'],
   },
   {
     kicker: 'Window Chrome',
@@ -108,8 +114,8 @@ const FEATURES = [
   {
     kicker: 'GTK4 App',
     title: 'Searchable macKali Settings',
-    body: 'Native Rust + libadwaita control panel with typo-tolerant Ctrl+F search, native Dock & Control Center tabs, updates, backups, and Pause/Resume.',
-    tags: ['Ctrl+F Search', 'Pause / Resume', 'Backups'],
+    body: 'Native Rust + libadwaita control panel with typo-tolerant Ctrl+F search, 1-click Low-RAM mode, native Dock & Control Center tabs, updates, backups, and Pause/Resume.',
+    tags: ['Ctrl+F Search', 'Low-RAM Mode', 'Pause / Resume'],
   },
   {
     kicker: 'Safety',
@@ -161,10 +167,10 @@ const EXTENSION_ZIP_URL =
 const EXTENSION_CMD = `curl -sLO ${EXTENSION_ZIP_URL}
 gnome-extensions install --force mackali-shell@realmadede.github.io.shell-extension.zip
 gnome-extensions enable mackali-shell@realmadede.github.io`;
-const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.5.1/macKali-v2.5.1.tar.gz
-curl -sLO https://github.com/realmadede/macKali/releases/download/v2.5.1/SHA256SUMS
+const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.5.2/macKali-v2.5.2.tar.gz
+curl -sLO https://github.com/realmadede/macKali/releases/download/v2.5.2/SHA256SUMS
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.5.1.tar.gz && cd macKali-v2.5.1
+tar -xzf macKali-v2.5.2.tar.gz && cd macKali-v2.5.2
 ./install.sh --interactive`;
 
 const OPEN_EXTERNAL = (url: string) =>
@@ -306,7 +312,7 @@ export function App() {
     { label: 'FAQ', onSelect: () => { setActiveNav('faq'); location.hash = '#faq'; } },
     'separator',
     { label: 'Safety & Rollback', onSelect: () => setSafetySheetOpen(true) },
-    { label: 'v2.5.1 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.5.1') },
+    { label: 'v2.5.2 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.5.2') },
     { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
     { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
   ];
@@ -353,7 +359,7 @@ export function App() {
               <a key="brand" href="#top" className="brand-link">
                 <Glass variant="regular" interactive className="brand-pill">
                   <img src="./favicon.svg" alt="" width={22} height={22} />
-                  <ToolbarTitle title="macKali" subtitle="v2.5.1 · Linux GNOME" />
+                  <ToolbarTitle title="macKali" subtitle="v2.5.2 · Linux GNOME" />
                 </Glass>
               </a>,
               'spacer',
@@ -422,9 +428,9 @@ export function App() {
                 <Button
                   size="md"
                   variant="glass"
-                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.5.1')}
+                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.5.2')}
                 >
-                  Download v2.5.1
+                  Download v2.5.2
                 </Button>
                 <Button
                   size="md"
@@ -451,8 +457,8 @@ export function App() {
                   },
                   'separator',
                   {
-                    label: 'Open v2.5.1 on GitHub',
-                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.5.1'),
+                    label: 'Open v2.5.2 on GitHub',
+                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.5.2'),
                   },
                 ]}
               >
@@ -650,7 +656,7 @@ export function App() {
                     <strong>GNOME Extensions (extensions.gnome.org) review is currently in progress.</strong>{' '}
                     Want just the Menu Bar, Dynamic Island, and Liquid Glass Widgets right now?{' '}
                     <a href={EXTENSION_ZIP_URL} target="_blank" rel="noopener noreferrer">
-                      Direct download <code>mackali-shell@realmadede.github.io.shell-extension.zip</code> (v2.5.1)
+                      Direct download <code>mackali-shell@realmadede.github.io.shell-extension.zip</code> (v2.5.2)
                     </a>
                     , then log out and back in once on Wayland.
                   </p>
@@ -666,7 +672,7 @@ export function App() {
                   <p className="note">
                     No need to uninstall v1.0.0 first. v2 backs up your current desktop, migrates Dash to
                     Dock → GlideDock while preserving pinned dock apps, and keeps WhiteSur switchable in
-                    Settings. Tarball users can download v2.5.1 or run <code>./install.sh --update</code>.
+                    Settings. Tarball users can download v2.5.2 or run <code>./install.sh --update</code>.
                   </p>
                 </div>
               )}

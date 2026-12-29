@@ -37,6 +37,7 @@ REQUIRED_FILES=(
   "assets/macOS-macKali-Light.png"
   "assets/macOS-macKali-Dark.png"
   "assets/desktop-dark.png"
+  "assets/notes-widget.jpg"
   "assets/dynamic-island.png"
   "assets/island-calendar.png"
   "assets/island-notes.png"

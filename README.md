@@ -127,11 +127,21 @@ Everything rootless downloads and installs automatically — then **macKali Sett
   <tr>
     <td width="50%" valign="top">
       <img src="assets/mackali-settings.png" alt="macKali Settings GTK4 App" /><br />
-      <b>macKali Settings</b> · Native Rust + GTK4/libadwaita control panel with Accent Colors, Hot Corners, Low-RAM mode &amp; Doctor
+      <b>macKali Settings</b> · Native Rust + GTK4/libadwaita control panel with Auto Light/Dark, Hot Corners, Low-RAM mode &amp; Doctor
     </td>
     <td width="50%" valign="top">
       <img src="assets/app-folder.png" alt="App Overview and Frosted Folder" /><br />
       <b>App Overview &amp; Folders</b> · Frosted glass folders and Spotlight search on <code>Alt+Space</code>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/vpn-island-glass.jpg" alt="Dynamic Island VPN and Crystal Liquid Glass Tray Menu" /><br />
+      <b>Live VPN Island &amp; Crystal Tray Glass</b> · Real-time VPN IP in the notch (<code>proton0</code>), all 6 Tahoe widgets &amp; crystal Liquid Glass tray menus
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/accent-colors.jpg" alt="macKali Live Accent Colors" /><br />
+      <b>Live Accent Colors</b> · Instant 9-color macOS accent switcher tinting sidebar, switches, buttons &amp; sliders across MacTahoe GTK4 apps
     </td>
   </tr>
 </table>

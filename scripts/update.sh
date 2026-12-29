@@ -15,6 +15,7 @@ DRY_RUN=false
 AUTO_YES=false
 APPLY_INSTALL=true
 FORCE=false
+FULL_REINSTALL=false
 
 usage() {
   cat <<EOF
@@ -24,8 +25,9 @@ Checks GitHub Releases for a newer macKali version, verifies integrity, and upda
 
 Options:
   --dry-run      Preview what would be updated without changing anything
-  -y, --yes      Run non-interactively (applies default v2 profile after update)
-  --no-apply     Fetch/verify the update without re-running the installer
+  -y, --yes      Run non-interactively (preserves your existing desktop settings)
+  --full         Re-run the full installer instead of fast in-place upgrade
+  --no-apply     Fetch/verify the update without applying changes
   --force        Proceed even if already on the latest version
   -h, --help     Show this help message
 EOF
@@ -35,6 +37,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=true; shift ;;
     -y|--yes) AUTO_YES=true; shift ;;
+    --full) FULL_REINSTALL=true; shift ;;
     --no-apply) APPLY_INSTALL=false; shift ;;
     --force) FORCE=true; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -82,8 +85,72 @@ fi
 log_info "Installed version: v${LOCAL_VER}"
 log_info "Latest release:    v${LATEST_VER}"
 
-if [ "$FORCE" != true ] && ! is_version_newer "$LOCAL_VER" "$LATEST_VER"; then
+# Detect a partially applied update (e.g. git already pulled vX.Y.Z, or Settings is running
+# an older binary / extension than LATEST_VER) so we never exit early without applying.
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+INSTALLED_EXT_META="$DATA_HOME/gnome-shell/extensions/mackali-shell@realmadede.github.io/metadata.json"
+INSTALLED_EXT_VER=""
+if [ -f "$INSTALLED_EXT_META" ] && has_cmd jq; then
+  INSTALLED_EXT_VER="$(jq -r '."version-name" // empty' "$INSTALLED_EXT_META" 2>/dev/null || true)"
+fi
+RUNNING_APP_VER="${MACKALI_RUNNING_VERSION:-}"
+
+NEEDS_SOURCE_UPDATE=false
+NEEDS_APPLY_ONLY=false
+if is_version_newer "$LOCAL_VER" "$LATEST_VER"; then
+  NEEDS_SOURCE_UPDATE=true
+elif [ -n "$INSTALLED_EXT_VER" ] && is_version_newer "$INSTALLED_EXT_VER" "$LATEST_VER"; then
+  NEEDS_APPLY_ONLY=true
+  log_info "Installed GNOME extension is at v${INSTALLED_EXT_VER}; applying v${LATEST_VER}..."
+elif [ -n "$RUNNING_APP_VER" ] && is_version_newer "$RUNNING_APP_VER" "$LATEST_VER"; then
+  NEEDS_APPLY_ONLY=true
+  log_info "Installed macKali Settings is at v${RUNNING_APP_VER}; applying v${LATEST_VER}..."
+fi
+
+# Fast, non-destructive in-place upgrade for existing macKali installations:
+# updates Rust tools (mackalid, macKali Settings, Notes), runtime scripts, and the bundled
+# macKali Shell extension without overwriting the user's Light/Dark mode, wallpaper, accent
+# color, Dock, Blur, Control Center, or Animation settings.
+apply_update_from() {
+  local src_root="$1"
+  local ext_dir="$DATA_HOME/gnome-shell/extensions/mackali-shell@realmadede.github.io"
+  local theme_dir="$DATA_HOME/themes/MacTahoe-Dark"
+
+  if [ "$FULL_REINSTALL" != true ] && { [ "$AUTO_YES" = true ] || [ ! -t 0 ]; } && [ -d "$ext_dir" ] && [ -d "$theme_dir" ]; then
+    log_step "Applying in-place upgrade from $src_root (preserving your desktop settings)..."
+    if [ -x "$src_root/scripts/providers/mackalid-provider.sh" ]; then
+      "$src_root/scripts/providers/mackalid-provider.sh" --install
+    fi
+    if [ -x "$src_root/scripts/extensions-manager.sh" ]; then
+      "$src_root/scripts/extensions-manager.sh" --install "mackali-shell@realmadede.github.io"
+    fi
+    if [ -x "$src_root/scripts/providers/logo-provider.sh" ] && [ ! -f "$DATA_HOME/icons/hicolor/scalable/apps/mackali-menu.svg" ]; then
+      "$src_root/scripts/providers/logo-provider.sh" --install || true
+    fi
+    log_success "macKali upgraded to v$(get_mackali_version "$src_root") cleanly (desktop settings preserved)."
+    exit 0
+  fi
+
+  if [ "$AUTO_YES" = true ] || [ ! -t 0 ]; then
+    exec "$src_root/scripts/install.sh" --no-update-check
+  else
+    exec "$src_root/install.sh" --interactive --no-update-check
+  fi
+}
+
+if [ "$FORCE" != true ] && [ "$NEEDS_SOURCE_UPDATE" = false ] && [ "$NEEDS_APPLY_ONLY" = false ]; then
   log_success "macKali v${LOCAL_VER} is already up to date."
+  exit 0
+fi
+
+if [ "$FORCE" != true ] && [ "$NEEDS_SOURCE_UPDATE" = false ] && [ "$NEEDS_APPLY_ONLY" = true ]; then
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[dry-run] Source is already at v${LOCAL_VER}; would apply in-place upgrade to installed tools and extension"
+    exit 0
+  fi
+  if [ "$APPLY_INSTALL" = true ]; then
+    apply_update_from "$REPO_ROOT"
+  fi
   exit 0
 fi
 
@@ -107,7 +174,7 @@ if [ "$MODE" = "git" ]; then
     exit 0
   fi
   log_step "Updating Git checkout to v${LATEST_VER}..."
-  git -C "$REPO_ROOT" fetch --tags origin
+  git -C "$REPO_ROOT" fetch --tags --force origin
   if git -C "$REPO_ROOT" rev-parse --verify "refs/tags/v${LATEST_VER}" >/dev/null 2>&1; then
     if git -C "$REPO_ROOT" merge-base --is-ancestor HEAD "refs/tags/v${LATEST_VER}" 2>/dev/null; then
       git -C "$REPO_ROOT" merge --ff-only "refs/tags/v${LATEST_VER}"
@@ -120,11 +187,7 @@ if [ "$MODE" = "git" ]; then
   log_success "Repository updated to $(get_mackali_version "$REPO_ROOT")."
 
   if [ "$APPLY_INSTALL" = true ]; then
-    if [ "$AUTO_YES" = true ] || [ ! -t 0 ]; then
-      exec "$REPO_ROOT/scripts/install.sh" --no-update-check
-    else
-      exec "$REPO_ROOT/install.sh" --interactive --no-update-check
-    fi
+    apply_update_from "$REPO_ROOT"
   fi
   exit 0
 fi
@@ -183,9 +246,5 @@ rm -rf "$STAGE_DIR"
 log_success "Verified and extracted macKali v${LATEST_VER} to $TARGET_DIR"
 
 if [ "$APPLY_INSTALL" = true ]; then
-  if [ "$AUTO_YES" = true ] || [ ! -t 0 ]; then
-    exec "$TARGET_DIR/scripts/install.sh" --no-update-check
-  else
-    exec "$TARGET_DIR/install.sh" --interactive --no-update-check
-  fi
+  apply_update_from "$TARGET_DIR"
 fi

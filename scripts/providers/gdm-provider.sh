@@ -127,6 +127,10 @@ resolve_wallpaper() {
       fi
     fi
   fi
+  if [ -f "$DATA_HOME/backgrounds/macKali/macOS-macKali-Dark.png" ]; then
+    echo "$DATA_HOME/backgrounds/macKali/macOS-macKali-Dark.png"
+    return 0
+  fi
   echo "$DEFAULT_WALLPAPER"
 }
 
@@ -147,7 +151,16 @@ stock_resource() {
 require_tools() {
   local t
   for t in gresource glib-compile-resources; do
-    has_cmd "$t" || { log_error "'$t' is missing (package libglib2.0-bin / libglib2.0-dev-bin)."; return 1; }
+    if ! has_cmd "$t"; then
+      if has_cmd dnf; then
+        log_error "'$t' is missing. Install it with: sudo dnf install -y glib2-devel"
+      elif has_cmd pacman; then
+        log_error "'$t' is missing. Install it with: sudo pacman -S --noconfirm glib2"
+      else
+        log_error "'$t' is missing. Install it with: sudo apt install -y libglib2.0-bin libglib2.0-dev-bin"
+      fi
+      return 1
+    fi
   done
 }
 

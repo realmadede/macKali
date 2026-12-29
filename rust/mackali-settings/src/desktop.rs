@@ -1043,6 +1043,41 @@ pub fn terminal_profile_mode() -> TerminalProfileMode {
     TerminalProfileMode::Off
 }
 
+pub fn gnome_terminal_available() -> bool {
+    glib::find_program_in_path("gnome-terminal").is_some()
+}
+
+pub fn find_notes_bin() -> Option<PathBuf> {
+    let local = glib::home_dir().join(".local/bin/mackali-notes");
+    if local.is_file() {
+        return Some(local);
+    }
+    glib::find_program_in_path("mackali-notes")
+}
+
+/// Relaunch the newly installed mackali-settings binary after this single-instance process exits.
+pub fn relaunch_settings_general() -> Result<(), String> {
+    let local = glib::home_dir().join(".local/bin/mackali-settings");
+    let prog = if local.is_file() {
+        local
+    } else {
+        std::env::current_exe().map_err(|e| format!("Could not locate mackali-settings: {e}"))?
+    };
+    Command::new("sh")
+        .args([
+            "-c",
+            "sleep 0.4 && exec \"$1\" --page general",
+            "_",
+            &prog.to_string_lossy(),
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Could not launch {}: {e}", prog.display()))?;
+    Ok(())
+}
+
 /// Locate the macKali checkout/release directory from ~/.config/macKali/install-root,
 /// falling back to the self-contained runtime copy in ~/.local/share/macKali/runtime
 /// so macKali Settings keeps working even if the user deletes ~/Downloads/macKali.
@@ -1280,10 +1315,34 @@ pub fn set_auto_update_notify_enabled(enabled: bool) {
     write_atomic(&update_check_conf_path(), &content);
 }
 
-/// Returns `Some("vX.Y.Z")` when `mackalid` recorded a GitHub release newer than this binary.
+/// Highest installed macKali version across this binary, install-root/VERSION, and runtime/VERSION.
+/// Prevents stale update prompts right after an in-place update before Settings is restarted.
+pub fn installed_version() -> String {
+    let mut best = env!("CARGO_PKG_VERSION").to_string();
+    let mut best_sv = parse_semver(&best);
+    let mut candidates = Vec::new();
+    if let Some(root) = install_root() {
+        candidates.push(root.join("VERSION"));
+    }
+    candidates.push(glib::user_data_dir().join("macKali/runtime/VERSION"));
+    for ver_path in candidates {
+        if let Ok(raw) = std::fs::read_to_string(ver_path) {
+            let clean = raw.trim();
+            if let Some(sv) = parse_semver(clean) {
+                if best_sv.is_none_or(|b| sv > b) {
+                    best = clean.trim_start_matches('v').to_string();
+                    best_sv = Some(sv);
+                }
+            }
+        }
+    }
+    best
+}
+
+/// Returns `Some("vX.Y.Z")` when `mackalid` recorded a GitHub release newer than the installed version.
 pub fn pending_update_version() -> Option<String> {
     let (_, _, latest, _, _) = read_update_conf();
-    let cur = parse_semver(env!("CARGO_PKG_VERSION"))?;
+    let cur = parse_semver(&installed_version())?;
     let lat = parse_semver(&latest)?;
     (lat > cur).then_some(latest)
 }

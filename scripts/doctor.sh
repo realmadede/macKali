@@ -59,7 +59,7 @@ if has_cmd gsettings; then
   fi
 fi
 
-# 2. macKali Shell extension + compiled GSettings schema
+# 2. macKali Shell extension + compiled GSettings schema + core extension activation
 if [ -d "$EXT_DIR" ]; then
   if [ ! -f "$EXT_DIR/schemas/gschemas.compiled" ]; then
     warn "macKali Shell extension schema is not compiled."
@@ -71,6 +71,32 @@ if [ -d "$EXT_DIR" ]; then
   fi
 else
   warn "macKali Shell extension not found in $EXT_DIR."
+fi
+
+if has_cmd gsettings; then
+  enabled_raw="$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null || echo '[]')"
+  for core_uuid in \
+    "mackali-shell@realmadede.github.io" \
+    "glidedock@bquangthien25.github.io" \
+    "macos-control-center@keyunge.dev" \
+    "blur-my-shell@aunetx"; do
+    if [ ! -d "$DATA_HOME/gnome-shell/extensions/$core_uuid" ] && [ ! -d "/usr/share/gnome-shell/extensions/$core_uuid" ]; then
+      continue
+    fi
+    if [[ "$enabled_raw" != *"'$core_uuid'"* ]]; then
+      warn "Core extension '$core_uuid' is installed but disabled."
+      if [ "$FIX_MODE" = true ] && has_cmd gnome-extensions; then
+        gnome-extensions enable "$core_uuid" 2>/dev/null && fixd "Re-enabled $core_uuid." || true
+      else
+        echo "         Fix: gnome-extensions enable $core_uuid  (or run Auto-Fix)"
+      fi
+    elif has_cmd gnome-extensions; then
+      ext_state="$(gnome-extensions info "$core_uuid" 2>/dev/null | awk -F': ' '/State:/ {print $2; exit}' || true)"
+      if [ "$ext_state" = "ERROR" ]; then
+        warn "Extension '$core_uuid' is enabled but in ERROR state — log out and log back in to reload GNOME Shell."
+      fi
+    fi
+  done
 fi
 
 # 3. GPU Hardware Acceleration & RAM check

@@ -107,9 +107,11 @@ if [ -x "$REPO_ROOT/scripts/providers/qt-provider.sh" ]; then
   fi
 fi
 
-# 2.44 Stop and remove mackalid first, so it cannot switch themes while they are reverted
-if [ -x "$REPO_ROOT/scripts/providers/mackalid-provider.sh" ]; then
-  "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --uninstall || true
+# 2.44 Stop mackalid first so it cannot switch themes while they are reverted.
+# Wait until the end of uninstall to remove mackalid/Settings/$RUNTIME_DIR so that
+# running uninstall.sh from ~/.local/share/macKali/runtime does not delete $REPO_ROOT mid-run.
+if [ "${MACKALI_NO_SYSTEMD:-0}" != "1" ] && has_cmd systemctl; then
+  systemctl --user stop mackalid.service 2>/dev/null || true
 fi
 
 # 2.45 Remove Apple fonts, sounds and wallpapers installed by the Apple assets provider
@@ -348,6 +350,12 @@ fi
 
 # Clear any paused-toggle state so a future install starts active
 rm -rf "$HOME/.config/macKali/paused" "$HOME/.config/macKali/paused-state"
+
+# 3.5 Remove mackalid, macKali Settings, macKali Notes, and ~/.local/share/macKali/runtime LAST
+# so every provider and restore script under $REPO_ROOT stays intact until now.
+if [ -x "$REPO_ROOT/scripts/providers/mackalid-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --uninstall || true
+fi
 
 # 4. Purge backup cache if requested
 if [ "$PURGE_ALL" = true ]; then

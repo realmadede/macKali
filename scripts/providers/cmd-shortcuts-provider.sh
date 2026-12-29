@@ -124,7 +124,7 @@ EOF
 do_check() {
   if ! keyd_installed; then
     if has_cmd dnf; then
-      log_info "macKali ⌘ shortcuts: not ready (install keyd first: sudo dnf install -y keyd)"
+      log_info "macKali ⌘ shortcuts: not ready (on Fedora: sudo dnf copr enable -y alternateved/keyd && sudo dnf install -y keyd)"
     elif has_cmd pacman; then
       log_info "macKali ⌘ shortcuts: not ready (install keyd first: sudo pacman -S --noconfirm keyd)"
     else
@@ -176,7 +176,11 @@ do_install() {
           DEBIAN_FRONTEND=noninteractive apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq keyd
         elif command -v dnf >/dev/null 2>&1; then
-          dnf install -y -q keyd
+          if ! dnf install -y -q keyd 2>/dev/null; then
+            echo "keyd is not in Fedora default repositories. Enable COPR first:" >&2
+            echo "  sudo dnf copr enable -y alternateved/keyd && sudo dnf install -y keyd" >&2
+            exit 1
+          fi
         elif command -v pacman >/dev/null 2>&1; then
           pacman -Sy --noconfirm keyd
         fi

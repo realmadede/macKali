@@ -233,8 +233,8 @@ do_check() {
 
 do_install() {
   if ! terminal_available; then
-    log_warn "GNOME Terminal / dconf not found; skipping terminal profile."
-    return 0
+    log_error "GNOME Terminal is not installed on this system (e.g. Fedora uses Ptyxis instead of gnome-terminal)."
+    return 1
   fi
   if [ "$DRY_RUN" = true ]; then
     log_info "[DRY-RUN] Would install macKali GNOME Terminal profile (mode=$MODE)"

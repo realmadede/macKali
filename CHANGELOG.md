@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.6.2] - 2026-12-30
+
+### Fixed
+- **Self-updater (`scripts/update.sh`) Git tag sync & fast non-destructive upgrades**:
+  - Fixed `git fetch --tags origin` failing with `(would clobber existing tag)` on moved historical tags (`v1.0.0`, `v1.0.0-rc.1`) by using `git fetch --tags --force origin`.
+  - Added fast, non-destructive in-place upgrades for existing installations (refreshing Rust tools, runtime scripts, and `mackali-shell` while preserving Light/Dark mode, wallpaper, accent color, Dock, Blur, Control Center, and Animation settings; `--full` still runs a full reinstall).
+  - Detected partially applied updates (`MACKALI_RUNNING_VERSION` / installed extension version behind latest) so `Update` never exits early with a false "already up to date".
+- **`macKali Settings` buttons & UX (`rust/mackali-settings`)**:
+  - Added live busy labels (`Checking…`, `Updating…`, `Diagnosing…`, `Fixing…`, `Backing up…`, `Restoring…`, `Uninstalling…`) and mutually exclusive button locking while actions run.
+  - Auto-expanded `Details` on all errors and on `Diagnose` / `Auto-Fix` reports, fixed stale version tracking after updates, distinguished **Already Up to Date** from **Update Complete**, and added a 1-click **Restart Settings** action after upgrading.
+  - Guarded `pkexec` detection on `Uninstall`, added `PATH` fallback and error reporting for **Open Notes**, and disabled **Terminal profile** cleanly when `gnome-terminal` is absent (e.g. Fedora/Ptyxis).
+- **Runtime `Uninstall` self-deletion bug (`scripts/uninstall.sh`)**:
+  - Stopped `mackalid.service` first and deferred removing `mackalid` / `macKali Settings` / `~/.local/share/macKali/runtime` until the end of uninstall so running from the runtime directory no longer deletes remaining provider/restore scripts mid-run.
+- **`macKali Doctor` core extension & `ERROR` state checks (`scripts/doctor.sh`)**:
+  - Added live checks for core extensions (`mackali-shell`, `glidedock`, `macos-control-center`, `blur-my-shell`) being disabled or stuck in `State: ERROR`, with automatic re-enable under `--fix`.
+- **Fedora provider polish (`gdm-provider.sh`, `cmd-shortcuts-provider.sh`, `terminal-provider.sh`)**:
+  - Added distro-accurate `dnf` / `pacman` / `apt` instructions (`glib2-devel`, Fedora COPR `alternateved/keyd`), GDM fallback wallpaper lookup in `$XDG_DATA_HOME/backgrounds/macKali/`, and non-zero exit when `gnome-terminal` is missing.
+
+---
+
 ## [2.6.1] - 2026-12-29
 
 ### Fixed

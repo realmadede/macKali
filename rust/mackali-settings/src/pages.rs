@@ -72,7 +72,13 @@ fn info_row(title: &str, subtitle: &str) -> adw::ActionRow {
         .build()
 }
 
-fn show_result(anchor: &impl IsA<gtk::Widget>, heading: &str, summary: &str, details: &str) {
+fn show_result_impl(
+    anchor: &impl IsA<gtk::Widget>,
+    heading: &str,
+    summary: &str,
+    details: &str,
+    expand_details: bool,
+) {
     if anchor.root().is_none() {
         return;
     }
@@ -92,15 +98,15 @@ fn show_result(anchor: &impl IsA<gtk::Widget>, heading: &str, summary: &str, det
         view.buffer().set_text(trimmed);
         let scroll = gtk::ScrolledWindow::builder()
             .child(&view)
-            .min_content_height(140)
-            .max_content_height(260)
-            .min_content_width(360)
+            .min_content_height(if expand_details { 180 } else { 140 })
+            .max_content_height(320)
+            .min_content_width(400)
             .has_frame(true)
             .build();
         let expander = gtk::Expander::builder()
             .label("Details")
             .child(&scroll)
-            .expanded(false)
+            .expanded(expand_details)
             .build();
         dialog.set_extra_child(Some(&expander));
     }
@@ -108,6 +114,14 @@ fn show_result(anchor: &impl IsA<gtk::Widget>, heading: &str, summary: &str, det
     dialog.set_default_response(Some("ok"));
     dialog.set_close_response("ok");
     dialog.present(Some(anchor));
+}
+
+fn show_result(anchor: &impl IsA<gtk::Widget>, heading: &str, summary: &str, details: &str) {
+    show_result_impl(anchor, heading, summary, details, false);
+}
+
+fn show_result_details(anchor: &impl IsA<gtk::Widget>, heading: &str, summary: &str, details: &str) {
+    show_result_impl(anchor, heading, summary, details, true);
 }
 
 /// On/off row for a whole GNOME Shell extension.
@@ -576,13 +590,17 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
 
     // Optional macOS-styled GNOME Terminal profile (Off / Follow system / Always Dark)
     let term_script = desktop::find_script("scripts/providers/terminal-provider.sh");
-    let term_row = adw::ComboRow::builder()
+    let has_gterm = desktop::gnome_terminal_available();
+    let mut term_row_b = adw::ComboRow::builder()
         .title("Terminal profile")
-        .model(&gtk::StringList::new(&["Off", "Follow system", "Always Dark"]))
-        .build();
+        .model(&gtk::StringList::new(&["Off", "Follow system", "Always Dark"]));
+    if !has_gterm {
+        term_row_b = term_row_b.subtitle("Requires GNOME Terminal");
+    }
+    let term_row = term_row_b.build();
     term_row.set_selected(desktop::terminal_profile_mode().index());
-    term_row.set_sensitive(term_script.is_some());
-    if let Some(script_path) = term_script {
+    term_row.set_sensitive(has_gterm && term_script.is_some());
+    if let Some(script_path) = term_script.filter(|_| has_gterm) {
         let busy = std::rc::Rc::new(std::cell::Cell::new(false));
         term_row.connect_selected_notify(move |row| {
             if busy.get() {
@@ -610,7 +628,7 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
                 row_c.set_sensitive(true);
                 busy_c.set(false);
                 if !res.success {
-                    show_result(
+                    show_result_details(
                         &row_c,
                         "Terminal Profile Failed",
                         "Could not update the GNOME Terminal profile.",
@@ -1138,7 +1156,6 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
         let labels: Vec<&str> = WSTYLES.iter().map(|(_, l)| *l).collect();
         let style_row = adw::ComboRow::builder()
             .title("Widget style")
-            .subtitle("Fade into calm frosted monochrome when an app window is focused")
             .model(&gtk::StringList::new(&labels))
             .build();
         let cur = s.string("widgets-style");
@@ -1476,19 +1493,25 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
         s.bind("widgets-enabled", &mode_row, "sensitive").get_only().build();
         notes_grp.add(&mode_row);
     }
-    let notes_bin = glib_home_bin("mackali-notes");
+    let notes_bin = desktop::find_notes_bin();
     let open_notes_row = adw::ActionRow::builder()
         .title("macKali Notes")
         .build();
     let open_notes_btn = gtk::Button::builder()
         .label("Open")
         .valign(gtk::Align::Center)
-        .sensitive(notes_bin.is_file())
+        .sensitive(notes_bin.is_some())
         .build();
-    {
-        let bin_c = notes_bin.clone();
-        open_notes_btn.connect_clicked(move |_| {
-            let _ = std::process::Command::new(&bin_c).spawn();
+    if let Some(bin_c) = notes_bin {
+        open_notes_btn.connect_clicked(move |btn| {
+            if let Err(e) = std::process::Command::new(&bin_c).spawn() {
+                show_result_details(
+                    btn,
+                    "Could Not Open Notes",
+                    "Failed to launch macKali Notes.",
+                    &e.to_string(),
+                );
+            }
         });
     }
     open_notes_row.add_suffix(&open_notes_btn);
@@ -1768,7 +1791,7 @@ fn keyboard() -> Page {
                     row_c.set_sensitive(true);
                     busy_c.set(false);
                     if !res.success {
-                        show_result(
+                        show_result_details(
                             &row_c,
                             "⌘ Shortcuts Change Failed",
                             "Could not update macKali ⌘ shortcuts.",
@@ -1937,7 +1960,7 @@ fn login_screen() -> Page {
                         update_gdm_sync_row(&sync_row_d, &sync_btn_d, now_on, can_run);
                         busy_c.set(false);
                         if !res.success {
-                            show_result(
+                            show_result_details(
                                 &row_c,
                                 if want_on { "Login Screen Not Installed" } else { "Restore Failed" },
                                 if want_on {
@@ -1971,7 +1994,7 @@ fn login_screen() -> Page {
                     busy_c.set(false);
                     update_gdm_sync_row(&sync_row_d, &btn_c, desktop::gdm_theme_installed(), can_run);
                     if let Err(err) = res {
-                        show_result(&btn_c, "Sync Failed", "Could not sync the login screen wallpaper.", &err);
+                        show_result_details(&btn_c, "Sync Failed", "Could not sync the login screen wallpaper.", &err);
                     }
                 });
                 return;
@@ -1995,7 +2018,7 @@ fn login_screen() -> Page {
                     update_gdm_sync_row(&sync_row_d, &btn_c, now_on, can_run);
                     busy_c.set(false);
                     if !res.success {
-                        show_result(
+                        show_result_details(
                             &btn_c,
                             "Sync Failed",
                             "Could not sync the login screen wallpaper.",
@@ -2051,7 +2074,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
                     banner_d.set_sensitive(true);
                     busy_d.set(false);
                     if !res.success {
-                        show_result(
+                        show_result_details(
                             &row_c,
                             if want_on { "Could Not Turn On macKali" } else { "Could Not Turn Off macKali" },
                             "Failed to switch macKali state.",
@@ -2072,7 +2095,8 @@ fn general(paused_banner: &adw::Banner) -> Page {
     }
     status_group.add(&active_toggle);
 
-    status_group.add(&info_row("Version", env!("CARGO_PKG_VERSION")));
+    let version_row = info_row("Version", &desktop::installed_version());
+    status_group.add(&version_row);
     let mackalid = if glib_home_bin("mackalid").is_file() {
         "Installed"
     } else {
@@ -2086,16 +2110,22 @@ fn general(paused_banner: &adw::Banner) -> Page {
     };
     status_group.add(&info_row("Quick Look", quick_look));
 
-    let notes_bin_gen = glib_home_bin("mackali-notes");
+    let notes_bin_gen = desktop::find_notes_bin();
     let notes_status = adw::ActionRow::builder()
         .title("macKali Notes")
-        .subtitle(if notes_bin_gen.is_file() { "Installed" } else { "Not installed" })
+        .subtitle(if notes_bin_gen.is_some() { "Installed" } else { "Not installed" })
         .build();
-    if notes_bin_gen.is_file() {
+    if let Some(bin_c) = notes_bin_gen {
         let btn = gtk::Button::builder().label("Open").valign(gtk::Align::Center).build();
-        let bin_c = notes_bin_gen.clone();
-        btn.connect_clicked(move |_| {
-            let _ = std::process::Command::new(&bin_c).spawn();
+        btn.connect_clicked(move |b| {
+            if let Err(e) = std::process::Command::new(&bin_c).spawn() {
+                show_result_details(
+                    b,
+                    "Could Not Open Notes",
+                    "Failed to launch macKali Notes.",
+                    &e.to_string(),
+                );
+            }
         });
         notes_status.add_suffix(&btn);
     }
@@ -2249,18 +2279,32 @@ fn general(paused_banner: &adw::Banner) -> Page {
 
     let update_row = adw::ActionRow::builder().title("Check for updates").build();
     let update_btn = gtk::Button::builder().label("Check").valign(gtk::Align::Center).build();
+    let self_upd_btn = gtk::Button::builder()
+        .label("Update")
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+
     let mackalid_bin = glib_home_bin("mackalid");
     let fallback_script = desktop::find_script("install.sh");
+    let has_update_script = desktop::find_script("scripts/update.sh").is_some();
+
     if mackalid_bin.is_file() || fallback_script.is_some() {
         let self_upd_c = self_upd_row.clone();
         let whats_new_c = whats_new_btn.clone();
+        let self_upd_btn_c = self_upd_btn.clone();
         update_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
+            btn.set_label("Checking…");
+            self_upd_btn_c.set_sensitive(false);
             let btn = btn.clone();
             let self_upd_d = self_upd_c.clone();
             let whats_new_d = whats_new_c.clone();
+            let self_upd_btn_d = self_upd_btn_c.clone();
             let on_done = move |res: desktop::ScriptOutput| {
+                btn.set_label("Check");
                 btn.set_sensitive(true);
+                self_upd_btn_d.set_sensitive(desktop::find_script("scripts/update.sh").is_some());
                 let summary = if let Some(latest) = desktop::pending_update_version() {
                     self_upd_d.set_subtitle(&format!("{latest} available — click What's new or Update"));
                     whats_new_d.set_visible(true);
@@ -2276,7 +2320,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
                 } else {
                     "Could not check for updates. Check your internet connection.".to_string()
                 };
-                show_result(&btn, "Update Check", &summary, &res.text);
+                show_result_impl(&btn, "Update Check", &summary, &res.text, !res.success);
             };
             if mackalid_bin.is_file() {
                 desktop::run_command_async(
@@ -2296,41 +2340,114 @@ fn general(paused_banner: &adw::Banner) -> Page {
     update_row.add_suffix(&update_btn);
     maint.add(&update_row);
 
-    let self_upd_btn = gtk::Button::builder()
-        .label("Update")
-        .valign(gtk::Align::Center)
-        .css_classes(["suggested-action"])
-        .build();
-    if let Some(script) = desktop::find_script("scripts/update.sh") {
+    if has_update_script {
         let self_upd_c = self_upd_row.clone();
         let whats_new_c = whats_new_btn.clone();
+        let check_btn_c = update_btn.clone();
+        let ver_row_c = version_row.clone();
         self_upd_btn.connect_clicked(move |btn| {
+            let Some(script) = desktop::find_script("scripts/update.sh") else {
+                show_result_details(
+                    btn,
+                    "Update Unavailable",
+                    "Could not locate scripts/update.sh.",
+                    "",
+                );
+                return;
+            };
             btn.set_sensitive(false);
+            btn.set_label("Updating…");
+            check_btn_c.set_sensitive(false);
             let btn = btn.clone();
             let self_upd_d = self_upd_c.clone();
             let whats_new_d = whats_new_c.clone();
-            let env_vars = if glib::find_program_in_path("pkexec").is_some() {
-                vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())]
-            } else {
-                vec![]
-            };
-            desktop::run_script_async(script.clone(), vec!["--yes".to_string()], env_vars, move |res| {
+            let check_btn_d = check_btn_c.clone();
+            let ver_row_d = ver_row_c.clone();
+            let mut env_vars = vec![(
+                "MACKALI_RUNNING_VERSION".to_string(),
+                env!("CARGO_PKG_VERSION").to_string(),
+            )];
+            if glib::find_program_in_path("pkexec").is_some() {
+                env_vars.push(("MACKALI_SUDO".to_string(), "pkexec".to_string()));
+            }
+            desktop::run_script_async(script, vec!["--yes".to_string()], env_vars, move |res| {
+                btn.set_label("Update");
                 btn.set_sensitive(true);
+                check_btn_d.set_sensitive(true);
+                let already_current = res.success
+                    && res.text.to_ascii_lowercase().contains("already up to date");
                 if res.success {
                     desktop::clear_pending_update_version();
+                    let now_ver = desktop::installed_version();
+                    let esc_ver = glib::markup_escape_text(&now_ver);
+                    ver_row_d.set_subtitle(&esc_ver);
                     self_upd_d.set_subtitle("Up to date");
                     whats_new_d.set_visible(false);
                 }
-                show_result(
-                    &btn,
-                    if res.success { "Update Complete" } else { "Update Failed" },
-                    if res.success {
-                        "macKali has been updated. Log out and back in if extensions changed."
-                    } else {
-                        "Could not complete the update."
-                    },
-                    &res.text,
-                );
+                if already_current {
+                    show_result(
+                        &btn,
+                        "Already Up to Date",
+                        "macKali is already on the latest version.",
+                        &res.text,
+                    );
+                } else if res.success {
+                    let dialog = adw::AlertDialog::builder()
+                        .heading("Update Complete")
+                        .body("macKali has been updated while preserving your settings. Restart macKali Settings to load the updated app, and log out and back in to reload GNOME Shell.")
+                        .build();
+                    let trimmed = res.text.trim();
+                    if !trimmed.is_empty() {
+                        let view = gtk::TextView::builder()
+                            .editable(false)
+                            .cursor_visible(false)
+                            .monospace(true)
+                            .wrap_mode(gtk::WrapMode::WordChar)
+                            .top_margin(8)
+                            .bottom_margin(8)
+                            .left_margin(8)
+                            .right_margin(8)
+                            .build();
+                        view.buffer().set_text(trimmed);
+                        let scroll = gtk::ScrolledWindow::builder()
+                            .child(&view)
+                            .min_content_height(140)
+                            .max_content_height(260)
+                            .min_content_width(400)
+                            .has_frame(true)
+                            .build();
+                        let expander = gtk::Expander::builder()
+                            .label("Details")
+                            .child(&scroll)
+                            .expanded(false)
+                            .build();
+                        dialog.set_extra_child(Some(&expander));
+                    }
+                    dialog.add_response("later", "Later");
+                    dialog.add_response("restart", "Restart Settings");
+                    dialog.set_response_appearance("restart", adw::ResponseAppearance::Suggested);
+                    dialog.set_default_response(Some("restart"));
+                    dialog.set_close_response("later");
+                    let btn_r = btn.clone();
+                    dialog.connect_response(None, move |_, resp| {
+                        if resp == "restart" && desktop::relaunch_settings_general().is_ok() {
+                            if let Some(win) = btn_r
+                                .root()
+                                .and_then(|r| r.downcast::<gtk::Window>().ok())
+                            {
+                                win.close();
+                            }
+                        }
+                    });
+                    dialog.present(Some(&btn));
+                } else {
+                    show_result_details(
+                        &btn,
+                        "Update Failed",
+                        "Could not complete the update.",
+                        &res.text,
+                    );
+                }
             });
         });
     } else {
@@ -2351,20 +2468,32 @@ fn general(paused_banner: &adw::Banner) -> Page {
         .build();
     if let Some(doc_script) = desktop::find_script("scripts/doctor.sh") {
         let s1 = doc_script.clone();
+        let fix_c = fix_btn.clone();
         diag_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
+            btn.set_label("Diagnosing…");
+            fix_c.set_sensitive(false);
             let btn = btn.clone();
+            let fix_d = fix_c.clone();
             desktop::run_script_async(s1.clone(), vec![], vec![], move |res| {
+                btn.set_label("Diagnose");
                 btn.set_sensitive(true);
-                show_result(&btn, "macKali Doctor", "Diagnostic check complete.", &res.text);
+                fix_d.set_sensitive(true);
+                show_result_details(&btn, "macKali Doctor", "Diagnostic check complete.", &res.text);
             });
         });
+        let diag_c = diag_btn.clone();
         fix_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
+            btn.set_label("Fixing…");
+            diag_c.set_sensitive(false);
             let btn = btn.clone();
+            let diag_d = diag_c.clone();
             desktop::run_script_async(doc_script.clone(), vec!["--fix".to_string()], vec![], move |res| {
+                btn.set_label("Auto-Fix");
                 btn.set_sensitive(true);
-                show_result(&btn, "macKali Doctor — Auto-Fix", "Automatic repair finished.", &res.text);
+                diag_d.set_sensitive(true);
+                show_result_details(&btn, "macKali Doctor — Auto-Fix", "Automatic repair finished.", &res.text);
             });
         });
     } else {
@@ -2380,10 +2509,12 @@ fn general(paused_banner: &adw::Banner) -> Page {
     if let Some(script) = desktop::find_script("scripts/backup.sh") {
         backup_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
+            btn.set_label("Backing up…");
             let btn = btn.clone();
             desktop::run_script_async(script.clone(), vec![], vec![], move |res| {
+                btn.set_label("Backup");
                 btn.set_sensitive(true);
-                show_result(
+                show_result_impl(
                     &btn,
                     if res.success { "Backup Created" } else { "Backup Failed" },
                     if res.success {
@@ -2392,6 +2523,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
                         "Could not create a desktop backup."
                     },
                     &res.text,
+                    !res.success,
                 );
             });
         });
@@ -2419,10 +2551,12 @@ fn general(paused_banner: &adw::Banner) -> Page {
             dialog.connect_response(None, move |_, resp| {
                 if resp == "restore" {
                     btn_c.set_sensitive(false);
+                    btn_c.set_label("Restoring…");
                     let btn_d = btn_c.clone();
                     desktop::run_script_async(script.clone(), vec![], vec![], move |res| {
+                        btn_d.set_label("Restore");
                         btn_d.set_sensitive(true);
-                        show_result(
+                        show_result_impl(
                             &btn_d,
                             if res.success { "Backup Restored" } else { "Restore Failed" },
                             if res.success {
@@ -2431,6 +2565,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
                                 "Could not restore the latest backup."
                             },
                             &res.text,
+                            !res.success,
                         );
                     });
                 }
@@ -2465,14 +2600,21 @@ fn general(paused_banner: &adw::Banner) -> Page {
             dialog.connect_response(None, move |_, resp| {
                 if resp == "uninstall" {
                     btn_c.set_sensitive(false);
+                    btn_c.set_label("Uninstalling…");
                     let btn_d = btn_c.clone();
+                    let env_vars = if glib::find_program_in_path("pkexec").is_some() {
+                        vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())]
+                    } else {
+                        vec![]
+                    };
                     desktop::run_script_async(
                         script.clone(),
                         vec!["--yes".to_string()],
-                        vec![("MACKALI_SUDO".to_string(), "pkexec".to_string())],
+                        env_vars,
                         move |res| {
+                            btn_d.set_label("Uninstall");
                             btn_d.set_sensitive(true);
-                            show_result(
+                            show_result_impl(
                                 &btn_d,
                                 if res.success { "macKali Uninstalled" } else { "Uninstall Finished with Warnings" },
                                 if res.success {
@@ -2481,6 +2623,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
                                     "Uninstall finished with warnings."
                                 },
                                 &res.text,
+                                !res.success,
                             );
                         },
                     );

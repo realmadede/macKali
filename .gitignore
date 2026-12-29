@@ -4,8 +4,10 @@
 /website
 /dist/
 *.tar.gz
+*.shell-extension.zip
 SHA256SUMS
 release-notes.md
+shell-extension/*/locale/
 
 # Apple assets imported for personal use only (never commit)
 /local-assets/

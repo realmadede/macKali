@@ -86,6 +86,29 @@ Your menu bar, Dynamic Island, Control Center, widgets, Liquid Glass blur, and G
 journalctl -b -1 -u org.gnome.Shell@user.service --no-pager | tail -n 80
 ```
 
+### Problem: Desktop feels laggy on an 8 GB RAM PC, older GPU, or VM (even after turning off Liquid Glass & Animations)
+Turning off the **Liquid Glass** switch only switches `Blur My Shell` to its standard blur pipeline — **Blur My Shell itself stays enabled** and continues running real-time GPU blur passes every frame. Combined with per-window `Rounded Window Corners` shaders and 5 blurred desktop widget textures (which share system RAM as VRAM on integrated graphics), older laptops or software-rendered VMs can feel sluggish.
+
+**Step 1 — Check GPU hardware acceleration:**
+```bash
+glxinfo -B 2>/dev/null | grep -iE 'Device|Accelerated|OpenGL renderer'
+free -h
+```
+If `OpenGL renderer` says **`llvmpipe`**, GNOME is rendering on the CPU (enable 3D acceleration in your VM or install your Mesa/Intel/AMD GPU driver).
+
+**Step 2 — Enable 1-click Low-RAM / Performance Mode:**
+- Open **macKali Settings → Appearance → Low-RAM / Performance mode** and turn it **ON**, then log out and back in once.
+- Or run via terminal:
+  ```bash
+  gnome-extensions disable blur-my-shell@aunetx
+  gnome-extensions disable rounded-window-corners@ztrahmet.github.io 2>/dev/null || true
+  gnome-extensions disable rounded-window-corners@fxgn 2>/dev/null || true
+  gsettings set org.gnome.desktop.interface enable-animations false
+  gsettings --schemadir ~/.local/share/gnome-shell/extensions/mackali-shell@realmadede.github.io/schemas \
+    set org.gnome.shell.extensions.mackali-shell widgets-enabled false
+  ```
+This keeps the full MacTahoe theme, icons, macOS traffic lights, native menu bar, Dynamic Island, and GlideDock while dropping compositor GPU/VRAM usage dramatically.
+
 ### Problem: Restarting GNOME Shell after applying settings
 - **On X11**: Press `Alt + F2`, type `r`, and press `Enter`.
 - **On Wayland**: The Wayland compositor cannot be restarted in-place. Log out and log back in once to reload GNOME Shell extensions (including `mackali-shell`).
@@ -187,7 +210,7 @@ If an experimental extension or Wayland compositor issue locks the graphical int
 3. **Disable Extensions Safely**:
    - To disable **only macKali-managed extensions** (preserving your personal extensions):
      ```bash
-     for ext in mackali-shell@realmadede.github.io glidedock@bquangthien25.github.io macos-control-center@keyunge.dev rounded-window-corners@fxgn dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
+     for ext in mackali-shell@realmadede.github.io glidedock@bquangthien25.github.io macos-control-center@keyunge.dev rounded-window-corners@ztrahmet.github.io rounded-window-corners@fxgn dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
        gnome-extensions disable "$ext" 2>/dev/null || true
      done
      ```

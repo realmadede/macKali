@@ -160,7 +160,7 @@ pub fn rewrite_terminal_gtk3_css(content: &str, variant: Variant) -> Option<Stri
     let start = content.find(TERMINAL_CSS_BEGIN)?;
     let end = start + content[start..].find(TERMINAL_CSS_END)? + TERMINAL_CSS_END.len();
     let replacement = render_terminal_gtk3_css(variant);
-    if &content[start..end] == replacement {
+    if content[start..end] == replacement {
         return None;
     }
     Some(format!("{}{}{}", &content[..start], replacement, &content[end..]))
@@ -298,6 +298,16 @@ pub fn extract_github_body(json: &str) -> Option<String> {
                 Some('"') => out.push('"'),
                 Some('\\') => out.push('\\'),
                 Some('/') => out.push('/'),
+                Some('u') => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    if hex.len() == 4 {
+                        if let Ok(code) = u32::from_str_radix(&hex, 16) {
+                            if let Some(ch) = char::from_u32(code) {
+                                out.push(ch);
+                            }
+                        }
+                    }
+                }
                 Some(other) => out.push(other),
                 None => break,
             },

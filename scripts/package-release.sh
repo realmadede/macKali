@@ -96,10 +96,14 @@ mkdir -p "$OUTPUT_DIR"
 # Step 1: Create isolated staging sandbox
 STAGE_ROOT="$(mktemp -d /tmp/mackali-package-stage-XXXXXX)"
 STAGE_DIR="${STAGE_ROOT}/${PACKAGE_NAME}"
+VERIFY_ROOT=""
 mkdir -p "$STAGE_DIR"
 
 cleanup() {
   rm -rf "$STAGE_ROOT"
+  if [ -n "${VERIFY_ROOT:-}" ]; then
+    rm -rf "$VERIFY_ROOT"
+  fi
 }
 trap cleanup EXIT INT TERM
 
@@ -148,11 +152,11 @@ rm -f "$STAGE_DIR/shell-extension/mackali-shell@realmadede.github.io/mackali.md"
 mkdir -p "$STAGE_DIR/rust"
 cp -p "$REPO_ROOT/rust/Cargo.toml" "$STAGE_DIR/rust/"
 [ -f "$REPO_ROOT/rust/Cargo.lock" ] && cp -p "$REPO_ROOT/rust/Cargo.lock" "$STAGE_DIR/rust/"
-for crate in mackalid mackali-settings; do
+for crate in mackalid mackali-settings mackali-notes; do
   mkdir -p "$STAGE_DIR/rust/$crate"
   cp -rp "$REPO_ROOT/rust/$crate/Cargo.toml" "$REPO_ROOT/rust/$crate/src" "$STAGE_DIR/rust/$crate/"
 done
-for tool in mackalid mackali-settings; do
+for tool in mackalid mackali-settings mackali-notes; do
   if [ -x "$REPO_ROOT/rust/target/release/$tool" ]; then
     mkdir -p "$STAGE_DIR/bin"
     cp -p "$REPO_ROOT/rust/target/release/$tool" "$STAGE_DIR/bin/$tool"
@@ -179,6 +183,7 @@ cp -rp "$REPO_ROOT/themes/sounds/"* "$STAGE_DIR/themes/sounds/" 2>/dev/null || t
 # Assets & Documentation
 mkdir -p "$STAGE_DIR/assets" "$STAGE_DIR/docs"
 compgen -G "$REPO_ROOT/assets/*.png" >/dev/null && cp -p "$REPO_ROOT/assets/"*.png "$STAGE_DIR/assets/"
+compgen -G "$REPO_ROOT/assets/*.svg" >/dev/null && cp -p "$REPO_ROOT/assets/"*.svg "$STAGE_DIR/assets/"
 [ -f "$REPO_ROOT/assets/README.md" ] && cp -p "$REPO_ROOT/assets/README.md" "$STAGE_DIR/assets/"
 cp -p "$REPO_ROOT/docs/"*.md "$STAGE_DIR/docs/"
 
@@ -279,6 +284,7 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/restore.sh"
     "scripts/uninstall.sh"
     "scripts/update.sh"
+    "scripts/toggle.sh"
     "scripts/extensions-manager.sh"
     "scripts/lib/common.sh"
     "scripts/providers/gtk-provider.sh"
@@ -313,6 +319,11 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "config/blur/blur-my-shell.dconf"
     "config/blur/liquid-glass.dconf"
     "shell-extension/mackali-shell@realmadede.github.io/extension.js"
+    "shell-extension/mackali-shell@realmadede.github.io/panelGlass.js"
+    "shell-extension/mackali-shell@realmadede.github.io/widgets/notes.js"
+    "rust/mackali-notes/Cargo.toml"
+    "assets/logo.svg"
+    "assets/notes.svg"
     "docs/installation.md"
     "docs/architecture.md"
     "docs/dynamic-island.md"
@@ -357,6 +368,7 @@ if [ "$RUN_VERIFICATION" = true ]; then
     "scripts/restore.sh"
     "scripts/uninstall.sh"
     "scripts/update.sh"
+    "scripts/toggle.sh"
     "scripts/extensions-manager.sh"
     "scripts/providers/gdm-provider.sh"
     "scripts/providers/cmd-shortcuts-provider.sh"

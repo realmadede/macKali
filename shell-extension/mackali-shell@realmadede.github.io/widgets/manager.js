@@ -11,7 +11,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {WeatherService} from './weather.js';
 import {
-    AnalogClockWidget, CalendarWidget, SunWidget, WeatherWidget, WorldClocksWidget,
+    AnalogClockWidget, CalendarWidget, NotesWidget, SunWidget, WeatherWidget, WorldClocksWidget,
     WidgetContextMenu,
     SQ_H, SQ_W, WIDE_H, WIDE_W, WIDGET_GAP,
 } from './cards.js';
@@ -22,6 +22,8 @@ const REBUILD_KEYS = [
     'widget-sun',
     'widget-clock',
     'widget-calendar',
+    'widget-notes',
+    'widgets-notes-size',
 ];
 
 const PHYSICS_STEP_MS = 16; // ~60 fps while falling/bouncing; auto-sleeps at 0% CPU when settled
@@ -78,7 +80,12 @@ export class DesktopWidgets {
         this._weatherService = new WeatherService(settings);
 
         this._sigIds = [
-            ...REBUILD_KEYS.map(key => settings.connect(`changed::${key}`, () => this._rebuild(true))),
+            ...REBUILD_KEYS
+                .filter(key => settings.settings_schema?.has_key(key))
+                .map(key => settings.connect(`changed::${key}`, () => {
+                    this._clearSavedPositions();
+                    this._rebuild(true);
+                })),
             settings.connect('changed::widgets-positions', () => {
                 if (!this._savingPos && !this._isGravity())
                     this._layoutAll(true);
@@ -503,14 +510,18 @@ export class DesktopWidgets {
 
         // Dynamic auto-packing grid: only enabled widgets consume slots so hiding
         // any widget never leaves an awkward gap or broken row.
+        const notesMedium = this._settings.settings_schema?.has_key('widgets-notes-size') &&
+            this._settings.get_string('widgets-notes-size') === 'medium';
         const catalog = [
             {id: 'world-clocks', key: 'widget-world-clocks', span: 2, w: WIDE_W, h: WIDE_H},
             {id: 'weather', key: 'widget-weather', span: 2, w: WIDE_W, h: WIDE_H},
             {id: 'sun', key: 'widget-sun', span: 1, w: SQ_W, h: SQ_H},
             {id: 'clock', key: 'widget-clock', span: 1, w: SQ_W, h: SQ_H},
             {id: 'calendar', key: 'widget-calendar', span: 1, w: SQ_W, h: SQ_H},
+            {id: 'notes', key: 'widget-notes', span: notesMedium ? 2 : 1, w: notesMedium ? WIDE_W : SQ_W, h: notesMedium ? WIDE_H : SQ_H},
         ];
-        const enabled = catalog.filter(item => this._settings.get_boolean(item.key));
+        const enabled = catalog.filter(item =>
+            this._settings.settings_schema?.has_key(item.key) && this._settings.get_boolean(item.key));
         const wideCount = enabled.filter(item => item.span === 2).length;
         const sqCount = enabled.length - wideCount;
 
@@ -709,16 +720,20 @@ export class DesktopWidgets {
                 getMonitor: () => Main.layoutManager.monitors?.[monIdx] ?? Main.layoutManager.primaryMonitor,
             };
 
+            const notesSize = this._settings.settings_schema?.has_key('widgets-notes-size')
+                ? (this._settings.get_string('widgets-notes-size') || 'small')
+                : 'small';
             const spec = [
                 ['widget-world-clocks', 'world-clocks', opts => new WorldClocksWidget(opts)],
                 ['widget-weather', 'weather', opts => new WeatherWidget(opts)],
                 ['widget-sun', 'sun', opts => new SunWidget(opts)],
                 ['widget-clock', 'clock', opts => new AnalogClockWidget(opts)],
                 ['widget-calendar', 'calendar', opts => new CalendarWidget(opts)],
+                ['widget-notes', 'notes', opts => new NotesWidget({...opts, size: notesSize})],
             ];
 
             for (const [key, baseId, factory] of spec) {
-                if (!this._settings.get_boolean(key))
+                if (!this._settings.settings_schema?.has_key(key) || !this._settings.get_boolean(key))
                     continue;
                 const mapId = monIdx === primaryIdx ? baseId : `${monIdx}:${baseId}`;
                 try {
@@ -811,6 +826,76 @@ export class DesktopWidgets {
         }
     }
 
+    _resolveNonOverlapping(id, x, y) {
+        const card = this._widgets.get(id);
+        if (!card)
+            return [x, y];
+        const m = this._monitorForCard(card);
+        const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
+        const minX = m.x + 8;
+        const minY = m.y + (card._monitorIdx === primaryIdx ? (Main.panel.height || 24) : 0) + 8;
+        const maxX = m.x + m.width - card.width - 8;
+        const maxY = m.y + m.height - card.height - 8;
+        const clamp = (cx, cy) => [
+            Math.max(minX, Math.min(maxX, Math.round(cx / 8) * 8)),
+            Math.max(minY, Math.min(maxY, Math.round(cy / 8) * 8)),
+        ];
+
+        const others = [];
+        for (const [oid, ocard] of this._widgets) {
+            if (oid === id || !ocard?.actor || ocard._monitorIdx !== card._monitorIdx)
+                continue;
+            others.push({x: ocard.actor.x, y: ocard.actor.y, w: ocard.width, h: ocard.height});
+        }
+        const overlapsAny = (cx, cy, pad = WIDGET_GAP) => {
+            for (const o of others) {
+                if (cx < o.x + o.w + pad && cx + card.width + pad > o.x &&
+                    cy < o.y + o.h + pad && cy + card.height + pad > o.y)
+                    return true;
+            }
+            return false;
+        };
+
+        let [nx, ny] = clamp(x, y);
+        if (!overlapsAny(nx, ny, 4))
+            return [nx, ny];
+
+        // Push outward along nearest free slot (iterative depenetration, zero overlap)
+        for (let iter = 0; iter < 12; iter++) {
+            let moved = false;
+            for (const o of others) {
+                const ox = Math.min(nx + card.width, o.x + o.w) - Math.max(nx, o.x);
+                const oy = Math.min(ny + card.height, o.y + o.h) - Math.max(ny, o.y);
+                if (ox <= -WIDGET_GAP || oy <= -WIDGET_GAP)
+                    continue;
+                if (ox > -WIDGET_GAP && oy > -WIDGET_GAP && ox > 0 && oy > 0) {
+                    const pushX = ox + WIDGET_GAP;
+                    const pushY = oy + WIDGET_GAP;
+                    if (pushX < pushY)
+                        nx += (nx + card.width / 2 < o.x + o.w / 2) ? -pushX : pushX;
+                    else
+                        ny += (ny + card.height / 2 < o.y + o.h / 2) ? -pushY : pushY;
+                    [nx, ny] = clamp(nx, ny);
+                    moved = true;
+                }
+            }
+            if (!moved)
+                break;
+        }
+        if (!overlapsAny(nx, ny, 2))
+            return [nx, ny];
+
+        // Fallback: spiral search around target for nearest clean slot on monitor
+        for (let r = 32; r <= 640; r += 32) {
+            for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]]) {
+                const [cx, cy] = clamp(x + dx, y + dy);
+                if (!overlapsAny(cx, cy, WIDGET_GAP / 2))
+                    return [cx, cy];
+            }
+        }
+        return [nx, ny];
+    }
+
     _onCardMoved(id, x, y, vx, vy) {
         if (this._isGravity()) {
             const b = this._bodies.get(id);
@@ -823,7 +908,11 @@ export class DesktopWidgets {
                 this._wakePhysics();
             }
         } else {
-            this._savePosition(id, x, y);
+            const [fx, fy] = this._resolveNonOverlapping(id, x, y);
+            const card = this._widgets.get(id);
+            if (card && (Math.abs(fx - x) > 1 || Math.abs(fy - y) > 1))
+                card.setPosition(fx, fy, true);
+            this._savePosition(id, fx, fy);
         }
     }
 

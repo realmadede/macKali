@@ -189,6 +189,18 @@
       <default>true</default>
       <summary>Show the Monthly Calendar desktop widget</summary>
     </key>
+    <key name="widget-notes" type="b">
+      <default>true</default>
+      <summary>Show the offline Apple-style Notes desktop widget</summary>
+    </key>
+    <key name="widgets-notes-size" type="s">
+      <default>'small'</default>
+      <summary>Notes desktop widget size: small (1x1) or medium (2x1)</summary>
+    </key>
+    <key name="widgets-notes-mode" type="s">
+      <default>'pinned'</default>
+      <summary>Notes desktop widget display mode: pinned (single note / checklist) or list (recent notes)</summary>
+    </key>
     <key name="widgets-weather-city" type="s">
       <default>''</default>
       <summary>City name for Weather and Sunrise/Sunset widgets (empty = automatic from IP)</summary>

@@ -323,7 +323,7 @@ fn build_ui(app: &adw::Application, requested_page: Option<&str>) {
                 vbox.append(&meta_lbl);
                 let row = gtk::ListBoxRow::builder()
                     .child(&vbox)
-                    .name(&hit.id.to_string())
+                    .name(hit.id.to_string())
                     .build();
                 results_list_c.append(&row);
             }

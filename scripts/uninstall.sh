@@ -330,6 +330,11 @@ elif [ "$RESET_DEFAULTS" = true ]; then
       dconf reset -f /org/gnome/shell/extensions/dash-to-dock/ 2>/dev/null || true
       dconf load /org/gnome/shell/extensions/dash-to-dock/ < "$dock_backup" 2>/dev/null || true
     fi
+    dconf reset -f /org/gnome/shell/extensions/glidedock/ 2>/dev/null || true
+    dconf reset -f /org/gnome/shell/extensions/mackali-shell/ 2>/dev/null || true
+    dconf reset -f /org/gnome/shell/extensions/macos-control-center/ 2>/dev/null || true
+    dconf reset -f /org/gnome/shell/extensions/rounded-window-corners-reborn/ 2>/dev/null || true
+    dconf reset -f /org/gnome/shell/extensions/rounded-window-corners/ 2>/dev/null || true
     dconf reset -f /org/gnome/shell/extensions/blur-my-shell/ 2>/dev/null || true
     dconf reset -f /org/gnome/shell/extensions/desktop-cube/ 2>/dev/null || true
     dconf reset -f /org/gnome/shell/extensions/com/github/hermes83/ 2>/dev/null || true

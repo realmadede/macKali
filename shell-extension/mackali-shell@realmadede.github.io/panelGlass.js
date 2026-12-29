@@ -43,10 +43,10 @@ const SKIP_BOX_CLASSES = [
     'arcmenu-menu',
 ];
 
-function isDarkScheme() {
+function isDarkScheme(iface) {
     try {
-        const iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
-        return iface.get_string('color-scheme') !== 'prefer-light';
+        const s = iface || new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        return s.get_string('color-scheme') !== 'prefer-light';
     } catch {
         return true;
     }
@@ -63,6 +63,10 @@ export class PanelMenuGlass {
     constructor() {
         this._hooked = new Map(); // menu -> {openId, destroyId, active}
         this._origAddMenu = null;
+        this._iface = null;
+        try {
+            this._iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        } catch {}
         this._origRemoveMenu = null;
         this._scanIdleId = 0;
 
@@ -208,7 +212,7 @@ export class PanelMenuGlass {
         if (!root)
             return;
 
-        const dark = isDarkScheme();
+        const dark = isDarkScheme(this._iface);
         const fontFam = systemFontFamily();
         menu.actor.add_style_class_name('mackali-panel-glass-popup');
         menu.box.add_style_class_name('mackali-panel-glass-content');
@@ -383,5 +387,6 @@ export class PanelMenuGlass {
         for (const menu of [...this._hooked.keys()])
             this._unhookMenu(menu);
         this._hooked.clear();
+        this._iface = null;
     }
 }

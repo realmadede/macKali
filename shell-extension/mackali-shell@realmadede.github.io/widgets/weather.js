@@ -1,9 +1,9 @@
 // Live weather service (Open-Meteo, zero API key) + dynamic animated Cairo weather backdrop
 // (falling snow with parallax drift, angled rain/drizzle streaks, drifting clouds, sun glow,
 // twinkling stars, and crisp SF-style vector weather icons).
-import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Soup from 'gi://Soup?version=3.0';
 import St from 'gi://St';
 import cairo from 'cairo';
@@ -602,7 +602,11 @@ export class WeatherBackdrop {
         }
     }
 
-    _isFullscreenOccluded() {
+    _isOccludedOrStatic() {
+        try {
+            if (!St.Settings.get().enable_animations)
+                return true;
+        } catch {}
         if (Main.overview.visible)
             return false;
         try {
@@ -611,7 +615,18 @@ export class WeatherBackdrop {
                 return false;
             const primaryIdx = Main.layoutManager.primaryIndex ?? 0;
             for (const win of ws.list_windows()) {
-                if (!win.minimized && win.get_monitor() === primaryIdx && win.is_fullscreen())
+                if (!win || win.minimized || !win.showing_on_its_workspace())
+                    continue;
+                if (win.window_type === Meta.WindowType.DESKTOP ||
+                    win.window_type === Meta.WindowType.DOCK ||
+                    win.is_skip_taskbar())
+                    continue;
+                if (win.get_monitor() !== primaryIdx)
+                    continue;
+                const isMax = typeof win.is_maximized === 'function'
+                    ? win.is_maximized()
+                    : (win.maximized_horizontally && win.maximized_vertically);
+                if (win.is_fullscreen() || isMax)
                     return true;
             }
         } catch {}
@@ -623,7 +638,7 @@ export class WeatherBackdrop {
             return;
         this._lastUs = GLib.get_monotonic_time();
         this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANIM_INTERVAL_MS, () => {
-            if (!this.actor || !this.actor.visible || Main.sessionMode.isLocked || this._isFullscreenOccluded()) {
+            if (!this.actor || !this.actor.visible || Main.sessionMode.isLocked || this._isOccludedOrStatic()) {
                 this._lastUs = GLib.get_monotonic_time();
                 return GLib.SOURCE_CONTINUE;
             }

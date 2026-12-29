@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   build-rust:
-    name: Build x86_64 Rust Tools (mackalid & mackali-settings)
+    name: Build x86_64 Rust Tools (mackalid, mackali-settings & mackali-notes)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -40,8 +40,8 @@ jobs:
         run: |
           cd rust
           cargo test --quiet
-          cargo build --release -p mackalid -p mackali-settings
-          ls -lh target/release/mackalid target/release/mackali-settings
+          cargo build --release -p mackalid -p mackali-settings -p mackali-notes
+          ls -lh target/release/mackalid target/release/mackali-settings target/release/mackali-notes
 
       - name: Upload built x86_64 Rust binaries
         uses: actions/upload-artifact@v6
@@ -50,10 +50,11 @@ jobs:
           path: |
             rust/target/release/mackalid
             rust/target/release/mackali-settings
+            rust/target/release/mackali-notes
           retention-days: 1
 
   build-rust-arm64:
-    name: Build arm64 Rust Tools (mackalid & mackali-settings)
+    name: Build arm64 Rust Tools (mackalid, mackali-settings & mackali-notes)
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout repository
@@ -71,8 +72,8 @@ jobs:
         run: |
           cd rust
           cargo test --quiet
-          cargo build --release -p mackalid -p mackali-settings
-          ls -lh target/release/mackalid target/release/mackali-settings
+          cargo build --release -p mackalid -p mackali-settings -p mackali-notes
+          ls -lh target/release/mackalid target/release/mackali-settings target/release/mackali-notes
 
       - name: Upload built arm64 Rust binaries
         uses: actions/upload-artifact@v6
@@ -81,6 +82,7 @@ jobs:
           path: |
             rust/target/release/mackalid
             rust/target/release/mackali-settings
+            rust/target/release/mackali-notes
           retention-days: 1
 
   build-verify-release:
@@ -123,8 +125,8 @@ jobs:
 
       - name: Restore executable permissions on Rust binaries
         run: |
-          chmod +x rust/target/release/mackalid rust/target/release/mackali-settings
-          chmod +x rust/target/aarch64-release/mackalid rust/target/aarch64-release/mackali-settings
+          chmod +x rust/target/release/mackalid rust/target/release/mackali-settings rust/target/release/mackali-notes
+          chmod +x rust/target/aarch64-release/mackalid rust/target/aarch64-release/mackali-settings rust/target/aarch64-release/mackali-notes
 
       - name: Build and unit-test mackalid on test runner (warms offline crate cache)
         if: hashFiles('rust/Cargo.toml') != ''
@@ -197,8 +199,17 @@ jobs:
       - name: Package release archive & generate checksums
         run: |
           ./scripts/package-release.sh --output-dir dist
-          glib-compile-schemas shell-extension/mackali-shell@realmadede.github.io/schemas
-          (cd shell-extension/mackali-shell@realmadede.github.io && zip -qr "../../dist/mackali-shell@realmadede.github.io.shell-extension.zip" . -x "mackali.md")
+          if command -v gnome-extensions >/dev/null 2>&1; then
+            ./scripts/pack-extension.sh --output-dir dist
+          else
+            EXT_STAGE="$(mktemp -d)"
+            cp -a shell-extension/mackali-shell@realmadede.github.io/. "$EXT_STAGE/"
+            cp LICENSE "$EXT_STAGE/LICENSE"
+            rm -rf "$EXT_STAGE/po" "$EXT_STAGE/mackali.md" "$EXT_STAGE/schemas/gschemas.compiled"
+            glib-compile-schemas "$EXT_STAGE/schemas"
+            (cd "$EXT_STAGE" && zip -qr "$GITHUB_WORKSPACE/dist/mackali-shell@realmadede.github.io.shell-extension.zip" .)
+            rm -rf "$EXT_STAGE"
+          fi
           ls -lh dist/
 
       - name: Upload release artifacts for inspection

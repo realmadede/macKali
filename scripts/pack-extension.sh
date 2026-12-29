@@ -119,11 +119,11 @@ log_step "Verifying archive contents..."
 if has_cmd unzip; then
   ZIP_LIST="$(unzip -Z1 "$OUT_ZIP")"
   for req in LICENSE metadata.json extension.js prefs.js stylesheet.css menubar.js topbar.js panelGlass.js \
-             icons/mackali-brand-symbolic.svg \
+             icons/mackali-brand.svg icons/mackali-brand-symbolic.svg \
              schemas/org.gnome.shell.extensions.mackali-shell.gschema.xml \
              island/island.js island/activities.js island/tabs.js island/extras.js \
              widgets/manager.js widgets/cards.js widgets/glass.js widgets/clocks.js \
-             widgets/weatherCard.js widgets/calendar.js widgets/menu.js widgets/weather.js; do
+             widgets/weatherCard.js widgets/calendar.js widgets/notes.js widgets/menu.js widgets/weather.js; do
     grep -qx "$req" <<< "$ZIP_LIST" || { log_error "Missing required file in extension bundle: $req"; exit 1; }
   done
 fi

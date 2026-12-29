@@ -220,11 +220,11 @@ pub fn build_search_index(pages: &[Page]) -> SearchEngine {
 
 fn walk_widget(widget: &gtk::Widget, page_title: &str, current_group: &str, engine: &mut SearchEngine) {
     let group_name = if let Some(grp) = widget.downcast_ref::<adw::PreferencesGroup>() {
-        let t = grp.title();
+        let t = strip_markup(&grp.title());
         if t.is_empty() {
             current_group.to_string()
         } else {
-            t.to_string()
+            t
         }
     } else {
         current_group.to_string()
@@ -401,6 +401,64 @@ fn appearance(shell: Option<&gio::Settings>) -> Page {
         glass.set_subtitle("Requires Blur My Shell");
     }
     look.add(&glass);
+
+    // 1-click Performance / Low-RAM mode for older GPUs, VMs, or 8 GB laptops under heavy load
+    let shell_for_perf = ext::shell_settings();
+    let iface_for_perf = gio::Settings::new("org.gnome.desktop.interface");
+    let mackali_for_perf = ext::settings(ext::SHELL_UUID, "org.gnome.shell.extensions.mackali-shell");
+    let is_low_ram_now = || -> bool {
+        let Some(ref sh) = shell_for_perf else {
+            return false;
+        };
+        let bms_off = !ext::is_enabled(sh, "blur-my-shell@aunetx");
+        let rwc_off = !ext::is_enabled(sh, "rounded-window-corners@ztrahmet.github.io")
+            && !ext::is_enabled(sh, "rounded-window-corners@fxgn");
+        let anim_off = !iface_for_perf.boolean("enable-animations");
+        bms_off && rwc_off && anim_off
+    };
+    let low_ram = adw::SwitchRow::builder()
+        .title("Low-RAM / Performance mode")
+        .subtitle("Disables GPU blur, window corner shaders, desktop widgets, and animations while keeping macOS theme, menu bar, and dock")
+        .active(is_low_ram_now())
+        .build();
+    {
+        let shell_c = shell_for_perf.clone();
+        let iface_c = iface_for_perf.clone();
+        let mk_c = mackali_for_perf.clone();
+        low_ram.connect_active_notify(move |row| {
+            let on = row.is_active();
+            if let Some(ref sh) = shell_c {
+                if on {
+                    for uuid in [
+                        "blur-my-shell@aunetx",
+                        "rounded-window-corners@ztrahmet.github.io",
+                        "rounded-window-corners@fxgn",
+                        "compiz-alike-magic-lamp-effect@hermes83.github.com",
+                        "compiz-windows-effect@hermes83.github.com",
+                        "desktop-cube@schneegans.github.com",
+                    ] {
+                        ext::set_enabled(sh, uuid, false);
+                    }
+                } else {
+                    if ext::installed("blur-my-shell@aunetx") {
+                        ext::set_enabled(sh, "blur-my-shell@aunetx", true);
+                    }
+                    if ext::installed("rounded-window-corners@ztrahmet.github.io") {
+                        ext::set_enabled(sh, "rounded-window-corners@ztrahmet.github.io", true);
+                    } else if ext::installed("rounded-window-corners@fxgn") {
+                        ext::set_enabled(sh, "rounded-window-corners@fxgn", true);
+                    }
+                }
+            }
+            if let Some(ref mk) = mk_c {
+                if mk.settings_schema().is_some_and(|sc| sc.has_key("widgets-enabled")) {
+                    let _ = mk.set_boolean("widgets-enabled", !on);
+                }
+            }
+            let _ = iface_c.set_boolean("enable-animations", !on);
+        });
+    }
+    look.add(&low_ram);
 
     // Optional macOS-styled GNOME Terminal profile (Off / Follow system / Always Dark)
     let term_script = desktop::find_script("scripts/providers/terminal-provider.sh");
@@ -1066,7 +1124,7 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
     let init_g = s.double("widgets-gravity-strength").clamp(0.2, 2.5);
     scale.set_value(init_g);
     let val_lbl = gtk::Label::builder()
-        .label(&format!("{init_g:.1}×"))
+        .label(format!("{init_g:.1}×"))
         .width_chars(4)
         .xalign(1.0)
         .css_classes(["dim-label", "numeric"])
@@ -1113,7 +1171,11 @@ fn widgets(mackali: Option<&gio::Settings>) -> Page {
         ("widget-sun", "Sunset & sunrise"),
         ("widget-clock", "Analog clock"),
         ("widget-calendar", "Calendar"),
+        ("widget-notes", "Notes"),
     ] {
+        if !s.settings_schema().is_some_and(|sc| sc.has_key(key)) {
+            continue;
+        }
         let row = switch(s, key, title, None);
         s.bind("widgets-enabled", &row, "sensitive").get_only().build();
         items.add(&row);
@@ -1422,11 +1484,7 @@ fn fonts_and_sounds() -> Page {
             }
             alert_row.add_suffix(&play_btn);
             let alerts_sel = alerts.clone();
-            let ready = std::rc::Rc::new(std::cell::Cell::new(true));
             alert_row.connect_selected_notify(move |r| {
-                if !ready.get() {
-                    return;
-                }
                 if let Some(name) = alerts_sel.get(r.selected() as usize) {
                     desktop::set_alert_sound(name);
                 }
@@ -1947,7 +2005,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
             "Bug fixes, polish, and compatibility improvements for your desktop.".to_string()
         });
         let dialog = adw::AlertDialog::builder()
-            .heading(&format!("What's new in macKali {ver}"))
+            .heading(format!("What's new in macKali {ver}"))
             .body(&body)
             .build();
         dialog.add_response("close", "Close");
@@ -1958,7 +2016,9 @@ fn general(paused_banner: &adw::Banner) -> Page {
 
     let update_row = adw::ActionRow::builder().title("Check for updates").build();
     let update_btn = gtk::Button::builder().label("Check").valign(gtk::Align::Center).build();
-    if let Some(script) = desktop::find_script("install.sh") {
+    let mackalid_bin = glib_home_bin("mackalid");
+    let fallback_script = desktop::find_script("install.sh");
+    if mackalid_bin.is_file() || fallback_script.is_some() {
         let self_upd_c = self_upd_row.clone();
         let whats_new_c = whats_new_btn.clone();
         update_btn.connect_clicked(move |btn| {
@@ -1966,7 +2026,7 @@ fn general(paused_banner: &adw::Banner) -> Page {
             let btn = btn.clone();
             let self_upd_d = self_upd_c.clone();
             let whats_new_d = whats_new_c.clone();
-            desktop::run_script_async(script.clone(), vec!["--check-update".to_string()], vec![], move |res| {
+            let on_done = move |res: desktop::ScriptOutput| {
                 btn.set_sensitive(true);
                 let summary = if let Some(latest) = desktop::pending_update_version() {
                     self_upd_d.set_subtitle(&format!("{latest} available — click What's new or Update"));
@@ -1984,7 +2044,17 @@ fn general(paused_banner: &adw::Banner) -> Page {
                     "Could not check for updates. Check your internet connection.".to_string()
                 };
                 show_result(&btn, "Update Check", &summary, &res.text);
-            });
+            };
+            if mackalid_bin.is_file() {
+                desktop::run_command_async(
+                    mackalid_bin.clone(),
+                    vec!["--check-updates".to_string()],
+                    vec![],
+                    on_done,
+                );
+            } else if let Some(script) = fallback_script.clone() {
+                desktop::run_script_async(script, vec!["--check-update".to_string()], vec![], on_done);
+            }
         });
     } else {
         update_btn.set_sensitive(false);

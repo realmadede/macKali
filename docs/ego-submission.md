@@ -24,6 +24,7 @@ Upload that `.zip` file at https://extensions.gnome.org/upload/.
 >
 > **Subprocesses (all argv-only via `Gio.Subprocess`, zero shell execution, cancelled on `disable()`):**
 > - `menubar.js`: Launches GNOME Settings (`gnome-control-center`) as fallback if the `.desktop` entry is absent.
+> - `widgets/notes.js`: Reads/monitors user Markdown notes asynchronously via `Gio.File` / `Gio.FileMonitor` in `~/.local/share/macKali/notes/` (never sync I/O), and launches `mackali-notes` (if installed) on user click.
 > - `island/tabs.js`: Launches `gnome-calendar` when clicking "Open Calendar".
 > - `island/extras.js`:
 >   - `TmuxActivity` (toggleable via `island-tmux`): Only runs `tmux list-sessions` asynchronously after detecting an existing `/tmp/tmux-<uid>/` socket via `enumerate_children_async`, and opens `gnome-terminal`/`kgx` on user click to attach.

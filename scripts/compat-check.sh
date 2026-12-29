@@ -130,19 +130,19 @@ fi
 echo ""
 
 echo "Universal Desktop Components (Not tied to specific GNOME Shell version):"
-log_success "[1/10] Wallpapers:          Universal (Native GNOME picture-uri / picture-uri-dark pairing)"
-log_success "[2/10] Cursor Themes:       Universal (Freedesktop XDG standard across Wayland & X11)"
-log_success "[3/10] Icon Themes:         Universal (Freedesktop XDG icon specification)"
-log_success "[4/10] GTK Themes:          Universal (Native libadwaita/GTK4 color-scheme negotiation)"
+log_success "[1/14] Wallpapers:          Universal (Native GNOME picture-uri / picture-uri-dark pairing)"
+log_success "[2/14] Cursor Themes:       Universal (Freedesktop XDG standard across Wayland & X11)"
+log_success "[3/14] Icon Themes:         Universal (Freedesktop XDG icon specification)"
+log_success "[4/14] GTK Themes:          Universal (Native libadwaita/GTK4 color-scheme negotiation)"
 
 echo ""
 echo "Shell & Extension Components (Version-evaluated independently):"
 
 # Component 5: GNOME Shell User Theme
 if has_cmd gnome-extensions && gnome-extensions list 2>/dev/null | grep -qx "user-theme@gnome-shell-extensions.gcampax.github.com"; then
-  log_success "[5/10] GNOME Shell Themes:  Compatible (user-theme extension is available)"
+  log_success "[5/14] GNOME Shell Themes:  Compatible (user-theme extension is available)"
 else
-  log_info "[5/10] GNOME Shell Themes:  Requires user-theme extension (optional)"
+  log_info "[5/14] GNOME Shell Themes:  Requires user-theme extension (optional)"
 fi
 
 MANIFEST_DIR="$REPO_ROOT/extensions/manifests"

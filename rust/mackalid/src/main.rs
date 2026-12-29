@@ -432,7 +432,7 @@ fn send_update_notification(latest: &str, notes: &str) -> Option<u32> {
     let params = (
         "macKali",
         0u32,
-        "mackali-logo-symbolic",
+        "mackali-brand",
         summary.as_str(),
         body.as_str(),
         actions,

@@ -45,14 +45,14 @@ Native menu bar, Dynamic Island, live desktop widgets, Control Center, magnifyin
       Full-color GNOME + Apple logo (or native Kali/Fedora/Ubuntu distro logo) and centered notch pill for VPN/<code>tun0</code>, reverse-shell listeners, live mic/calls, downloads, screenshots, media, timers, CPU/RAM/disk monitor, and memory-only clipboard history.
     </td>
     <td width="33%" valign="top">
-      <b>Live Desktop Widgets</b><br />
-      Curved-bevel Liquid Glass World Clocks, live animated Weather, Sunset/Sunrise arc, Analog Clock, and Calendar with optional 360° gravity and DING icon avoidance.
+      <b>Live Desktop Widgets &amp; Notes</b><br />
+      Tahoe Liquid Glass World Clocks, live animated Weather (auto-paused when occluded), Sunset/Sunrise arc, Analog Clock, Calendar, and an offline zero-telemetry <code>Notes</code> app &amp; widget with smart auto-packing and glass context menu.
     </td>
   </tr>
   <tr>
     <td width="33%" valign="top">
       <b>Searchable GTK4 Settings App</b><br />
-      Native Rust + GTK4/libadwaita <code>macKali Settings</code> with a Trie + typo-tolerant search bar (<code>Ctrl+F</code>), native Dock &amp; Control Center controls (including Glass notifications), updates, backups, and one-click Pause/Resume.
+      Native Rust + GTK4/libadwaita <code>macKali Settings</code> with a Trie + typo-tolerant search bar (<code>Ctrl+F</code>), 1-click Low-RAM / Performance mode, native Dock &amp; Control Center controls, updates, backups, and Pause/Resume.
     </td>
     <td width="33%" valign="top">
       <b>Circular Traffic Lights</b><br />
@@ -84,7 +84,7 @@ Everything rootless downloads and installs automatically — then **macKali Sett
 |---|---|---|
 | MacTahoe GTK/Shell themes, icons, cursors, traffic lights, Firefox & Terminal profiles | Yes (rootless) | **macKali Settings → Appearance** |
 | All GNOME extensions (Menu Bar, Dynamic Island, Widgets, GlideDock, Control Center, Blur, Rounded Corners, Magic Lamp, Wobbly Windows, 3D Cube, User Themes) | Yes (rootless) | **macKali Settings** |
-| `macKali Settings` app & `mackalid` auto-sync daemon | Yes (rootless) | **macKali Settings → General** |
+| `macKali Settings`, `macKali Notes` (offline Markdown) & `mackalid` auto-sync daemon | Yes (rootless) | **macKali Settings → General** |
 | Login Screen theme & live wallpaper sync (`--with gdm`) | Opt-in (`sudo` once) | **macKali Settings → Login Screen** |
 | Super as `⌘` shortcuts via `keyd` (`--with cmd-shortcuts`) | Opt-in (`sudo` once) | **macKali Settings → Keyboard** |
 | Liquid Glass shader preset (`--with liquid-glass`) | Opt-in | **macKali Settings → Appearance** |
@@ -110,18 +110,28 @@ Everything rootless downloads and installs automatically — then **macKali Sett
       <b>Calendar &amp; Reminders</b> · Monthly grid, GNOME Calendar events, and quick local reminders
     </td>
     <td width="50%" valign="top">
-      <img src="assets/island-notes.png" alt="Dynamic Island Quick Notes" /><br />
-      <b>Quick Notes</b> · Instant scratchpad with one-click copy right from the notch
+      <img src="assets/desktop-dark.png" alt="Full Desktop with Live Widgets" /><br />
+      <b>Tahoe Liquid Glass Widgets</b> · Auto-packing glass grid, right-click menu, and glass top-bar popovers
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="assets/mackali-settings.png" alt="macKali Settings GTK4 App" /><br />
-      <b>macKali Settings</b> · Native Rust + GTK4/libadwaita control panel for every component
+      <img src="assets/notes-widget.jpg" alt="macOS Tahoe Notes Desktop Widget" /><br />
+      <b>Offline Notes App &amp; Tahoe Widget</b> · Local Markdown notes (<code>~/.local/share/macKali/notes/</code>) with crystal Liquid Glass widget &amp; live checklists
     </td>
+    <td width="50%" valign="top">
+      <img src="assets/mackali-settings.png" alt="macKali Settings GTK4 App" /><br />
+      <b>macKali Settings</b> · Native Rust + GTK4/libadwaita control panel for every component, plus 1-click Low-RAM mode
+    </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <img src="assets/app-folder.png" alt="App Overview and Frosted Folder" /><br />
       <b>App Overview &amp; Folders</b> · Frosted glass folders and Spotlight search on <code>Alt+Space</code>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/island-notes.png" alt="Dynamic Island Quick Notes" /><br />
+      <b>Dynamic Island Quick Notes</b> · Instant scratchpad with one-click copy right from the notch
     </td>
   </tr>
 </table>
@@ -141,10 +151,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.1/macKali-v2.5.1.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.1/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.2/macKali-v2.5.2.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.5.2/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.5.1.tar.gz && cd macKali-v2.5.1
+tar -xzf macKali-v2.5.2.tar.gz && cd macKali-v2.5.2
 ./install.sh --interactive
 ```
 
@@ -171,7 +181,7 @@ Want just the **macKali GNOME Shell extension** (Menu Bar, Dynamic Island, and L
 > [!NOTE]
 > Submission on **GNOME Extensions (`extensions.gnome.org`) is currently under review.** While the review is in progress, you can download and install the extension bundle directly from GitHub Releases:
 >
-> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.5.1)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
+> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.5.2)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
 
 ```bash
 curl -sLO "https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip"
@@ -202,9 +212,9 @@ Log out and log back in once on Wayland to load the extension.
 
 <br />
 
-- **Top Menu Bar:** Top-left customizable logo menu (About, System Settings, macKali Settings, Force Quit, Sleep/Restart/Shut Down/Lock/Log Out), focused app menu, optional menu bar auto-hide, and standalone clipboard icon when the island is disabled.
+- **Top Menu Bar:** Top-left customizable logo menu (About, System Settings, macKali Settings, Force Quit, Sleep/Restart/Shut Down/Lock/Log Out), focused app menu, crystal Tahoe Liquid Glass styling for panel & tray popovers (`panelGlass.js`), optional menu bar auto-hide, and standalone clipboard icon when the island is disabled.
 - **Dynamic Island:** Screen recording, VPN/`tun0`, reverse-shell listeners (`nc`, `socat`, `pwncat`, Metasploit), active calls/mic indicator, `tmux`, proxy/`proxychains`, downloads, screenshots, MPRIS media, Pomodoro/custom timer, volume/brightness OSD, System tab (CPU graph, RAM, GPU, Disk used/free/I/O, network, top apps), Files, Calendar, Quick Notes, and memory-only Clipboard history (`Super+Shift+V`, cleared on lock). See [docs/dynamic-island.md](docs/dynamic-island.md).
-- **Desktop Widgets:** World Clocks, ~38 FPS atmospheric Weather, Sunset/Sunrise solar arc, Analog Clock, and Monthly Calendar with drag-to-arrange, alignment, DING desktop-icon avoidance, and opt-in 360° gravity.
+- **Desktop Widgets:** World Clocks, live animated Weather (auto-paused when covered by a maximized window), Sunset/Sunrise solar arc, Analog Clock, Monthly Calendar, and the Tahoe **Notes** widget with live interactive checkboxes, smart auto-packing grid, Tahoe Liquid Glass right-click menu, automatic focus-receding monochrome, DING desktop-icon avoidance, and opt-in 360° gravity.
 
 **What it changes:** Installs `mackali-shell@realmadede.github.io` under `~/.local/share/gnome-shell/extensions/` and stores its settings in user GSettings (`org.gnome.shell.extensions.mackali-shell`).
 
@@ -236,14 +246,15 @@ Log out and log back in once on Wayland to load the extension.
 </details>
 
 <details>
-<summary><b>mackalid &amp; macKali Settings</b> · Native Rust daemon and GTK4 control panel</summary>
+<summary><b>mackalid, macKali Settings &amp; macKali Notes</b> · Native Rust daemon, GTK4 control panel &amp; offline Notes app</summary>
 
 <br />
 
 - **`mackalid`:** Lightweight systemd user service watching `color-scheme` and background changes to keep GTK3/GTK4/Shell themes, Terminal chrome, icons, and GDM login wallpaper synced live, plus a 24-hour GitHub Release update checker.
-- **`macKali Settings`:** Multi-page GTK4 + Libadwaita app with Trie + typo-tolerant search, native Dock & Control Center tabs, wallpaper/sound pickers, Pause/Resume, backups, updates, and scoped uninstallation.
+- **`macKali Settings`:** Multi-page GTK4 + Libadwaita app with Trie + typo-tolerant search, 1-click Low-RAM / Performance mode, native Dock & Control Center tabs, wallpaper/sound pickers, Pause/Resume, backups, updates, and scoped uninstallation.
+- **`macKali Notes`:** Fast, zero-telemetry offline Markdown Notes app (~25 MB RAM) saving plain `.md` files in `~/.local/share/macKali/notes/` (`0700`/`0600` atomic writes, preserved on uninstall) with folders, pinning, checklists, code blocks, instant search, and live sync with the Notes desktop widget.
 
-**What it changes:** Installs binaries to `~/.local/bin/{mackalid,mackali-settings}`, a desktop entry to `~/.local/share/applications/`, and a user service to `~/.config/systemd/user/mackalid.service`.
+**What it changes:** Installs binaries to `~/.local/bin/{mackalid,mackali-settings,mackali-notes}`, desktop entries to `~/.local/share/applications/`, and a user service to `~/.config/systemd/user/mackalid.service`.
 
 </details>
 
@@ -299,7 +310,7 @@ Already installed macKali? Import and apply your local folder in 4 steps:
 flowchart LR
     cli["install.sh / TUI"] --> bash["Bash Providers<br/>themes · icons · fonts · wallpapers · backups"]
     cli --> ext["mackali-shell (GJS)<br/>menu bar · Dynamic Island · widgets"]
-    cli --> rust["Rust Workspace<br/>mackalid · mackali-settings (GTK4)"]
+    cli --> rust["Rust Workspace<br/>mackalid · mackali-settings · mackali-notes (GTK4)"]
     ext --> gsettings["User GSettings / dconf"]
     rust --> gsettings
 ```
@@ -311,7 +322,7 @@ flowchart LR
 | `scripts/extensions-manager.sh` | Installs pinned, SHA-256 verified EGO/GitHub/bundled GNOME extensions (GNOME 46–51) |
 | `scripts/pack-extension.sh` | Validates and packs the `extensions.gnome.org` `.shell-extension.zip` bundle |
 | `scripts/providers/` | Modular providers (`mactahoe`, `apple-assets`, `mackalid`, `wallpaper`, `terminal`, `gdm`, `qt`) |
-| `tests/run-tests.sh` | 95 isolated sandbox integration tests + 20 Rust unit tests covering dry-run, backups, rollback, and extension checks |
+| `tests/run-tests.sh` | Isolated sandbox integration tests + Rust workspace unit tests covering dry-run, backups, rollback, packaging, and extension checks |
 
 ---
 
@@ -340,8 +351,8 @@ flowchart LR
 Bug reports, distro compatibility fixes, and pull requests are welcome! Before opening a PR, verify the test suites pass locally:
 
 ```bash
-cargo test --manifest-path rust/Cargo.toml   # 20 Rust unit tests
-bash tests/run-tests.sh                      # 95 isolated sandbox integration tests
+cargo test --manifest-path rust/Cargo.toml   # Rust workspace unit tests
+bash tests/run-tests.sh                      # Isolated sandbox integration tests
 ```
 
 See [CHANGELOG.md](CHANGELOG.md) for full release history or open an issue on [GitHub Issues](https://github.com/realmadede/macKali/issues).

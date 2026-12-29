@@ -30,11 +30,11 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             cargo rustc pkg-config libglib2.0-dev libgtk-4-dev libadwaita-1-dev ca-certificates
 
-      - name: Test and build mackalid & mackali-settings
+      - name: Test and build mackalid, mackali-settings & mackali-notes
         run: |
           cd rust
           cargo test --quiet
-          cargo build --release -p mackalid -p mackali-settings
+          cargo build --release -p mackalid -p mackali-settings -p mackali-notes
 
   validate-and-test:
     name: Lint, Validate & Test
@@ -95,5 +95,5 @@ jobs:
             echo "### macKali CI Summary"
             echo "- **Event:** \`${GITHUB_EVENT_NAME}\`"
             echo "- **Ref:** \`${GITHUB_REF_NAME}\`"
-            echo "- **Checks:** Rust workspace unit tests (Ubuntu 24.04 + Kali Rolling), JSON/ESM/GSettings/CSS validation, shell syntax, 95 sandbox integration tests, and \`--dry-run\` verification."
+            echo "- **Checks:** Rust workspace unit tests (Ubuntu 24.04 + Kali Rolling), JSON/ESM/GSettings/CSS validation, shell syntax, sandbox integration tests, and \`--dry-run\` verification."
           } >> "$GITHUB_STEP_SUMMARY"

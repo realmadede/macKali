@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # macKali Rust tools Provider (v2)
-# Installs macKali's two Rust programs:
+# Installs macKali's three Rust programs:
 #   - mackalid: follows GNOME's light/dark setting for the MacTahoe themes, the macKali icon
 #     overlay and the libadwaita stylesheet (systemd user service)
 #   - mackali-settings: the macKali Settings app (GTK4 + libadwaita), with a .desktop entry
+#   - mackali-notes: offline zero-telemetry Markdown Notes app (GTK4 + libadwaita)
 # Binary source for each, in order:
-#   1. $MACKALI_MACKALID_BIN / $MACKALI_SETTINGS_BIN
+#   1. $MACKALI_MACKALID_BIN / $MACKALI_SETTINGS_BIN / $MACKALI_NOTES_BIN
 #   2. bin/<name> shipped in a macKali release archive
 #   3. a local build with cargo (rust/ in the repository)
 #   4. SHA-256 verified prebuilt x86_64 binary from GitHub Releases (so git clone works without Rust)
@@ -27,6 +28,10 @@ SETTINGS_ID="io.github.realmadede.macKali.Settings"
 SETTINGS_BIN_TARGET="$HOME/.local/bin/mackali-settings"
 SETTINGS_DESKTOP="$DATA_HOME/applications/$SETTINGS_ID.desktop"
 SETTINGS_ICON_TARGET="$DATA_HOME/icons/hicolor/scalable/apps/mackali-brand.svg"
+NOTES_ID="io.github.realmadede.macKali.Notes"
+NOTES_BIN_TARGET="$HOME/.local/bin/mackali-notes"
+NOTES_DESKTOP="$DATA_HOME/applications/$NOTES_ID.desktop"
+NOTES_ICON_TARGET="$DATA_HOME/icons/hicolor/scalable/apps/mackali-notes.svg"
 RUNTIME_DIR="$DATA_HOME/macKali/runtime"
 STATE_DIR="$CONFIG_HOME/macKali"
 MANIFEST_FILE="$STATE_DIR/file-manifest.json"
@@ -51,8 +56,8 @@ while [[ $# -gt 0 ]]; do
     -h|--help)
       echo "macKali Rust tools Provider"
       echo "Usage: $0 [--check|--install|--uninstall] [--dry-run]"
-      echo "Installs mackalid (light/dark follower for the MacTahoe themes, as a systemd user service)"
-      echo "and macKali Settings (GTK4 app with a .desktop entry)."
+      echo "Installs mackalid (light/dark follower for the MacTahoe themes, as a systemd user service),"
+      echo "macKali Settings (GTK4 app), and macKali Notes (offline Markdown Notes app)."
       exit 0 ;;
     *) log_error "Unknown option: $1"; exit 1 ;;
   esac
@@ -242,6 +247,10 @@ EOF
     for item in install.sh VERSION scripts profiles config extensions shell-extension; do
       [ -e "$REPO_ROOT/$item" ] && cp -r "$REPO_ROOT/$item" "$RUNTIME_DIR/"
     done
+    if compgen -G "$REPO_ROOT/assets/*.svg" >/dev/null; then
+      mkdir -p "$RUNTIME_DIR/assets"
+      cp -p "$REPO_ROOT/assets/"*.svg "$RUNTIME_DIR/assets/"
+    fi
     manifest_add "$RUNTIME_DIR"
   fi
   manifest_add "$SETTINGS_BIN_TARGET"
@@ -272,6 +281,75 @@ uninstall_settings_app() {
     gtk-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" 2>/dev/null || true
   fi
   log_success "Removed macKali Settings"
+}
+
+install_notes_app() {
+  local src
+  if ! find_binary mackali-notes "${MACKALI_NOTES_BIN:-}"; then
+    log_warn "macKali Notes skipped (no release binary, or GTK4/libadwaita development files missing for cargo)."
+    return 0
+  fi
+  src="$FOUND_BINARY"
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would install $src to $NOTES_BIN_TARGET and add $NOTES_DESKTOP"
+    return 0
+  fi
+  mkdir -p "$(dirname "$NOTES_BIN_TARGET")" "$(dirname "$NOTES_DESKTOP")"
+  install -m 0755 "$src" "$NOTES_BIN_TARGET.new"
+  mv -f "$NOTES_BIN_TARGET.new" "$NOTES_BIN_TARGET"
+  local desktop_icon="accessories-text-editor"
+  if [ -f "$REPO_ROOT/assets/notes.svg" ]; then
+    mkdir -p "$(dirname "$NOTES_ICON_TARGET")"
+    install -m 0644 "$REPO_ROOT/assets/notes.svg" "$NOTES_ICON_TARGET"
+    manifest_add "$NOTES_ICON_TARGET"
+    desktop_icon="mackali-notes"
+    if has_cmd gtk-update-icon-cache; then
+      gtk-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" 2>/dev/null || true
+    fi
+  fi
+  cat > "$NOTES_DESKTOP" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Notes
+Comment=Offline zero-telemetry Markdown notes for macKali
+Exec="$NOTES_BIN_TARGET" %u
+Icon=$desktop_icon
+Categories=Utility;TextEditor;GTK;
+Keywords=notes;markdown;todo;checklist;scratchpad;mac;
+StartupNotify=true
+StartupWMClass=$NOTES_ID
+Actions=new-note;
+
+[Desktop Action new-note]
+Name=New Note
+Exec="$NOTES_BIN_TARGET" --new
+EOF
+  manifest_add "$NOTES_BIN_TARGET"
+  manifest_add "$NOTES_DESKTOP"
+  if has_cmd update-desktop-database; then
+    update-desktop-database -q "$(dirname "$NOTES_DESKTOP")" 2>/dev/null || true
+  fi
+  log_success "Installed macKali Notes"
+}
+
+uninstall_notes_app() {
+  # Note: NEVER deletes ~/.local/share/macKali/notes/ (user's personal Markdown notes stay untouched).
+  [ -e "$NOTES_BIN_TARGET" ] || [ -e "$NOTES_DESKTOP" ] || [ -e "$NOTES_ICON_TARGET" ] || return 0
+  if [ "$DRY_RUN" = true ]; then
+    log_info "[DRY-RUN] Would remove $NOTES_BIN_TARGET and $NOTES_DESKTOP (user notes preserved)"
+    return 0
+  fi
+  rm -f "$NOTES_BIN_TARGET" "$NOTES_DESKTOP" "$NOTES_ICON_TARGET"
+  manifest_remove "$NOTES_BIN_TARGET"
+  manifest_remove "$NOTES_DESKTOP"
+  manifest_remove "$NOTES_ICON_TARGET"
+  if has_cmd update-desktop-database; then
+    update-desktop-database -q "$(dirname "$NOTES_DESKTOP")" 2>/dev/null || true
+  fi
+  if has_cmd gtk-update-icon-cache; then
+    gtk-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" 2>/dev/null || true
+  fi
+  log_success "Removed macKali Notes (personal notes in ~/.local/share/macKali/notes preserved)"
 }
 
 write_unit() {
@@ -309,9 +387,15 @@ case "$ACTION" in
     else
       echo "macKali Settings: not installed"
     fi
+    if [ -x "$NOTES_BIN_TARGET" ] && [ -f "$NOTES_DESKTOP" ]; then
+      echo "macKali Notes: installed"
+    else
+      echo "macKali Notes: not installed"
+    fi
     ;;
   install)
     install_settings_app
+    install_notes_app
     if ! find_binary mackalid "${MACKALI_MACKALID_BIN:-}"; then
       log_warn "No mackalid binary (no release binary and no cargo); light/dark switching of the MacTahoe theme is skipped."
       exit 0
@@ -342,6 +426,7 @@ case "$ACTION" in
     ;;
   uninstall)
     uninstall_settings_app
+    uninstall_notes_app
     if [ ! -e "$BIN_TARGET" ] && [ ! -e "$UNIT_TARGET" ]; then
       exit 0
     fi

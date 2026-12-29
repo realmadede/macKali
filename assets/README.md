@@ -1,18 +1,13 @@
 # macKali Assets
 
-This directory stores visual assets, previews, screenshots, and artwork for the **macKali** project.
+This directory stores visual assets, logos, app icons, and desktop screenshots for **macKali**.
 
-## Directory Structure
+## Contents
 
-```
-assets/
-├── preview.png        # Master WhiteSur cursor preview
-├── screenshots/       # (Planned) Desktop screenshots for presets (Minimal, Balanced, Full)
-└── branding/          # (Planned) Project logos and banner art
-```
+- `logo.svg` — Full-color macKali brand logo (used in README, website, and `macKali Settings`)
+- `notes.svg` — App icon for `macKali Notes`
+- `desktop-dark.png`, `notes-widget.jpg`, `dynamic-island.png`, `control-center.png`, `island-calendar.png`, `island-notes.png`, `mackali-settings.png`, `app-folder.png` — Documentation and release showcase screenshots
 
-## Asset Guidelines
+## Naming Convention
 
-- **Screenshots**: High-resolution PNG or WebP images showcasing Kali Linux desktop environments with applied macKali presets.
-- **Previews**: Component-level previews for cursors, GTK themes, Shell themes, icon sets, and wallpapers.
-- **Naming Convention**: Use lowercase kebab-case (e.g., `desktop-minimal-preview.png`, `dock-settings.png`).
+Use lowercase kebab-case (e.g., `notes-widget.jpg`, `mackali-settings.png`).

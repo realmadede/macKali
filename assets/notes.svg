@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="head" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFD84D"/>
+      <stop offset="100%" stop-color="#F5B200"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F2F2F7"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="8" y="8" width="112" height="112" rx="26" ry="26"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect x="8" y="8" width="112" height="112" fill="url(#paper)"/>
+    <rect x="8" y="8" width="112" height="32" fill="url(#head)"/>
+    <line x1="8" y1="40" x2="120" y2="40" stroke="#D1D1D6" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <line x1="18" y1="62" x2="110" y2="62" stroke="#D8D8DF" stroke-width="1.5"/>
+    <line x1="18" y1="82" x2="110" y2="82" stroke="#D8D8DF" stroke-width="1.5"/>
+    <line x1="18" y1="102" x2="110" y2="102" stroke="#D8D8DF" stroke-width="1.5"/>
+  </g>
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" ry="25.25" fill="none" stroke="rgba(0,0,0,0.12)" stroke-width="1.5"/>
+</svg>

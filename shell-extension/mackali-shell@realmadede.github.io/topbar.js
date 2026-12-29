@@ -22,9 +22,9 @@ export class StandaloneClockRight {
         this._rightBox = Main.panel._rightBox;
         this._centerBox = Main.panel._centerBox;
         this._boxIds = [
-            this._rightBox.connect('child-added', () => this._schedule()),
-            this._rightBox.connect('child-removed', () => this._schedule()),
-            this._centerBox.connect('child-added', () => this._schedule()),
+            [this._rightBox, this._rightBox.connect('child-added', () => this._schedule())],
+            [this._rightBox, this._rightBox.connect('child-removed', () => this._schedule())],
+            [this._centerBox, this._centerBox.connect('child-added', () => this._schedule())],
         ];
         this._modeId = Main.sessionMode.connect('updated', () => this._schedule());
         this._schedule();
@@ -62,12 +62,9 @@ export class StandaloneClockRight {
         if (this._idle)
             GLib.source_remove(this._idle);
         this._idle = 0;
-        for (const id of this._boxIds) {
+        for (const [actor, id] of this._boxIds) {
             try {
-                this._rightBox.disconnect(id);
-            } catch {}
-            try {
-                this._centerBox.disconnect(id);
+                actor.disconnect(id);
             } catch {}
         }
         this._boxIds = [];

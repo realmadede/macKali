@@ -929,6 +929,69 @@ pub fn strip_ansi(input: &str) -> String {
     out
 }
 
+/// Run an arbitrary executable in a background thread and return combined output via callback.
+pub fn run_command_async<F>(
+    bin: PathBuf,
+    args: Vec<String>,
+    extra_env: Vec<(String, String)>,
+    on_done: F,
+) where
+    F: FnOnce(ScriptOutput) + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut cmd = Command::new(&bin);
+        cmd.args(&args);
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        let result = match cmd.output() {
+            Ok(out) => {
+                let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
+                let err = String::from_utf8_lossy(&out.stderr);
+                if !err.is_empty() {
+                    if !combined.is_empty() && !combined.ends_with('\n') {
+                        combined.push('\n');
+                    }
+                    combined.push_str(&err);
+                }
+                let cleaned = strip_ansi(&combined).trim().to_string();
+                ScriptOutput {
+                    success: out.status.success(),
+                    text: if cleaned.is_empty() {
+                        if out.status.success() {
+                            "Completed successfully.".to_string()
+                        } else {
+                            format!("Command exited with status {}.", out.status)
+                        }
+                    } else {
+                        cleaned
+                    },
+                }
+            }
+            Err(e) => ScriptOutput {
+                success: false,
+                text: format!("Could not start {}: {e}", bin.display()),
+            },
+        };
+        let _ = tx.send(result);
+    });
+
+    let mut on_done = Some(on_done);
+    glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
+        match rx.try_recv() {
+            Ok(res) => {
+                if let Some(cb) = on_done.take() {
+                    cb(res);
+                }
+                glib::ControlFlow::Break
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        }
+    });
+}
+
 /// Run a macKali Bash script in a background thread and return combined output via callback.
 pub fn run_script_async<F>(
     script: PathBuf,

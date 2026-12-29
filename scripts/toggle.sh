@@ -17,8 +17,8 @@ STATE_DIR="$CONFIG_HOME/macKali"
 PAUSED_FLAG="$STATE_DIR/paused"
 PAUSED_DIR="$STATE_DIR/paused-state"
 EXT_STATE_FILE="$STATE_DIR/extensions-state.json"
-SNAPSHOT_FILE="$STATE_DIR/appearance-snapshot.json"
-V2_SNAPSHOT_FILE="$STATE_DIR/appearance-v2-snapshot.json"
+SNAPSHOT_FILE="$STATE_DIR/appearance_snapshot.json"
+V2_SNAPSHOT_FILE="$STATE_DIR/appearance_v2_snapshot.json"
 GTK4_CSS="$CONFIG_HOME/gtk-4.0/gtk.css"
 GTK3_CSS="$CONFIG_HOME/gtk-3.0/gtk.css"
 GTK4_SETTINGS="$CONFIG_HOME/gtk-4.0/settings.ini"
@@ -333,15 +333,17 @@ revert_appearance_non_destructively() {
 
     # Restore v2 font & sound baseline without removing the snapshot file
     if [ -f "$V2_SNAPSHOT_FILE" ] && has_cmd jq; then
-      local fk
-      for fk in font-name document-font-name monospace-font-name; do
-        local fv
-        fv="$(jq -r --arg k "$fk" '.[$k] // empty' "$V2_SNAPSHOT_FILE")"
-        [ -n "$fv" ] && gsettings set org.gnome.desktop.interface "$fk" "$fv" 2>/dev/null || true
+      local spec schema gkey jkey fv
+      for spec in "org.gnome.desktop.interface font-name font_name" \
+                  "org.gnome.desktop.interface document-font-name document_font_name" \
+                  "org.gnome.desktop.interface monospace-font-name monospace_font_name" \
+                  "org.gnome.desktop.wm.preferences titlebar-font titlebar_font" \
+                  "org.gnome.desktop.sound theme-name sound_theme" \
+                  "org.gnome.desktop.sound event-sounds event_sounds"; do
+        read -r schema gkey jkey <<< "$spec"
+        fv="$(jq -r --arg k "$jkey" '.[$k] // empty' "$V2_SNAPSHOT_FILE")"
+        [ -n "$fv" ] && gsettings set "$schema" "$gkey" "$fv" 2>/dev/null || true
       done
-      local snd
-      snd="$(jq -r '.sound_theme // empty' "$V2_SNAPSHOT_FILE")"
-      [ -n "$snd" ] && gsettings set org.gnome.desktop.sound theme-name "$snd" 2>/dev/null || true
     fi
   fi
 

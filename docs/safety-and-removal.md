@@ -166,7 +166,7 @@ In the unlikely event that a combination of extensions causes GNOME Shell to fre
    ```
    Or manually disable only macKali-managed extensions:
    ```bash
-   for ext in mackali-shell@realmadede.github.io glidedock@bquangthien25.github.io macos-control-center@keyunge.dev rounded-window-corners@fxgn dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
+   for ext in mackali-shell@realmadede.github.io glidedock@bquangthien25.github.io macos-control-center@keyunge.dev rounded-window-corners@ztrahmet.github.io rounded-window-corners@fxgn dash-to-dock@micxgx.gmail.com blur-my-shell@aunetx compiz-alike-magic-lamp-effect@hermes83.github.com compiz-windows-effect@hermes83.github.com desktop-cube@schneegans.github.com; do
      gnome-extensions disable "$ext" 2>/dev/null || true
    done
    ```

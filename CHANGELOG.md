@@ -11,6 +11,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.2] - 2026-12-29
+
+### Added
+- **Offline, zero-telemetry Notes App & Tahoe Desktop Widget (`rust/mackali-notes`, `widgets/notes.js`)**:
+  - Native Rust + GTK4/Libadwaita Notes app (~480 KB binary, ~25 MB RAM, zero network crates) storing plain UTF-8 Markdown files under `~/.local/share/macKali/notes/` (`0700` dir, atomic `0600` writes, preserved on uninstall) with folders, pinning, checklists, code blocks, instant search, and live `Gio.FileMonitor` sync.
+  - Apple Tahoe–style Notes desktop widget with vivid golden-yellow header cap, working `+` button, crystal Liquid Glass ruled body, top-aligned previews, directly clickable checklists, Small (`1×1`) and Medium (`2×1`) sizes, and Pinned/List modes.
+- **Tahoe Liquid Glass Desktop Widgets Redesign (`widgets/{glass,clocks,weatherCard,calendar,menu,manager}.js`)**:
+  - Upgraded widgets to full Spotlight/Control Center–grade curved-bevel Liquid Glass (continuous squircle SDF, 3D dome refraction, HiDPI scaling, unified soft shadow, automatic focus-receding monochrome, Tahoe glass right-click menu, smart auto-packing grid, and drag collision avoidance).
+- **Crystal Liquid Glass Top-Bar & Tray Menus (`panelGlass.js`)**:
+  - Applies pure crystal Liquid Glass styling to the macKali logo menu, active app menu, and AppIndicator tray menus (e.g. Telegram, Proton VPN) to match Control Center popovers.
+- **1-Click Low-RAM / Performance Mode (`rust/mackali-settings/src/pages.rs`, `widgets/weather.js`)**:
+  - Added a single toggle under **Appearance → Look** for 8 GB RAM / software-rendered systems that cleanly disables heavy blur/rounding/animations and restores them when turned off.
+  - Smart occlusion pause automatically suspends animated Weather rendering when covered by a maximized/fullscreen window (while ignoring DING desktop layers).
+
+### Fixed
+- **Release packaging & CI (`scripts/package-release.sh`, `.github/workflows/{ci,release}.yml`, `mackalid-provider.sh`, `tests/run-tests.sh`)**:
+  - Added `mackali-notes` to CI builds, `x86_64`/`arm64` GitHub Release binaries, release tarball workspace staging, `assets/*.svg` (`logo.svg`, `notes.svg`) packaging, and `$RUNTIME_DIR` sync.
+  - Updated `tests/run-tests.sh` to stub `MACKALI_NOTES_BIN`, verify Notes preservation on uninstall, and ignore `panelGlass.js` CSS skip-list classes in the GSettings key audit.
+- **Pause/Resume snapshot restoration (`scripts/toggle.sh`)**: Fixed snapshot filenames (`appearance_snapshot.json`, `appearance_v2_snapshot.json`) and underscored font/sound keys to match `scripts/appearance.sh`.
+- **Rust & Extension bug fixes**:
+  - `macKali Settings`: **Check for updates** now runs `mackalid --check-updates` so offline errors and pending updates are reported accurately; fixed escaped `&amp;` leaking into Settings search group labels.
+  - `macKali Notes`: Fixed folder dropdown resetting on debounced autosave, added `file://` URI decoding, atomic `0600` temp file creation, and indented checklist toggling.
+  - `mackalid`: Decoded `\uXXXX` JSON escapes in "What's new" release notes and switched notification icon to cross-distro `mackali-brand`.
+  - `mackali-shell`: Fixed wrong-instance signal disconnect in `StandaloneClockRight`, guarded async checklist writes on widget destroy, cached `Gio.Settings` instances on hot paths, removed dead CSS/imports, and regenerated `po/mackali-shell.pot`.
+- **Repository hygiene & docs**: Removed empty `themes/qt/` directory and orphaned `assets/battery-menu.png`, updated troubleshooting docs (GNOME auto-disable recovery, Telegram/Proton VPN/Seahorse traffic lights, 8 GB RAM guide), and refreshed documentation.
+
+---
+
 ## [2.5.1] - 2026-12-28
 
 ### Added

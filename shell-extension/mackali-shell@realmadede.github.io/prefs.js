@@ -406,6 +406,8 @@ export default class MacKaliPreferences extends ExtensionPreferences {
         addSwitch(widgetsShow, settings, 'widget-sun', _('Sunset &amp; sunrise'));
         addSwitch(widgetsShow, settings, 'widget-clock', _('Analog clock'));
         addSwitch(widgetsShow, settings, 'widget-calendar', _('Calendar'));
+        if (settings.settings_schema?.has_key('widget-notes'))
+            addSwitch(widgetsShow, settings, 'widget-notes', _('Notes'));
         widgetsPage.add(widgetsShow);
 
         // Customizable 4-city World Clocks editor

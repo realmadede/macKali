@@ -16,6 +16,7 @@ const WIDGET_SETTING_KEY = {
     'sun': 'widget-sun',
     'clock': 'widget-clock',
     'calendar': 'widget-calendar',
+    'notes': 'widget-notes',
 };
 
 const MENU_RADIUS = 20;
@@ -95,6 +96,24 @@ export class WidgetContextMenu {
             });
             box.add_child(btn);
         };
+
+        // Notes widget specific size & view mode options
+        if ((card._baseId ?? card.id) === 'notes') {
+            const hasSize = this._settings.settings_schema?.has_key('widgets-notes-size');
+            const hasMode = this._settings.settings_schema?.has_key('widgets-notes-mode');
+            if (hasSize || hasMode)
+                addSep();
+            if (hasMode) {
+                const mode = this._settings.get_string('widgets-notes-mode') || 'list';
+                addItem(_('Recent Notes List'), () => this._settings.set_string('widgets-notes-mode', 'list'), {checked: mode === 'list'});
+                addItem(_('Pinned Note / Checklist'), () => this._settings.set_string('widgets-notes-mode', 'pinned'), {checked: mode === 'pinned'});
+            }
+            if (hasSize) {
+                const sz = this._settings.get_string('widgets-notes-size') || 'small';
+                addItem(_('Small (1×1)'), () => this._settings.set_string('widgets-notes-size', 'small'), {checked: sz === 'small'});
+                addItem(_('Medium (2×1)'), () => this._settings.set_string('widgets-notes-size', 'medium'), {checked: sz === 'medium'});
+            }
+        }
 
         // Appearance style toggle
         const hasStyle = this._settings.settings_schema?.has_key('widgets-style');

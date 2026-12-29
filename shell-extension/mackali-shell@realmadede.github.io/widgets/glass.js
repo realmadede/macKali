@@ -439,6 +439,16 @@ export function stageScaleFactor() {
     }
 }
 
+function isInsideButton(actor, stopAt) {
+    let cur = actor;
+    while (cur && cur !== stopAt) {
+        if (cur instanceof St.Button)
+            return true;
+        cur = cur.get_parent?.();
+    }
+    return false;
+}
+
 export class GlassWidgetCard {
     constructor({
         id,
@@ -599,13 +609,15 @@ export class GlassWidgetCard {
 
             if (LiquidGlassEffect) {
                 this._clipEffect = new LiquidGlassEffect();
+                const isCrystal = this._styleClass.includes('mackali-widget-notes');
                 this._clipEffect.setShape(
                     this._hostW, this._hostH,
                     this.width, this.height,
                     WIDGET_RADIUS,
                     stageScaleFactor(),
                     widgetTintForClass(this._styleClass),
-                    this._monoVal);
+                    this._monoVal,
+                    isCrystal ? 1.45 : 1.0);
                 this._blurHost.add_effect(this._clipEffect);
             }
             this.syncBackdrop();
@@ -755,6 +767,11 @@ export class GlassWidgetCard {
             this._onContextMenu?.(this, px, py);
             return Clutter.EVENT_STOP;
         }
+        // Let interactive St.Button children (e.g. Notes +, note rows, checkboxes)
+        // receive press & release cleanly instead of hijacking them for card dragging.
+        const source = event.get_source?.() ?? global.stage.get_event_actor?.(event);
+        if (isInsideButton(source, this.actor))
+            return Clutter.EVENT_PROPAGATE;
         if (btn !== 1 || this._isLocked?.())
             return Clutter.EVENT_PROPAGATE;
         const [px, py] = event.get_coords();

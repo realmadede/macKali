@@ -206,6 +206,7 @@ printf '#!/bin/sh\nexit 0\n' > "$SANDBOX/mackalid-stub"
 chmod +x "$SANDBOX/mackalid-stub"
 export MACKALI_MACKALID_BIN="$SANDBOX/mackalid-stub"
 export MACKALI_SETTINGS_BIN="$SANDBOX/mackalid-stub"
+export MACKALI_NOTES_BIN="$SANDBOX/mackalid-stub"
 export MACKALI_NO_RELEASE_FETCH=1
 # Never inspect or touch the host's GDM or keyd files during uninstall tests
 export MACKALI_GDM_GRESOURCE="$SANDBOX/no-gdm-on-host"
@@ -232,6 +233,8 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/restore.sh"
     "$REPO_ROOT/scripts/uninstall.sh"
     "$REPO_ROOT/scripts/update.sh"
+    "$REPO_ROOT/scripts/toggle.sh"
+    "$REPO_ROOT/scripts/pack-extension.sh"
     "$REPO_ROOT/scripts/lib/common.sh"
     "$REPO_ROOT/scripts/package-release.sh"
     "$REPO_ROOT/scripts/providers/wallpaper-provider.sh"
@@ -544,33 +547,36 @@ test_mackalid_release_fallback() {
   rm -rf "$d"; mkdir -p "$d/home" "$d/rel" "$d/pkg/macKali-${tag}/bin"
   printf '#!/bin/sh\necho mackalid-mock\n' > "$d/pkg/macKali-${tag}/bin/mackalid"
   printf '#!/bin/sh\necho settings-mock\n' > "$d/pkg/macKali-${tag}/bin/mackali-settings"
-  chmod +x "$d/pkg/macKali-${tag}/bin/mackalid" "$d/pkg/macKali-${tag}/bin/mackali-settings"
+  printf '#!/bin/sh\necho notes-mock\n' > "$d/pkg/macKali-${tag}/bin/mackali-notes"
+  chmod +x "$d/pkg/macKali-${tag}/bin/mackalid" "$d/pkg/macKali-${tag}/bin/mackali-settings" "$d/pkg/macKali-${tag}/bin/mackali-notes"
   tar -czf "$d/rel/macKali-${tag}.tar.gz" -C "$d/pkg" "macKali-${tag}"
   (cd "$d/rel" && sha256sum "macKali-${tag}.tar.gz" > SHA256SUMS)
 
   (
     set -e
-    unset MACKALI_MACKALID_BIN MACKALI_SETTINGS_BIN
+    unset MACKALI_MACKALID_BIN MACKALI_SETTINGS_BIN MACKALI_NOTES_BIN
     export HOME="$d/home" XDG_CONFIG_HOME="$d/home/.config" XDG_DATA_HOME="$d/home/.local/share"
     export MACKALI_NO_SYSTEMD=1 MACKALI_SKIP_CARGO=1 MACKALI_NO_RELEASE_FETCH=0 MACKALI_ARCH=x86_64
     export MACKALI_RELEASE_BASE_URL="file://$d/rel"
     "$p" --install >/dev/null
     [ -x "$d/home/.local/bin/mackalid" ]
     [ -x "$d/home/.local/bin/mackali-settings" ]
+    [ -x "$d/home/.local/bin/mackali-notes" ]
     grep -q "mackalid-mock" "$d/home/.local/bin/mackalid"
     grep -q "settings-mock" "$d/home/.local/bin/mackali-settings"
+    grep -q "notes-mock" "$d/home/.local/bin/mackali-notes"
   ) || return 1
 
   # Tampered archive must be rejected
   echo "tampered" >> "$d/rel/macKali-${tag}.tar.gz"
   rm -rf "$d/home2"; mkdir -p "$d/home2"
   (
-    unset MACKALI_MACKALID_BIN MACKALI_SETTINGS_BIN
+    unset MACKALI_MACKALID_BIN MACKALI_SETTINGS_BIN MACKALI_NOTES_BIN
     export HOME="$d/home2" XDG_CONFIG_HOME="$d/home2/.config" XDG_DATA_HOME="$d/home2/.local/share"
     export MACKALI_NO_SYSTEMD=1 MACKALI_SKIP_CARGO=1 MACKALI_NO_RELEASE_FETCH=0 MACKALI_ARCH=x86_64
     export MACKALI_RELEASE_BASE_URL="file://$d/rel"
     "$p" --install >/dev/null 2>&1 || true
-    [ ! -e "$d/home2/.local/bin/mackalid" ] && [ ! -e "$d/home2/.local/bin/mackali-settings" ]
+    [ ! -e "$d/home2/.local/bin/mackalid" ] && [ ! -e "$d/home2/.local/bin/mackali-settings" ] && [ ! -e "$d/home2/.local/bin/mackali-notes" ]
   )
 }
 run_test "v2.1: mackalid-provider fetches SHA-256 verified prebuilt binaries when cargo is absent" test_mackalid_release_fallback
@@ -1126,7 +1132,10 @@ test_shell_extension_static() {
   # No settings key is read that the schema does not define
   local key
   while IFS= read -r key; do
-    case "$key" in show-banners|show-home|show-trash) continue ;; esac  # GNOME / DING own keys
+    case "$key" in
+      show-banners|show-home|show-trash) continue ;;  # GNOME / DING own keys
+      cc-panel-button|cc-battery-indicator|cc-siri-panel-button|cc-spotlight-panel-button|cc-quick-toggle-panel-button|cc-menu|cc-menu-popup|cc-bubbles|cc-status-menu|cc-panel|cc-siri-menu-box) continue ;;  # panelGlass.js CSS skip-list classes
+    esac
     grep -q "name=\"$key\"" "$dir/schemas/"*.gschema.xml || { echo "undefined key $key"; return 1; }
   done < <(grep -rhoE "'(show|hide|island|widget|widgets|desktop|cc|menu)-[a-z-]+'" "$dir" --include='*.js' | tr -d "'" | sort -u)
   # GNOME 50 rejects any chrome parameter other than these two (it took the whole extension down once)
@@ -1198,25 +1207,35 @@ test_mackalid_provider() {
   printf '#!/bin/sh\necho "$@" >> "%s/ran"\n' "$home" > "$fake"; chmod +x "$fake"
   # No binary source at all: skipped, nothing written
   HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 PATH="/usr/bin:/bin" \
-    MACKALI_MACKALID_BIN="$SANDBOX/missing" MACKALI_SETTINGS_BIN="$SANDBOX/missing" "$p" --install >/dev/null 2>&1 || return 1
-  [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.local/bin/mackali-settings" ] || return 1
+    MACKALI_MACKALID_BIN="$SANDBOX/missing" MACKALI_SETTINGS_BIN="$SANDBOX/missing" MACKALI_NOTES_BIN="$SANDBOX/missing" "$p" --install >/dev/null 2>&1 || return 1
+  [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.local/bin/mackali-settings" ] && [ ! -e "$home/.local/bin/mackali-notes" ] || return 1
   # Dry run writes nothing
-  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" "$p" --install --dry-run >/dev/null || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" MACKALI_SETTINGS_BIN="$fake" MACKALI_NOTES_BIN="$fake" "$p" --install --dry-run >/dev/null || return 1
   [ ! -e "$home/.local/bin/mackalid" ] || return 1
-  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" MACKALI_SETTINGS_BIN="$fake" "$p" --install >/dev/null || return 1
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 MACKALI_MACKALID_BIN="$fake" MACKALI_SETTINGS_BIN="$fake" MACKALI_NOTES_BIN="$fake" "$p" --install >/dev/null || return 1
   [ -x "$home/.local/bin/mackalid" ] || return 1
   local desktop="$home/.local/share/applications/io.github.realmadede.macKali.Settings.desktop"
+  local notes_desktop="$home/.local/share/applications/io.github.realmadede.macKali.Notes.desktop"
   [ -x "$home/.local/bin/mackali-settings" ] && grep -qx "Exec=\"$home/.local/bin/mackali-settings\"" "$desktop" || { echo "settings app not installed"; return 1; }
+  [ -x "$home/.local/bin/mackali-notes" ] && grep -qx "Exec=\"$home/.local/bin/mackali-notes\" %u" "$notes_desktop" || { echo "notes app not installed"; return 1; }
   grep -qx "Actions=new-window;" "$desktop" && grep -qx "Exec=\"$home/.local/bin/mackali-settings\" --new-window" "$desktop" || { echo "New Window desktop action missing"; return 1; }
   [ -f "$home/.config/macKali/install-root" ] || { echo "install-root not recorded"; return 1; }
-  if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop" || return 1; fi
+  if command -v desktop-file-validate >/dev/null; then
+    desktop-file-validate "$desktop" || return 1
+    desktop-file-validate "$notes_desktop" || return 1
+  fi
   grep -q "^ExecStart=\"$home/.local/bin/mackalid\"$" "$home/.config/systemd/user/mackalid.service" || return 1
   grep -qx -- "--once" "$home/ran" || { echo "not applied once on install"; return 1; }
   jq -e --arg b "$home/.local/bin/mackalid" 'index($b) != null' "$home/.config/macKali/file-manifest.json" >/dev/null || return 1
   HOME="$home" XDG_CONFIG_HOME="$home/.config" MACKALI_NO_SYSTEMD=1 "$p" --check | grep -q "installed" || return 1
+  # Create a user note and verify uninstall preserves ~/.local/share/macKali/notes/
+  mkdir -p "$home/.local/share/macKali/notes"
+  printf '# Keep me\n' > "$home/.local/share/macKali/notes/keep.md"
   HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" MACKALI_NO_SYSTEMD=1 "$p" --uninstall >/dev/null || return 1
   [ ! -e "$home/.local/bin/mackalid" ] && [ ! -e "$home/.config/systemd/user/mackalid.service" ] || return 1
   [ ! -e "$home/.local/bin/mackali-settings" ] && [ ! -e "$desktop" ] && [ ! -e "$home/.config/macKali/install-root" ] || return 1
+  [ ! -e "$home/.local/bin/mackali-notes" ] && [ ! -e "$notes_desktop" ] || return 1
+  [ -f "$home/.local/share/macKali/notes/keep.md" ] || { echo "user notes deleted on uninstall"; return 1; }
   [ "$(jq length "$home/.config/macKali/file-manifest.json")" = "0" ] || return 1
   return 0
 }
@@ -1255,7 +1274,7 @@ test_mackalid_rust_unit_tests() {
   fi
   local crates=(-p mackalid)
   # The Settings app needs libadwaita 1.6 (Kali has it; older distributions and CI runners may not)
-  if pkg-config --exists gtk4 && pkg-config --atleast-version=1.6 libadwaita-1 2>/dev/null; then crates+=(-p mackali-settings); fi
+  if pkg-config --exists gtk4 && pkg-config --atleast-version=1.6 libadwaita-1 2>/dev/null; then crates+=(-p mackali-settings -p mackali-notes); fi
   local out
   out="$(cd "$REPO_ROOT/rust" && cargo test --quiet --offline "${crates[@]}" 2>&1)" || { tail -n 8 <<< "$out"; return 1; }
 }
@@ -1693,6 +1712,11 @@ test_archive_contents() {
     "scripts/providers/logo-provider.sh"
     "scripts/providers/mackalid-provider.sh"
     "shell-extension/mackali-shell@realmadede.github.io/extension.js"
+    "shell-extension/mackali-shell@realmadede.github.io/panelGlass.js"
+    "shell-extension/mackali-shell@realmadede.github.io/widgets/notes.js"
+    "rust/mackali-notes/Cargo.toml"
+    "assets/logo.svg"
+    "assets/notes.svg"
     "extensions/manifests/mackali-shell.json"
     "profiles/default.json"
     "extensions/manifests/glidedock.json"

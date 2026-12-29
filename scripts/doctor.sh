@@ -97,6 +97,32 @@ if has_cmd gsettings; then
       fi
     fi
   done
+
+  # 2b. Check for enabled conflicting extensions (read dynamically from macKali manifests)
+  if has_cmd jq; then
+    mapfile -t conflict_uuids < <(
+      for mf in \
+        "$REPO_ROOT/extensions/manifests/mackali-shell.json" \
+        "$REPO_ROOT/extensions/manifests/macos-control-center.json" \
+        "$REPO_ROOT/extensions/manifests/glidedock.json"; do
+        [ -f "$mf" ] && jq -r '.known_conflicts[]? | select(contains("@"))' "$mf" 2>/dev/null || true
+      done | sort -u
+    )
+    active_conflicts=0
+    for cuuid in "${conflict_uuids[@]}"; do
+      [ -n "$cuuid" ] || continue
+      if [[ "$enabled_raw" == *"'$cuuid'"* ]]; then
+        active_conflicts=$((active_conflicts + 1))
+        warn "Conflicting extension '$cuuid' is enabled (can interfere with macKali's top bar, dock, or notifications)."
+        if [ "$FIX_MODE" = true ] && has_cmd gnome-extensions; then
+          gnome-extensions disable "$cuuid" 2>/dev/null && fixd "Disabled conflicting extension $cuuid." || true
+        else
+          echo "         Fix: gnome-extensions disable $cuuid  (or run Auto-Fix)"
+        fi
+      fi
+    done
+    [ "$active_conflicts" -eq 0 ] && ok "No conflicting GNOME extensions enabled."
+  fi
 fi
 
 # 3. GPU Hardware Acceleration & RAM check

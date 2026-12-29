@@ -24,7 +24,9 @@
     "ubuntu-dock@ubuntu.com",
     "dash-to-panel@jderose9.github.com",
     "dock-from-dash@fthx",
-    "floating-dock@nandoferreira_prof@hotmail.com"
+    "floating-dock@nandoferreira_prof@hotmail.com",
+    "dash2dock-lite@icedman.github.com",
+    "cosmic-dock@system76.com"
   ],
   "installation_status": "installed",
   "license": "GPL-2.0-or-later",

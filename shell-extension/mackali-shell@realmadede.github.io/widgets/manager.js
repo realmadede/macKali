@@ -498,15 +498,20 @@ export class DesktopWidgets {
     _defaultPositions(monitor = null) {
         const m = monitor ?? Main.layoutManager.primaryMonitor ?? {x: 0, y: 0, width: 1920, height: 1080};
         const isPrimary = !monitor || monitor === Main.layoutManager.primaryMonitor;
-        const topY = m.y + (isPrimary ? (Main.panel.height || 24) : 0) + 28;
-        const margin = Math.min(40, Math.max(20, Math.round(m.width * 0.025)));
+        const compact = m.width <= 1440 || m.height <= 800;
+        const topY = m.y + (isPrimary ? (Main.panel.height || 24) : 0) + (compact ? 18 : 28);
+        const margin = compact
+            ? Math.min(24, Math.max(14, Math.round(m.width * 0.018)))
+            : Math.min(40, Math.max(20, Math.round(m.width * 0.025)));
         const insets = this._desktopIconInsets(m, isPrimary);
         const align = this._settings.get_string('widgets-alignment') || 'right';
 
         const minX = m.x + Math.max(8, insets.left);
         const maxRight = m.x + m.width - Math.max(8, insets.right);
+        const maxBottom = m.y + m.height - (isPrimary ? DOCK_RESERVE : 16);
         const availW = Math.max(WIDE_W, maxRight - minX);
         const clampX = (x, w) => Math.max(minX, Math.min(Math.max(minX, maxRight - w), x));
+        const clampY = (y, h) => Math.max(topY, Math.min(Math.max(topY, maxBottom - h), y));
 
         // Dynamic auto-packing grid: only enabled widgets consume slots so hiding
         // any widget never leaves an awkward gap or broken row.
@@ -565,7 +570,7 @@ export class DesktopWidgets {
 
             let curX = startX;
             for (const item of items) {
-                positions[item.id] = [clampX(curX, item.w), y];
+                positions[item.id] = [clampX(curX, item.w), clampY(y, item.h)];
                 curX += item.w + WIDGET_GAP;
             }
         }

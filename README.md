@@ -161,10 +161,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.0/macKali-v2.6.0.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.0/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.1/macKali-v2.6.1.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.1/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.6.0.tar.gz && cd macKali-v2.6.0
+tar -xzf macKali-v2.6.1.tar.gz && cd macKali-v2.6.1
 ./install.sh --interactive
 ```
 
@@ -191,7 +191,7 @@ Want just the **macKali GNOME Shell extension** (Menu Bar, Dynamic Island, and L
 > [!NOTE]
 > Submission on **GNOME Extensions (`extensions.gnome.org`) is currently under review.** While the review is in progress, you can download and install the extension bundle directly from GitHub Releases:
 >
-> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.6.0)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
+> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.6.1)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
 
 ```bash
 curl -sLO "https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip"

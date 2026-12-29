@@ -66,7 +66,7 @@ Every installer workflow supports read-only inspection and simulation that modif
 Standalone release archives include prebuilt `x86_64` binaries for `mackalid` and `mackali-settings` (no Rust toolchain needed):
 
 ```bash
-VERSION="2.6.0"
+VERSION="2.6.1"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 
@@ -192,7 +192,7 @@ git fetch origin main && git reset --hard origin/main
 ./install.sh --check-update
 
 # 2. Download and verify the latest v2 archive:
-VERSION="2.6.0"
+VERSION="2.6.1"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum -c SHA256SUMS

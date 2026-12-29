@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.6.1] - 2026-12-29
+
+### Fixed
+- **GNOME Shell 51+ Liquid Glass shader compatibility (`widgets/glass.js`, `widgets/manager.js`)**:
+  - Added dual-API `LiquidGlassEffect` supporting both `Shell.GLSLEffect` (GNOME 46–50) and `Clutter.ShaderEffect` + `Cogl.Snippet` via `vfunc_get_static_snippet()` with `cogl_sampler0` (GNOME 51+, where `Shell.GLSLEffect` was removed) — restoring full 3D Tahoe Liquid Glass across desktop widgets, widget context menus, and top-bar/tray menus on Fedora/GNOME 51+.
+  - Hardened `_setupBlurBackdrop()` so an unmasked `SHADOW_PAD` blur clone is never attached if shader initialization fails (eliminating the frosted blur box & 20px neighbor clipping fallback bug).
+  - Improved compact screen (`≤ 1440×800`, e.g. `1366×768`) default widget margins and dock-safe vertical clamping.
+
+---
+
 ## [2.6.0] - 2026-12-29
 
 ### Added

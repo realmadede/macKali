@@ -36,7 +36,6 @@ export const SHADOW_PAD = 36;
 // - Unified erfc Gaussian drop shadow with (1-t^2)^3 smooth window + LSB dithering
 // - HiDPI scale-aware physical pixel math + smooth focus-receding monochrome blend
 const LIQUID_GLASS_DECL = `
-uniform sampler2D tex;
 uniform vec2 mackali_w_host;
 uniform vec2 mackali_w_card;
 uniform float mackali_w_radius;
@@ -142,7 +141,7 @@ vec2 lg_clampUV(vec2 uv, vec2 res) {
     return clamp(uv, m, vec2(1.0) - m);
 }
 
-vec3 lg_sampleBackdrop(vec2 uvc, vec2 ext, vec2 texel, vec2 res) {
+vec3 lg_sampleBackdrop(sampler2D tex, vec2 uvc, vec2 ext, vec2 texel, vec2 res) {
     vec2 o1 = vec2( 0.375, -0.125) * texel;
     vec2 o2 = vec2( 0.125,  0.375) * texel;
     vec2 o3 = vec2(-0.375,  0.125) * texel;
@@ -222,7 +221,7 @@ vec3 lg_backdropHighlight(vec3 base, vec3 lit, float light) {
     return pow(clamp(from + delta * max(t, 0.0), 0.0, 1.0), vec3(1.0 / 2.2));
 }
 
-vec4 mackali_liquid_glass(vec2 uv) {
+vec4 mackali_liquid_glass(sampler2D tex, vec2 uv) {
     float sc = max(mackali_w_scale, 1.0);
     vec2 res = mackali_w_host * sc;
     vec2 boxSize = mackali_w_card * 0.5 * sc;
@@ -256,7 +255,7 @@ vec4 mackali_liquid_glass(vec2 uv) {
     float sat = max(mackali_w_sat, 0.0);
     if (-d >= interiorThreshold) {
         vec2 texelFlat = vec2(0.75) / res;
-        vec3 flatRgb = lg_sampleBackdrop(uv, vec2(0.0), texelFlat, res);
+        vec3 flatRgb = lg_sampleBackdrop(tex, uv, vec2(0.0), texelFlat, res);
         if (abs(sat - 1.0) > 0.001) {
             float lFlat = dot(flatRgb, vec3(0.299, 0.587, 0.114));
             flatRgb = max(mix(vec3(lFlat), flatRgb, sat), 0.0);
@@ -324,7 +323,7 @@ vec4 mackali_liquid_glass(vec2 uv) {
     float edgeProximity = 1.0 - smoothstep(0.0, edgeFeather * 4.0, -d);
     vec2 texel = vec2(mix(0.75, 2.2, edgeProximity)) / res;
 
-    vec3 baseColor = lg_sampleBackdrop(refractedUv, footprintExt, texel, res);
+    vec3 baseColor = lg_sampleBackdrop(tex, refractedUv, footprintExt, texel, res);
     if (abs(sat - 1.0) > 0.001) {
         float lBase = dot(baseColor, vec3(0.299, 0.587, 0.114));
         baseColor = max(mix(vec3(lBase), baseColor, sat), 0.0);
@@ -372,10 +371,27 @@ vec4 mackali_liquid_glass(vec2 uv) {
     return vec4(finalRgb, finalAlpha);
 }`;
 const LIQUID_GLASS_CODE =
-    'cogl_color_out = mackali_liquid_glass(cogl_tex_coord_in[0].st);';
+    'cogl_color_out = mackali_liquid_glass(cogl_sampler0, cogl_tex_coord_in[0].st);';
+
+// Dual-API Liquid Glass shader effect:
+// - GNOME Shell 46–50: Shell.GLSLEffect (add_glsl_snippet in vfunc_build_pipeline, uniform by location)
+// - GNOME Shell 51+:   Clutter.ShaderEffect (Cogl.Snippet via vfunc_get_static_snippet, uniform by name)
+const LG_TYPE_TOKEN = Math.random().toString(36).slice(2, 10);
+
+function applyGlassShape(self, hostW, hostH, cardW, cardH, r, scale, tint, mono, saturation) {
+    self._setUniform('mackali_w_host', 2, [hostW, hostH]);
+    self._setUniform('mackali_w_card', 2, [cardW, cardH]);
+    self._setUniform('mackali_w_radius', 1, [Math.min(r, cardW / 2, cardH / 2)]);
+    self._setUniform('mackali_w_scale', 1, [Math.max(1.0, scale || 1.0)]);
+    self._setUniform('mackali_w_tint', 4, tint);
+    self._setUniform('mackali_w_mono', 1, [mono]);
+    self._setUniform('mackali_w_sat', 1, [saturation]);
+    self.queue_repaint();
+}
 
 export const LiquidGlassEffect = Shell.GLSLEffect
     ? GObject.registerClass(
+        {GTypeName: `MacKaliWidgetLiquidGlassLegacy_${LG_TYPE_TOKEN}`},
         class MacKaliWidgetLiquidGlassEffect extends Shell.GLSLEffect {
             vfunc_build_pipeline() {
                 const hook = Shell.SnippetHook?.FRAGMENT ?? Cogl.SnippetHook.FRAGMENT;
@@ -389,14 +405,7 @@ export const LiquidGlassEffect = Shell.GLSLEffect
             }
 
             setShape(hostW, hostH, cardW, cardH, r, scale, tint = [0.0, 0.0, 0.0, 0.0], mono = 0.0, saturation = 1.0) {
-                this._setUniform('mackali_w_host', 2, [hostW, hostH]);
-                this._setUniform('mackali_w_card', 2, [cardW, cardH]);
-                this._setUniform('mackali_w_radius', 1, [Math.min(r, cardW / 2, cardH / 2)]);
-                this._setUniform('mackali_w_scale', 1, [Math.max(1.0, scale || 1.0)]);
-                this._setUniform('mackali_w_tint', 4, tint);
-                this._setUniform('mackali_w_mono', 1, [mono]);
-                this._setUniform('mackali_w_sat', 1, [saturation]);
-                this.queue_repaint();
+                applyGlassShape(this, hostW, hostH, cardW, cardH, r, scale, tint, mono, saturation);
             }
 
             setScale(scale) {
@@ -409,7 +418,35 @@ export const LiquidGlassEffect = Shell.GLSLEffect
                 this.queue_repaint();
             }
         })
-    : null;
+    : (Clutter.ShaderEffect
+        ? GObject.registerClass(
+            {GTypeName: `MacKaliWidgetLiquidGlassShader_${LG_TYPE_TOKEN}`},
+            class MacKaliWidgetLiquidGlassShaderEffect extends Clutter.ShaderEffect {
+                vfunc_get_static_snippet() {
+                    const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, LIQUID_GLASS_DECL, null);
+                    snippet.set_replace(LIQUID_GLASS_CODE);
+                    return snippet;
+                }
+
+                _setUniform(name, count, values) {
+                    this.set_uniform_float(name, count, values);
+                }
+
+                setShape(hostW, hostH, cardW, cardH, r, scale, tint = [0.0, 0.0, 0.0, 0.0], mono = 0.0, saturation = 1.0) {
+                    applyGlassShape(this, hostW, hostH, cardW, cardH, r, scale, tint, mono, saturation);
+                }
+
+                setScale(scale) {
+                    this._setUniform('mackali_w_scale', 1, [Math.max(1.0, scale || 1.0)]);
+                    this.queue_repaint();
+                }
+
+                setMono(mono) {
+                    this._setUniform('mackali_w_mono', 1, [mono]);
+                    this.queue_repaint();
+                }
+            })
+        : null);
 
 function widgetTintForClass(styleClass) {
     if (styleClass.includes('mackali-widget-glass'))
@@ -591,9 +628,24 @@ export class GlassWidgetCard {
             this._clipEffect = null;
         }
         const bgActor = this._getBackgroundActor?.();
-        if (!bgActor)
+        if (!bgActor || !LiquidGlassEffect)
             return;
         try {
+            // Create and attach the squircle LiquidGlassEffect BEFORE mounting the padded
+            // blurred wallpaper clone. If shader initialization ever fails, never leave an
+            // unmasked SHADOW_PAD blur rectangle behind the card (which would overlap neighbors).
+            const clipEffect = new LiquidGlassEffect();
+            const isCrystal = this._styleClass.includes('mackali-widget-notes');
+            clipEffect.setShape(
+                this._hostW, this._hostH,
+                this.width, this.height,
+                WIDGET_RADIUS,
+                stageScaleFactor(),
+                widgetTintForClass(this._styleClass),
+                this._monoVal,
+                isCrystal ? 1.45 : 1.0);
+            this._blurHost.add_effect(clipEffect);
+
             const clone = new Clutter.Clone({
                 source: bgActor,
                 reactive: false,
@@ -604,24 +656,19 @@ export class GlassWidgetCard {
                 brightness: 1.0,
             });
             clone.add_effect(blur);
+            this._clipEffect = clipEffect;
             this._blurClone = clone;
             this._backdropSlot.add_child(clone);
-
-            if (LiquidGlassEffect) {
-                this._clipEffect = new LiquidGlassEffect();
-                const isCrystal = this._styleClass.includes('mackali-widget-notes');
-                this._clipEffect.setShape(
-                    this._hostW, this._hostH,
-                    this.width, this.height,
-                    WIDGET_RADIUS,
-                    stageScaleFactor(),
-                    widgetTintForClass(this._styleClass),
-                    this._monoVal,
-                    isCrystal ? 1.45 : 1.0);
-                this._blurHost.add_effect(this._clipEffect);
-            }
             this.syncBackdrop();
         } catch (e) {
+            this._backdropSlot.destroy_all_children();
+            this._blurClone = null;
+            if (this._clipEffect) {
+                try {
+                    this._blurHost.remove_effect(this._clipEffect);
+                } catch {}
+                this._clipEffect = null;
+            }
             console.error(`macKali widgets: blur setup fallback (${this.id}): ${e.message}`);
         }
     }

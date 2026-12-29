@@ -21,6 +21,7 @@ import {
     ListenerActivity, ProxyActivity, TmuxActivity, DownloadActivity, ScreenshotActivity, KeyboardActivity, DeviceActivity, UpdateActivity,
 } from './island/extras.js';
 import {DesktopWidgets} from './widgets/manager.js';
+import {PanelMenuGlass} from './panelGlass.js';
 
 export default class MacKaliShell extends Extension {
     enable() {
@@ -152,6 +153,11 @@ export default class MacKaliShell extends Extension {
         } catch (e) {
             console.error(`macKali Shell: desktop widgets failed: ${e.message}`);
         }
+        try {
+            this._panelGlass = new PanelMenuGlass();
+        } catch (e) {
+            console.error(`macKali Shell: panel menu glass failed: ${e.message}`);
+        }
     }
 
     _setActivitiesVisible(visible) {
@@ -161,6 +167,8 @@ export default class MacKaliShell extends Extension {
     }
 
     _teardown() {
+        this._panelGlass?.destroy();
+        this._panelGlass = null;
         this._widgets?.destroy();
         this._widgets = null;
         this._glyphTuner?.destroy();

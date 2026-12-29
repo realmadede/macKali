@@ -18,8 +18,10 @@ const WIDGET_SETTING_KEY = {
     'calendar': 'widget-calendar',
 };
 
-const MENU_RADIUS = 16;
-const MENU_GLASS_TINT = [0.07, 0.08, 0.12, 0.36];
+const MENU_RADIUS = 20;
+const MENU_BLUR_RADIUS = 16;
+const MENU_SATURATION = 1.5;
+const MENU_GLASS_TINT = [1.0, 1.0, 1.0, 0.04];
 
 export class WidgetContextMenu {
     constructor(settings, openPrefs = null) {
@@ -169,10 +171,10 @@ export class WidgetContextMenu {
         container.set_position(tx, ty);
         this._bounds = {x: tx, y: ty, w: menuW, h: menuH};
 
-        // Attach the exact same LiquidGlassEffect backdrop used by desktop widgets
-        const bgActor = Main.layoutManager._bgManagers?.[monIdx]?.backgroundActor ?? null;
+        // Attach the exact same LiquidGlassEffect backdrop using a cropped window_group
+        // clone so widgets and wallpaper behind the menu refract live with zero lag.
         let glassReady = false;
-        if (bgActor && LiquidGlassEffect && mon) {
+        if (LiquidGlassEffect && mon) {
             try {
                 const hostW = menuW + SHADOW_PAD * 2;
                 const hostH = menuH + SHADOW_PAD * 2;
@@ -185,18 +187,28 @@ export class WidgetContextMenu {
                     height: hostH,
                     reactive: false,
                 });
-                const clone = new Clutter.Clone({
-                    source: bgActor,
+                const cropSlot = new Clutter.Actor({
+                    layout_manager: new Clutter.FixedLayout(),
+                    clip_to_allocation: true,
+                    x: 0,
+                    y: 0,
+                    width: hostW,
+                    height: hostH,
                     reactive: false,
                 });
-                clone.add_effect(new Shell.BlurEffect({
+                const clone = new Clutter.Clone({
+                    source: global.window_group,
+                    reactive: false,
+                });
+                clone.set_size(global.stage.width, global.stage.height);
+                clone.set_position(-(tx - SHADOW_PAD), -(ty - SHADOW_PAD));
+                cropSlot.add_child(clone);
+                cropSlot.add_effect(new Shell.BlurEffect({
                     mode: Shell.BlurMode.ACTOR,
-                    radius: 28,
+                    radius: MENU_BLUR_RADIUS,
                     brightness: 1.0,
                 }));
-                clone.set_size(mon.width, mon.height);
-                clone.set_position(-(tx - SHADOW_PAD - mon.x), -(ty - SHADOW_PAD - mon.y));
-                blurHost.add_child(clone);
+                blurHost.add_child(cropSlot);
 
                 const effect = new LiquidGlassEffect();
                 effect.setShape(
@@ -205,7 +217,8 @@ export class WidgetContextMenu {
                     MENU_RADIUS,
                     stageScaleFactor(),
                     MENU_GLASS_TINT,
-                    0.0);
+                    0.0,
+                    MENU_SATURATION);
                 blurHost.add_effect(effect);
                 container.insert_child_below(blurHost, box);
                 glassReady = true;

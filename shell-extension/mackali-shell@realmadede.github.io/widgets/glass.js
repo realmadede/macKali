@@ -43,6 +43,7 @@ uniform float mackali_w_radius;
 uniform float mackali_w_scale;
 uniform vec4 mackali_w_tint;
 uniform float mackali_w_mono;
+uniform float mackali_w_sat;
 
 #define LG_EDGE_LENS_BAND 22.0
 #define LG_EDGE_LENS_FALLOFF 2.4
@@ -252,9 +253,14 @@ vec4 mackali_liquid_glass(vec2 uv) {
 
     // Fast path deep inside the flat dome center (no bevel displacement or rim)
     float interiorThreshold = max(lensBand + 2.0 + smoothZone, max(edgeFeather * 4.0, max(aoRadius, rimWidth) + 1.0));
+    float sat = max(mackali_w_sat, 0.0);
     if (-d >= interiorThreshold) {
         vec2 texelFlat = vec2(0.75) / res;
         vec3 flatRgb = lg_sampleBackdrop(uv, vec2(0.0), texelFlat, res);
+        if (abs(sat - 1.0) > 0.001) {
+            float lFlat = dot(flatRgb, vec3(0.299, 0.587, 0.114));
+            flatRgb = max(mix(vec3(lFlat), flatRgb, sat), 0.0);
+        }
         if (mackali_w_tint.a > 0.001)
             flatRgb = mix(flatRgb, mackali_w_tint.rgb, mackali_w_tint.a);
         if (mono > 0.001) {
@@ -319,6 +325,10 @@ vec4 mackali_liquid_glass(vec2 uv) {
     vec2 texel = vec2(mix(0.75, 2.2, edgeProximity)) / res;
 
     vec3 baseColor = lg_sampleBackdrop(refractedUv, footprintExt, texel, res);
+    if (abs(sat - 1.0) > 0.001) {
+        float lBase = dot(baseColor, vec3(0.299, 0.587, 0.114));
+        baseColor = max(mix(vec3(lBase), baseColor, sat), 0.0);
+    }
     if (mackali_w_tint.a > 0.001)
         baseColor = mix(baseColor, mackali_w_tint.rgb, mackali_w_tint.a);
 
@@ -378,13 +388,14 @@ export const LiquidGlassEffect = Shell.GLSLEffect
                     this.set_uniform_float(loc, count, values);
             }
 
-            setShape(hostW, hostH, cardW, cardH, r, scale, tint = [0.0, 0.0, 0.0, 0.0], mono = 0.0) {
+            setShape(hostW, hostH, cardW, cardH, r, scale, tint = [0.0, 0.0, 0.0, 0.0], mono = 0.0, saturation = 1.0) {
                 this._setUniform('mackali_w_host', 2, [hostW, hostH]);
                 this._setUniform('mackali_w_card', 2, [cardW, cardH]);
                 this._setUniform('mackali_w_radius', 1, [Math.min(r, cardW / 2, cardH / 2)]);
                 this._setUniform('mackali_w_scale', 1, [Math.max(1.0, scale || 1.0)]);
                 this._setUniform('mackali_w_tint', 4, tint);
                 this._setUniform('mackali_w_mono', 1, [mono]);
+                this._setUniform('mackali_w_sat', 1, [saturation]);
                 this.queue_repaint();
             }
 

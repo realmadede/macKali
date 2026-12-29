@@ -103,6 +103,7 @@ PACK_ARGS=(
   "--extra-source=LICENSE"
   "--extra-source=menubar.js"
   "--extra-source=topbar.js"
+  "--extra-source=panelGlass.js"
   "--extra-source=icons"
   "--extra-source=island"
   "--extra-source=widgets"
@@ -117,7 +118,7 @@ gnome-extensions pack "${PACK_ARGS[@]}"
 log_step "Verifying archive contents..."
 if has_cmd unzip; then
   ZIP_LIST="$(unzip -Z1 "$OUT_ZIP")"
-  for req in LICENSE metadata.json extension.js prefs.js stylesheet.css menubar.js topbar.js \
+  for req in LICENSE metadata.json extension.js prefs.js stylesheet.css menubar.js topbar.js panelGlass.js \
              icons/mackali-brand-symbolic.svg \
              schemas/org.gnome.shell.extensions.mackali-shell.gschema.xml \
              island/island.js island/activities.js island/tabs.js island/extras.js \

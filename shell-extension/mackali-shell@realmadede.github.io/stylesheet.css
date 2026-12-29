@@ -689,7 +689,8 @@
 .mackali-widget-menu-label {
   font-size: 12.5px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.96);
+  color: rgba(255, 255, 255, 0.98);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.40);
 }
 
 .mackali-widget-menu-destructive {
@@ -698,4 +699,49 @@
 
 .mackali-widget-menu-item:hover .mackali-widget-menu-destructive {
   color: #ffffff;
+}
+
+/* ---- Live Tahoe Liquid Glass for Top-Bar PopupMenus (Logo, App, AppIndicator trays) ----------- */
+.popup-menu-boxpointer.mackali-panel-glass-popup {
+  -arrow-background-color: transparent !important;
+  -arrow-border-color: transparent !important;
+  -arrow-border-width: 0 !important;
+  -arrow-box-shadow: none !important;
+  -arrow-rise: 0 !important;
+}
+
+.popup-menu-content.mackali-panel-glass-content {
+  background-color: transparent !important;
+  background-gradient-direction: none !important;
+  border-color: transparent !important;
+  border-width: 0 !important;
+  box-shadow: none !important;
+  border-radius: 22px !important;
+  padding: 8px 6px !important;
+}
+
+.popup-menu-content.mackali-panel-glass-content.mackali-panel-glass-dark .popup-menu-item {
+  color: rgba(255, 255, 255, 0.98);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.38) !important;
+  border-radius: 10px !important;
+}
+
+.popup-menu-content.mackali-panel-glass-content.mackali-panel-glass-light .popup-menu-item {
+  color: rgba(22, 24, 30, 0.94);
+  border-radius: 8px !important;
+}
+
+.popup-menu-content.mackali-panel-glass-content .popup-menu-item:hover,
+.popup-menu-content.mackali-panel-glass-content .popup-menu-item:active,
+.popup-menu-content.mackali-panel-glass-content .popup-menu-item:focus {
+  background-color: rgba(10, 132, 255, 0.86) !important;
+  color: #ffffff !important;
+}
+
+.popup-menu-content.mackali-panel-glass-content .popup-separator-menu-item .popup-separator-menu-item-separator {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.popup-menu-content.mackali-panel-glass-content.mackali-panel-glass-light .popup-separator-menu-item .popup-separator-menu-item-separator {
+  background-color: rgba(0, 0, 0, 0.12);
 }

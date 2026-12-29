@@ -68,6 +68,24 @@ sudo apt install -y librsvg2-bin xorg-xcursorgen python3 git
 
 ## 4. GNOME Extensions & Shell Issues
 
+### Problem: macKali suddenly disappeared after a crash, black screen, or quick logout (plain stock GNOME)
+If GNOME Shell crashes or exits unexpectedly within the first **60 seconds** of logging in, GNOME's built-in failsafe service (`org.gnome.Shell-disable-extensions.service`) automatically flips `org.gnome.shell disable-user-extensions` to `true`. Nothing is deleted — all macKali files, settings, and extensions are still installed, just globally paused.
+
+**Check if GNOME auto-disabled user extensions:**
+```bash
+gsettings get org.gnome.shell disable-user-extensions
+```
+
+**Resolution:**
+If it returns `true`, re-enable all user extensions immediately:
+```bash
+gsettings set org.gnome.shell disable-user-extensions false
+```
+Your menu bar, Dynamic Island, Control Center, widgets, Liquid Glass blur, and GlideDock will return right away. If a crash repeats right after re-enabling, inspect the previous session's logs to see which extension faulted:
+```bash
+journalctl -b -1 -u org.gnome.Shell@user.service --no-pager | tail -n 80
+```
+
 ### Problem: Restarting GNOME Shell after applying settings
 - **On X11**: Press `Alt + F2`, type `r`, and press `Enter`.
 - **On Wayland**: The Wayland compositor cannot be restarted in-place. Log out and log back in once to reload GNOME Shell extensions (including `mackali-shell`).

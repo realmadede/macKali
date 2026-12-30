@@ -80,7 +80,7 @@ const ALL_SHOTS: Shot[] = [
     src: './assets/mackali-settings.png',
     title: 'macKali Settings (GTK4)',
     caption: 'Native Rust + GTK4/libadwaita Settings app with circular traffic lights, About dialog, updates, Doctor, backups, and uninstall',
-    alt: 'macKali Settings GTK4 app window showing About macKali v2.6.2',
+    alt: 'macKali Settings GTK4 app window showing About macKali v2.6.3',
   },
   {
     src: './assets/vpn-island-glass.jpg',
@@ -173,6 +173,10 @@ const FAQS = [
     a: 'Yes — Ubuntu (24.04 LTS+), Fedora (41+), Debian, and Arch on GNOME Shell 46–51 are first-class targets, with automatic Flatpak/Snap support, rootless User Themes install, and prebuilt x86_64 & ARM64 binaries.',
   },
   {
+    q: 'Can I share files locally with Android or iPhone (AirDrop-style)?',
+    a: 'Yes — macKali includes opt-in, rootless, SHA-256-verified installers for Quick Share (RQuickShare, works with Android’s built-in Quick Share with zero phone app) and LocalSend (for iPhone, iPad, Mac, Android, Windows & Linux). Pick them in ./install.sh --interactive, pass --with quick-share / --with localsend, or click Install in macKali Settings → General.',
+  },
+  {
     q: 'Can I install just the macKali GNOME Shell extension?',
     a: 'Yes — the standalone mackali-shell@realmadede.github.io extension (Menu Bar, Dynamic Island, and Liquid Glass Widgets) is currently under review on GNOME Extensions (extensions.gnome.org). While review is in progress, use the "Extension only" tab above to download the direct .zip bundle from GitHub Releases.',
   },
@@ -185,10 +189,10 @@ const EXTENSION_ZIP_URL =
 const EXTENSION_CMD = `curl -sLO ${EXTENSION_ZIP_URL}
 gnome-extensions install --force mackali-shell@realmadede.github.io.shell-extension.zip
 gnome-extensions enable mackali-shell@realmadede.github.io`;
-const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.6.2/macKali-v2.6.2.tar.gz
-curl -sLO https://github.com/realmadede/macKali/releases/download/v2.6.2/SHA256SUMS
+const RELEASE_CMD = `curl -sLO https://github.com/realmadede/macKali/releases/download/v2.6.3/macKali-v2.6.3.tar.gz
+curl -sLO https://github.com/realmadede/macKali/releases/download/v2.6.3/SHA256SUMS
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.6.2.tar.gz && cd macKali-v2.6.2
+tar -xzf macKali-v2.6.3.tar.gz && cd macKali-v2.6.3
 ./install.sh --interactive`;
 
 const OPEN_EXTERNAL = (url: string) =>
@@ -330,7 +334,7 @@ export function App() {
     { label: 'FAQ', onSelect: () => { setActiveNav('faq'); location.hash = '#faq'; } },
     'separator',
     { label: 'Safety & Rollback', onSelect: () => setSafetySheetOpen(true) },
-    { label: 'v2.6.2 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.6.2') },
+    { label: 'v2.6.3 Release Notes', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.6.3') },
     { label: 'Dynamic Island Guide', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/blob/main/docs/dynamic-island.md') },
     { label: 'Report an Issue', onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/issues') },
   ];
@@ -377,7 +381,7 @@ export function App() {
               <a key="brand" href="#top" className="brand-link">
                 <Glass variant="regular" interactive className="brand-pill">
                   <img src="./favicon.svg" alt="" width={22} height={22} />
-                  <ToolbarTitle title="macKali" subtitle="v2.6.2 · Linux GNOME" />
+                  <ToolbarTitle title="macKali" subtitle="v2.6.3 · Linux GNOME" />
                 </Glass>
               </a>,
               'spacer',
@@ -446,9 +450,9 @@ export function App() {
                 <Button
                   size="md"
                   variant="glass"
-                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.6.2')}
+                  onClick={() => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.6.3')}
                 >
-                  Download v2.6.2
+                  Download v2.6.3
                 </Button>
                 <Button
                   size="md"
@@ -475,8 +479,8 @@ export function App() {
                   },
                   'separator',
                   {
-                    label: 'Open v2.6.2 on GitHub',
-                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.6.2'),
+                    label: 'Open v2.6.3 on GitHub',
+                    onSelect: () => OPEN_EXTERNAL('https://github.com/realmadede/macKali/releases/tag/v2.6.3'),
                   },
                 ]}
               >
@@ -674,7 +678,7 @@ export function App() {
                     <strong>GNOME Extensions (extensions.gnome.org) review is currently in progress.</strong>{' '}
                     Want just the Menu Bar, Dynamic Island, and Liquid Glass Widgets right now?{' '}
                     <a href={EXTENSION_ZIP_URL} target="_blank" rel="noopener noreferrer">
-                      Direct download <code>mackali-shell@realmadede.github.io.shell-extension.zip</code> (v2.6.2)
+                      Direct download <code>mackali-shell@realmadede.github.io.shell-extension.zip</code> (v2.6.3)
                     </a>
                     , then log out and back in once on Wayland.
                   </p>
@@ -690,7 +694,7 @@ export function App() {
                   <p className="note">
                     No need to uninstall v1.0.0 first. v2 backs up your current desktop, migrates Dash to
                     Dock → GlideDock while preserving pinned dock apps, and keeps WhiteSur switchable in
-                    Settings. Tarball users can download v2.6.2 or run <code>./install.sh --update</code>.
+                    Settings. Tarball users can download v2.6.3 or run <code>./install.sh --update</code>.
                   </p>
                 </div>
               )}

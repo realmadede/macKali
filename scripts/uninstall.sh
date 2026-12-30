@@ -158,6 +158,11 @@ if [ -x "$REPO_ROOT/scripts/providers/terminal-provider.sh" ] && \
   "$REPO_ROOT/scripts/providers/terminal-provider.sh" --revert || log_warn "Terminal profile not reverted; run: ./scripts/providers/terminal-provider.sh --revert"
 fi
 
+# 2.495 Remove optional native file sharing apps (Quick Share / LocalSend) if installed by macKali
+if [ -x "$REPO_ROOT/scripts/providers/airdrop-provider.sh" ]; then
+  "$REPO_ROOT/scripts/providers/airdrop-provider.sh" --uninstall || true
+fi
+
 # 2.5 Remove macKali wallpapers and tracked provider assets
 WALLPAPER_DIR="$HOME/.local/share/backgrounds/macKali"
 if [ -d "$WALLPAPER_DIR" ]; then

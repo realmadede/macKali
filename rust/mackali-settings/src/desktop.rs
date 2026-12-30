@@ -1055,6 +1055,27 @@ pub fn find_notes_bin() -> Option<PathBuf> {
     glib::find_program_in_path("mackali-notes")
 }
 
+pub fn find_rquickshare_bin() -> Option<PathBuf> {
+    let local = glib::home_dir().join(".local/bin/rquickshare");
+    if local.is_file() {
+        return Some(local);
+    }
+    glib::find_program_in_path("rquickshare")
+}
+
+pub fn find_localsend_bin() -> Option<PathBuf> {
+    for name in ["localsend", "localsend_app"] {
+        let local = glib::home_dir().join(".local/bin").join(name);
+        if local.is_file() {
+            return Some(local);
+        }
+        if let Some(p) = glib::find_program_in_path(name) {
+            return Some(p);
+        }
+    }
+    None
+}
+
 /// Relaunch the newly installed mackali-settings binary after this single-instance process exits.
 pub fn relaunch_settings_general() -> Result<(), String> {
     let local = glib::home_dir().join(".local/bin/mackali-settings");

@@ -248,6 +248,7 @@ test_shell_syntax() {
     "$REPO_ROOT/scripts/providers/gdm-provider.sh"
     "$REPO_ROOT/scripts/providers/cmd-shortcuts-provider.sh"
     "$REPO_ROOT/scripts/providers/terminal-provider.sh"
+    "$REPO_ROOT/scripts/providers/airdrop-provider.sh"
     "$REPO_ROOT/themes/cursors/build.sh"
     "$REPO_ROOT/themes/cursors/install.sh"
   )
@@ -314,9 +315,100 @@ test_cli_help() {
   "$REPO_ROOT/scripts/providers/logo-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/mackalid-provider.sh" --help >/dev/null
   "$REPO_ROOT/scripts/providers/terminal-provider.sh" --help >/dev/null
+  "$REPO_ROOT/scripts/providers/airdrop-provider.sh" --help >/dev/null
   "$REPO_ROOT/themes/cursors/install.sh" --help >/dev/null
 }
 run_test "CLI --help flags execution and zero exit codes" test_cli_help
+
+test_airdrop_provider() {
+  local d="$SANDBOX/airdrop_test" p="$REPO_ROOT/scripts/providers/airdrop-provider.sh"
+  rm -rf "$d"; mkdir -p "$d/home" "$d/mock/debroot/usr/bin" "$d/mock/ctrl" "$d/mock/lsroot"
+  printf 'Package: r-quick-share\nVersion: 0.11.5\nArchitecture: amd64\nMaintainer: test\nDescription: mock\n' > "$d/mock/ctrl/control"
+  printf '#!/usr/bin/env bash\necho rqs-ok\n' > "$d/mock/debroot/usr/bin/rquickshare"
+  chmod 0755 "$d/mock/debroot/usr/bin/rquickshare"
+  tar -czf "$d/mock/control.tar.gz" -C "$d/mock/ctrl" .
+  tar -czf "$d/mock/data.tar.gz" -C "$d/mock/debroot" .
+  python3 - "$d/mock/control.tar.gz" "$d/mock/data.tar.gz" "$d/mock/rqs.deb" <<'PYEOF'
+import sys
+ctrl_path, data_path, deb_path = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(ctrl_path, "rb") as f:
+    ctrl_payload = f.read()
+with open(data_path, "rb") as f:
+    data_payload = f.read()
+def ar_entry(name, data):
+    hdr = f"{name:<16}{'0':<12}{'0':<6}{'0':<6}{'100644':<8}{len(data):<10}`\n".encode("ascii")
+    pad = b"\n" if len(data) % 2 == 1 else b""
+    return hdr + data + pad
+with open(deb_path, "wb") as out:
+    out.write(b"!<arch>\n")
+    out.write(ar_entry("debian-binary", b"2.0\n"))
+    out.write(ar_entry("control.tar.gz", ctrl_payload))
+    out.write(ar_entry("data.tar.gz", data_payload))
+PYEOF
+  printf '#!/usr/bin/env bash\necho ls-ok\n' > "$d/mock/lsroot/localsend_app"
+  chmod 0755 "$d/mock/lsroot/localsend_app"
+  tar -czf "$d/mock/localsend.tar.gz" -C "$d/mock/lsroot" .
+  local rqs_sha ls_sha
+  rqs_sha="$(sha256sum "$d/mock/rqs.deb" | cut -d' ' -f1)"
+  ls_sha="$(sha256sum "$d/mock/localsend.tar.gz" | cut -d' ' -f1)"
+  (
+    export HOME="$d/home" XDG_CONFIG_HOME="$d/home/.config" XDG_DATA_HOME="$d/home/.local/share" XDG_CACHE_HOME="$d/home/.cache"
+    # Strip any host ~/.local/bin from PATH so pre-installed rquickshare/localsend do not leak into the sandbox
+    export PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vE '/\.local/bin/?$' | paste -sd ':' -)"
+    export MACKALI_ARCH="x86_64"
+    export MACKALI_RQS_URL_239="file://$d/mock/rqs.deb" MACKALI_RQS_SHA_239="$rqs_sha"
+    export MACKALI_RQS_URL_231="file://$d/mock/rqs.deb" MACKALI_RQS_SHA_231="$rqs_sha"
+    export MACKALI_LS_URL_X64="file://$d/mock/localsend.tar.gz" MACKALI_LS_SHA_X64="$ls_sha"
+    "$p" --check | grep -q "Quick Share (Android): not installed" || exit 1
+    "$p" --check | grep -q "LocalSend (iPhone & All): not installed" || exit 1
+    "$p" --install --backend both --dry-run >/dev/null || exit 1
+    [ ! -e "$d/home/.local/bin/rquickshare" ] || exit 1
+    [ ! -e "$d/home/.local/share/macKali/rquickshare" ] || exit 1
+    [ ! -e "$d/home/.local/bin/localsend" ] || exit 1
+    # Reject SHA-256 mismatch
+    if MACKALI_RQS_SHA_239="0000000000000000000000000000000000000000000000000000000000000000" \
+       MACKALI_RQS_SHA_231="0000000000000000000000000000000000000000000000000000000000000000" \
+       "$p" --install --backend rquickshare >/dev/null 2>&1; then exit 1; fi
+    if MACKALI_LS_SHA_X64="0000000000000000000000000000000000000000000000000000000000000000" \
+       "$p" --install --backend localsend >/dev/null 2>&1; then exit 1; fi
+    # Install both backends rootlessly with verified digests
+    "$p" --install --backend both >/dev/null || exit 1
+    [ -x "$d/home/.local/bin/rquickshare" ] || exit 1
+    [ -x "$d/home/.local/share/macKali/rquickshare/rquickshare-bin" ] || exit 1
+    grep -q "GDK_BACKEND" "$d/home/.local/bin/rquickshare" || exit 1
+    grep -q "WEBKIT_DISABLE_DMABUF_RENDERER" "$d/home/.local/bin/rquickshare" || exit 1
+    [ "$("$d/home/.local/bin/rquickshare")" = "rqs-ok" ] || exit 1
+    [ -f "$d/home/.local/share/applications/io.github.realmadede.macKali.QuickShare.desktop" ] || exit 1
+    [ -x "$d/home/.local/share/nautilus/scripts/Share via Quick Share" ] || exit 1
+    [ -x "$d/home/.local/bin/localsend" ] || exit 1
+    [ "$("$d/home/.local/bin/localsend")" = "ls-ok" ] || exit 1
+    [ -L "$d/home/.local/bin/localsend_app" ] || exit 1
+    [ -x "$d/home/.local/share/macKali/localsend/localsend_app" ] || exit 1
+    [ -f "$d/home/.local/share/applications/io.github.realmadede.macKali.LocalSend.desktop" ] || exit 1
+    [ -x "$d/home/.local/share/nautilus/scripts/Share via LocalSend" ] || exit 1
+    [ -f "$d/home/.local/share/icons/hicolor/scalable/apps/mackali-airdrop.svg" ] || exit 1
+    "$p" --check | grep -q "Quick Share (Android): installed" || exit 1
+    "$p" --check | grep -q "LocalSend (iPhone & All): installed" || exit 1
+    # Clean uninstall removes binaries, symlinks, desktop entries, Files scripts, and icon
+    "$p" --uninstall --backend both >/dev/null || exit 1
+    [ ! -e "$d/home/.local/bin/rquickshare" ] || exit 1
+    [ ! -e "$d/home/.local/share/macKali/rquickshare" ] || exit 1
+    [ ! -e "$d/home/.local/bin/localsend" ] || exit 1
+    [ ! -e "$d/home/.local/bin/localsend_app" ] || exit 1
+    [ ! -e "$d/home/.local/share/macKali/localsend" ] || exit 1
+    [ ! -e "$d/home/.local/share/nautilus/scripts/Share via Quick Share" ] || exit 1
+    [ ! -e "$d/home/.local/share/nautilus/scripts/Share via LocalSend" ] || exit 1
+    [ ! -e "$d/home/.local/share/icons/hicolor/scalable/apps/mackali-airdrop.svg" ] || exit 1
+    # Profile integration: opt-in by default, selectable via --with quick-share / --with localsend
+    [ "$(jq -r '.components[] | select(.id=="quick-share") | .default' "$REPO_ROOT/profiles/default.json")" = "false" ] || exit 1
+    [ "$(jq -r '.components[] | select(.id=="localsend") | .default' "$REPO_ROOT/profiles/default.json")" = "false" ] || exit 1
+    local dry_out
+    dry_out="$("$REPO_ROOT/scripts/install.sh" --with quick-share --with localsend --dry-run --no-update-check 2>&1)" || exit 1
+    grep -q "Would download RQuickShare" <<< "$dry_out" || exit 1
+    grep -q "Would download LocalSend" <<< "$dry_out" || exit 1
+  )
+}
+run_test "v2.6: Native File Sharing provider (Quick Share + LocalSend) verifies SHA-256, installs, and uninstalls cleanly" test_airdrop_provider
 
 # Test 5: Compatibility check command
 test_compat_check() {

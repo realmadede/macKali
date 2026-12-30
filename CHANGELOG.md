@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.6.3] - 2026-12-31
+
+### Added
+- **Native Local Wi-Fi File Sharing (`scripts/providers/airdrop-provider.sh`, `macKali Settings → General`, `profiles/default.json`)**:
+  - Added rootless, SHA-256-verified opt-in installation for **Quick Share (RQuickShare `v0.11.5`)** for Android (no phone app required, distro-agnostic `.deb` extraction for Debian/Kali/Ubuntu/Fedora/Arch) and **LocalSend `v1.19.1`** for iPhone, iPad, Mac, Android, Windows & Linux (`x86_64` & `arm64`).
+  - Wrapped `~/.local/bin/rquickshare` with `GDK_BACKEND=x11` and `WEBKIT_DISABLE_DMABUF_RENDERER=1` so Mutter draws native top-left circular traffic lights (working around upstream `tao 0.31.1`'s hardcoded Wayland right-side headerbar buttons) and WebKitGTK 4.1 paints immediately without Wayland DMA-BUF stalls.
+  - Wired opt-in `quick-share` and `localsend` checkboxes into `./install.sh --interactive` and `--with quick-share` / `--with localsend` flags, 1-click **Install / Open** rows in **macKali Settings → General** (with Pango-safe title escaping), **Files** right-click scripts, **Dynamic Island → Files** quick launchers, and clean manifest-tracked removal in `scripts/uninstall.sh`.
+  - Documented setup, 5 GHz / 0-data hotspot speed tips, and troubleshooting in [docs/airdrop.md](docs/airdrop.md).
+- **Silent-Conflict Extension Guard (`extensions/manifests/`, `scripts/doctor.sh`)**:
+  - Expanded known-conflict UUIDs across manifests (including fixing `hidetopbar@mathieu.bidon.ca` and adding top-bar, dock, blur, notification, and widget conflict extensions) and added a live conflict scan + `--fix` disable step in `macKali Doctor`.
+
+---
+
 ## [2.6.2] - 2026-12-30
 
 ### Fixed

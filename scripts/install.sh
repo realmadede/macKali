@@ -485,6 +485,24 @@ if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK
   "${TERM_CMD[@]}" || log_warn "GNOME Terminal profile skipped; the rest of macKali is installed."
 fi
 
+# 9. Native local Wi-Fi file sharing (opt-in, rootless, SHA-256 verified)
+if [ "$CURSORS_ONLY" != true ] && [ "$TRAFFIC_LIGHTS_ONLY" != true ] && [ "$DOCK_ONLY" != true ] && [ -x "$SCRIPT_DIR/providers/airdrop-provider.sh" ]; then
+  if component_on quick-share; then
+    echo ""
+    log_step "Installing Quick Share for Android (RQuickShare)..."
+    QS_CMD=("$SCRIPT_DIR/providers/airdrop-provider.sh" "--install" "--backend" "rquickshare")
+    [ "$DRY_RUN" = true ] && QS_CMD+=("--dry-run")
+    "${QS_CMD[@]}" || log_warn "Quick Share skipped; install anytime from macKali Settings -> General."
+  fi
+  if component_on localsend; then
+    echo ""
+    log_step "Installing LocalSend (iPhone & all devices)..."
+    LS_CMD=("$SCRIPT_DIR/providers/airdrop-provider.sh" "--install" "--backend" "localsend")
+    [ "$DRY_RUN" = true ] && LS_CMD+=("--dry-run")
+    "${LS_CMD[@]}" || log_warn "LocalSend skipped; install anytime from macKali Settings -> General."
+  fi
+fi
+
 echo ""
 log_success "macKali installation tasks completed!"
 if [ "$DRY_RUN" != true ]; then

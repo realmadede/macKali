@@ -938,11 +938,54 @@ export class FilesTab extends Activity {
             root.add_child(section('Recent', recent, 'Files you open show up here.'));
             root.add_child(section('Downloads', downloads, 'Nothing downloaded yet.'));
             const downloadsPath = downloadsDir();
-            root.add_child(box([spacer(), textButton('Open Downloads', () => {
+            const findBin = names => {
+                for (const name of names) {
+                    const local = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', name]);
+                    if (GLib.file_test(local, GLib.FileTest.IS_EXECUTABLE))
+                        return local;
+                    const found = GLib.find_program_in_path(name);
+                    if (found)
+                        return found;
+                }
+                return null;
+            };
+            const launch = (argv, labelName) => {
+                try {
+                    Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE);
+                } catch (e) {
+                    console.error(`macKali island: cannot launch ${labelName}: ${e.message}`);
+                }
+            };
+            const rqsProg = findBin(['rquickshare']);
+            const lsProg = findBin(['localsend', 'localsend_app']);
+            const footer = [];
+            if (rqsProg) {
+                footer.push(textButton('Quick Share', () => {
+                    launch([rqsProg], 'rquickshare');
+                    close();
+                }));
+            }
+            if (lsProg) {
+                footer.push(textButton('LocalSend', () => {
+                    launch([lsProg], 'localsend');
+                    close();
+                }));
+            }
+            if (!rqsProg && !lsProg) {
+                footer.push(textButton('File Sharing', () => {
+                    const settingsProg = findBin(['mackali-settings']);
+                    if (settingsProg)
+                        launch([settingsProg, '--page', 'general'], 'mackali-settings');
+                    close();
+                }));
+            }
+            footer.push(spacer());
+            footer.push(textButton('Open Downloads', () => {
                 if (downloadsPath)
                     openUri(Gio.File.new_for_path(downloadsPath).get_uri());
                 close();
-            })], 'mackali-island-row'));
+            }));
+            root.add_child(box(footer, 'mackali-island-row'));
         }).catch(() => {});
         return root;
     }

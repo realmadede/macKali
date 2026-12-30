@@ -57,7 +57,8 @@ These come from how Linux and GNOME work, not from settings you can change:
   `pwncat`, `pwncat-cs`, `msfconsole`/`ruby` and `penelope`. Other tools (for example a Python
   handler) are not watched.
 - **No drop-on file shelf.** On Wayland, GNOME does not let the shell receive files dragged from
-  apps, so the Files tab shows recent files and downloads instead.
+  apps, so the Files tab shows recent files, downloads, and quick launchers for **Quick Share**
+  (Android) and **LocalSend** (iPhone & all devices) when installed (see [docs/airdrop.md](airdrop.md)).
 - **Downloads** are seen for Firefox (`.part`) and Chrome/Chromium (`.crdownload`) saving into your
   Downloads folder. Downloads saved elsewhere, or by other programs, are not shown, and there is no
   percentage: browsers do not write the total size where the shell can read it.

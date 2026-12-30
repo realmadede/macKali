@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EEF2F8"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1E96FF"/>
+      <stop offset="100%" stop-color="#007AFF"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="8" y="8" width="112" height="112" rx="26" ry="26"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect x="8" y="8" width="112" height="112" fill="url(#bg)"/>
+    <!-- Concentric Apple-style AirDrop arcs (open at bottom 84deg sector) -->
+    <g fill="none" stroke="url(#wave)" stroke-linecap="round">
+      <!-- Outer arc (r=38) -->
+      <path d="M 38.6 93.4 A 38 38 0 1 1 89.4 93.4" stroke-width="6.8"/>
+      <!-- Middle arc (r=26) -->
+      <path d="M 46.6 85.4 A 26 26 0 1 1 81.4 85.4" stroke-width="6.8"/>
+      <!-- Inner arc (r=14) -->
+      <path d="M 54.6 77.4 A 14 14 0 1 1 73.4 77.4" stroke-width="6.8"/>
+    </g>
+    <!-- Center origin dot -->
+    <circle cx="64" cy="68" r="5.5" fill="url(#wave)"/>
+  </g>
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" ry="25.25" fill="none" stroke="rgba(0,0,0,0.12)" stroke-width="1.5"/>
+</svg>

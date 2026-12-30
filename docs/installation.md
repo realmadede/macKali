@@ -34,7 +34,7 @@ Running a standard `./install.sh --all` (or `./install.sh --interactive` with de
 | **Sounds & Alert Tones** | Bundled `macKali` UI sound theme only (no `macOS` sound theme or alert tones) | Import from `~/.local/share/macKali/apple` (`apple-assets-provider.sh --install`) |
 | **App Icons** | Standard `MacTahoe` icon theme (no extra 70-icon macOS app overlay) | Import from `~/.local/share/macKali/apple` (`mactahoe-provider.sh --install --overlay`) |
 | **Fonts (`SF Pro` / `SF Mono`)** | Auto-downloaded during install **only if `7zip` is installed and you are online**; otherwise falls back to `Inter` / `Cantarell` / `JetBrains Mono` | Install `sudo apt install -y 7zip` and re-run `./scripts/providers/apple-assets-provider.sh --install` (or include `fonts/` in `~/.local/share/macKali/apple`) |
-| **Opt-in Extras** | Login screen (`gdm`), Super as `⌘` (`cmd-shortcuts`), Wobbly windows (`wobbly`), 3D Cube (`cube`), and Liquid Glass (`liquid-glass`) are **off by default** | Select them in `./install.sh --interactive`, pass `--with <name>`, or toggle them in **macKali Settings** |
+| **Opt-in Extras** | Login screen (`gdm`), Super as `⌘` (`cmd-shortcuts`), Liquid Glass (`liquid-glass`), Quick Share (`quick-share`), and LocalSend (`localsend`) are **off by default** | Select them in `./install.sh --interactive`, pass `--with <name>`, or install/toggle them in **macKali Settings** |
 
 ---
 
@@ -66,7 +66,7 @@ Every installer workflow supports read-only inspection and simulation that modif
 Standalone release archives include prebuilt `x86_64` binaries for `mackalid` and `mackali-settings` (no Rust toolchain needed):
 
 ```bash
-VERSION="2.6.2"
+VERSION="2.6.3"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 
@@ -95,7 +95,7 @@ The interactive TUI uses `whiptail` or `dialog` when available and falls back cl
 
 ## Workflow 3: Non-Interactive Profile Installation
 
-macKali v2 uses a single profile ([`profiles/default.json`](../profiles/default.json)). Everything is enabled by default except opt-in components (`liquid-glass`, `gdm`, `wobbly`, `cube`):
+macKali v2 uses a single profile ([`profiles/default.json`](../profiles/default.json)). Everything is enabled by default except opt-in components (`liquid-glass`, `gdm`, `cmd-shortcuts`, `quick-share`, `localsend`):
 
 ```bash
 # Install default v2 profile (automatic backup enabled by default):
@@ -103,6 +103,9 @@ macKali v2 uses a single profile ([`profiles/default.json`](../profiles/default.
 
 # Start in Light mode with Liquid Glass enabled:
 ./install.sh --with liquid-glass --mode light
+
+# Include native local Wi-Fi file sharing (Quick Share for Android / LocalSend for iPhone & all devices):
+./install.sh --all --with quick-share --with localsend
 
 # Include the opt-in MacTahoe GDM login screen (asks for sudo once):
 ./install.sh --with gdm
@@ -192,7 +195,7 @@ git fetch origin main && git reset --hard origin/main
 ./install.sh --check-update
 
 # 2. Download and verify the latest v2 archive:
-VERSION="2.6.2"
+VERSION="2.6.3"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/macKali-v${VERSION}.tar.gz"
 curl -sLO "https://github.com/realmadede/macKali/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum -c SHA256SUMS

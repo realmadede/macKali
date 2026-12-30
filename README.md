@@ -88,6 +88,7 @@ Everything rootless downloads and installs automatically — then **macKali Sett
 | Login Screen theme & live wallpaper sync (`--with gdm`) | Opt-in (`sudo` once) | **macKali Settings → Login Screen** |
 | Super as `⌘` shortcuts via `keyd` (`--with cmd-shortcuts`) | Opt-in (`sudo` once) | **macKali Settings → Keyboard** |
 | Liquid Glass shader preset (`--with liquid-glass`) | Opt-in | **macKali Settings → Appearance** |
+| Native File Sharing: Quick Share (`--with quick-share`) & LocalSend (`--with localsend`) | Opt-in (rootless) | **macKali Settings → General** |
 
 ---
 
@@ -161,10 +162,10 @@ cd macKali
 Or from a SHA-256 verified archive on [GitHub Releases](https://github.com/realmadede/macKali/releases) (bundles prebuilt `x86_64` and `arm64` Rust binaries — no Rust toolchain needed):
 
 ```bash
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.2/macKali-v2.6.2.tar.gz"
-curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.2/SHA256SUMS"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.3/macKali-v2.6.3.tar.gz"
+curl -sLO "https://github.com/realmadede/macKali/releases/download/v2.6.3/SHA256SUMS"
 sha256sum -c SHA256SUMS
-tar -xzf macKali-v2.6.2.tar.gz && cd macKali-v2.6.2
+tar -xzf macKali-v2.6.3.tar.gz && cd macKali-v2.6.3
 ./install.sh --interactive
 ```
 
@@ -191,7 +192,7 @@ Want just the **macKali GNOME Shell extension** (Menu Bar, Dynamic Island, and L
 > [!NOTE]
 > Submission on **GNOME Extensions (`extensions.gnome.org`) is currently under review.** While the review is in progress, you can download and install the extension bundle directly from GitHub Releases:
 >
-> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.6.2)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
+> **[Direct download: `mackali-shell@realmadede.github.io.shell-extension.zip` (v2.6.3)](https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip)**
 
 ```bash
 curl -sLO "https://github.com/realmadede/macKali/releases/latest/download/mackali-shell@realmadede.github.io.shell-extension.zip"
@@ -223,7 +224,7 @@ Log out and log back in once on Wayland to load the extension.
 <br />
 
 - **Top Menu Bar:** Top-left customizable logo menu (About, System Settings, macKali Settings, Force Quit, Sleep/Restart/Shut Down/Lock/Log Out), focused app menu, crystal Tahoe Liquid Glass styling for panel & tray popovers (`panelGlass.js`), optional menu bar auto-hide, and standalone clipboard icon when the island is disabled.
-- **Dynamic Island:** Screen recording, VPN/`tun0`, reverse-shell listeners (`nc`, `socat`, `pwncat`, Metasploit), active calls/mic indicator, `tmux`, proxy/`proxychains`, downloads, screenshots, MPRIS media, Pomodoro/custom timer, volume/brightness OSD, System tab (CPU graph, RAM, GPU, Disk used/free/I/O, network, top apps), Files, Calendar, Quick Notes, and memory-only Clipboard history (`Super+Shift+V`, cleared on lock). See [docs/dynamic-island.md](docs/dynamic-island.md).
+- **Dynamic Island:** Screen recording, VPN/`tun0`, reverse-shell listeners (`nc`, `socat`, `pwncat`, Metasploit), active calls/mic indicator, `tmux`, proxy/`proxychains`, downloads, screenshots, MPRIS media, Pomodoro/custom timer, volume/brightness OSD, System tab (CPU graph, RAM, GPU, Disk used/free/I/O, network, top apps), Files (with 1-click **Quick Share** / **LocalSend** launchers), Calendar, Quick Notes, and memory-only Clipboard history (`Super+Shift+V`, cleared on lock). See [docs/dynamic-island.md](docs/dynamic-island.md) and [docs/airdrop.md](docs/airdrop.md).
 - **Desktop Widgets:** World Clocks, live animated Weather (auto-paused when covered by a maximized window), Sunset/Sunrise solar arc, Analog Clock, Monthly Calendar, and the Tahoe **Notes** widget with live interactive checkboxes, smart auto-packing grid, Tahoe Liquid Glass right-click menu, automatic focus-receding monochrome, DING desktop-icon avoidance, and opt-in 360° gravity.
 
 **What it changes:** Installs `mackali-shell@realmadede.github.io` under `~/.local/share/gnome-shell/extensions/` and stores its settings in user GSettings (`org.gnome.shell.extensions.mackali-shell`).
@@ -340,6 +341,7 @@ flowchart LR
 
 - [Installation Guide](docs/installation.md) — Automated, interactive, dry-run, v1→v2 upgrade, and release archive workflows
 - [Dynamic Island Guide](docs/dynamic-island.md) — Activities, tabs, privacy guarantees, and known limits
+- [Native File Sharing Guide](docs/airdrop.md) — Rootless **Quick Share** (Android, no phone app) & **LocalSend** (iPhone, Mac & all devices) over local Wi-Fi TCP
 - [Customization Guide](docs/customization.md) — Tuning macKali Settings, themes, wallpapers, dock, and fonts
 - [Extensions & Compatibility](docs/extensions.md) — Pinned v2 extensions and 4-tier GNOME compatibility engine
 - [Architecture](docs/architecture.md) — Repository layout, Bash/GJS/Rust split, and design principles

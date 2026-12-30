@@ -300,6 +300,7 @@ fn extra_keywords(title: &str, page: &str) -> &'static [&'static str] {
         "System monitor" => &["cpu", "ram", "memory", "disk", "storage", "temp"],
         "Desktop widgets" => &["clock", "calendar", "weather", "sun", "world clocks", "notes"],
         "Notes widget size" | "Notes display mode" | "macKali Notes" => &["notes", "markdown", "checklist", "widget"],
+        "Quick Share (Android)" | "LocalSend (iPhone & All)" => &["airdrop", "quickshare", "rquickshare", "localsend", "share", "transfer", "lan", "wifi", "iphone", "android"],
         "Dock" => &["glidedock", "panel", "taskbar", "launcher"],
         "Magnify on hover" => &["zoom", "scale", "bounce"],
         "Intellihide" => &["autohide", "auto hide", "hide dock"],
@@ -2131,6 +2132,67 @@ fn general(paused_banner: &adw::Banner) -> Page {
     }
     status_group.add(&notes_status);
 
+    let airdrop_script = desktop::find_script("scripts/providers/airdrop-provider.sh");
+    let add_share_row = |title: &'static str,
+                         backend: &'static str,
+                         finder: fn() -> Option<std::path::PathBuf>| {
+        let installed = finder().is_some();
+        let escaped_title = glib::markup_escape_text(title);
+        let row = adw::ActionRow::builder()
+            .title(escaped_title.as_str())
+            .subtitle(if installed { "Installed" } else { "Not installed" })
+            .build();
+        let btn = gtk::Button::builder()
+            .label(if installed { "Open" } else { "Install" })
+            .valign(gtk::Align::Center)
+            .sensitive(installed || airdrop_script.is_some())
+            .build();
+        let script_opt = airdrop_script.clone();
+        let row_c = row.clone();
+        btn.connect_clicked(move |b| {
+            if let Some(bin) = finder() {
+                if let Err(e) = std::process::Command::new(&bin).spawn() {
+                    show_result_details(
+                        b,
+                        &format!("Could Not Open {title}"),
+                        &format!("Failed to launch {title}."),
+                        &e.to_string(),
+                    );
+                }
+            } else if let Some(ref script) = script_opt {
+                b.set_sensitive(false);
+                b.set_label("Installing…");
+                let b_c = b.clone();
+                let r_c = row_c.clone();
+                desktop::run_script_async(
+                    script.clone(),
+                    vec!["--install".to_string(), "--backend".to_string(), backend.to_string()],
+                    vec![],
+                    move |res| {
+                        let now_installed = finder().is_some();
+                        b_c.set_label(if now_installed { "Open" } else { "Install" });
+                        b_c.set_sensitive(true);
+                        if res.success && now_installed {
+                            r_c.set_subtitle("Installed");
+                        } else {
+                            r_c.set_subtitle(if now_installed { "Installed" } else { "Not installed" });
+                            show_result_details(
+                                &b_c,
+                                &format!("{title} Setup Failed"),
+                                &format!("Could not install {title}."),
+                                &res.text,
+                            );
+                        }
+                    },
+                );
+            }
+        });
+        row.add_suffix(&btn);
+        status_group.add(&row);
+    };
+    add_share_row("Quick Share (Android)", "rquickshare", desktop::find_rquickshare_bin);
+    add_share_row("LocalSend (iPhone & All)", "localsend", desktop::find_localsend_bin);
+
     let credits = adw::ActionRow::builder().title("About macKali").activatable(true).build();
     credits.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
     credits.connect_activated(|row| {
@@ -2236,6 +2298,18 @@ fn general(paused_banner: &adw::Banner) -> Page {
             "Desktop Cube",
             Some("© Schneegans — https://github.com/Schneegans/Desktop-Cube"),
             gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "RQuickShare (Quick Share)",
+            Some("© Martichou — https://github.com/Martichou/rquickshare"),
+            gtk::License::Gpl30,
+            None,
+        );
+        dialog.add_legal_section(
+            "LocalSend",
+            Some("© Tien Do Nam & LocalSend Contributors — https://github.com/localsend/localsend"),
+            gtk::License::MitX11,
             None,
         );
         dialog.present(Some(row));

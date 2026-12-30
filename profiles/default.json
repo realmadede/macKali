@@ -18,7 +18,9 @@
     { "id": "terminal-profile", "kind": "provider", "default": true, "summary": "GNOME Terminal Light/Dark profile" },
     { "id": "magic-lamp", "kind": "extension", "uuid": "compiz-alike-magic-lamp-effect@hermes83.github.com", "default": true, "config": "config/animations/magic-lamp.dconf", "summary": "Genie minimize animation" },
     { "id": "wobbly", "kind": "extension", "uuid": "compiz-windows-effect@hermes83.github.com", "default": true, "config": "config/animations/compiz-windows.dconf", "summary": "Wobbly windows" },
-    { "id": "cube", "kind": "extension", "uuid": "desktop-cube@schneegans.github.com", "default": true, "config": "config/animations/desktop-cube.dconf", "summary": "3D desktop cube" }
+    { "id": "cube", "kind": "extension", "uuid": "desktop-cube@schneegans.github.com", "default": true, "config": "config/animations/desktop-cube.dconf", "summary": "3D desktop cube" },
+    { "id": "quick-share", "kind": "provider", "default": false, "summary": "Quick Share for Android (RQuickShare, no phone app)" },
+    { "id": "localsend", "kind": "provider", "default": false, "summary": "LocalSend for iPhone, Mac & all devices" }
   ],
   "replaces": [
     { "uuid": "dash-to-dock@micxgx.gmail.com", "by": "dock" }
